@@ -22,7 +22,7 @@ The quick index's 54,654 raw JSON bytes are ~2.93% of that size; this is
 At a detailed viewport already using visible shards, entering a quick query
 does not request the full-region file. Normal full search remains explicitly
 available, and advanced loot verification still uses the original full
-file/hash. Other regions retain full object search.
+file/hash. The regional quick-search companion extends these properties to the other three worlds.
 
 The grouping distinguishes actual configured pump and fuel structures from
 water infrastructure (not drinking sources); neither resource stock nor
@@ -31,3 +31,29 @@ All distances are direct from the current map center, not from a player's
 position or a route. Result selection focuses a map location, without adding
 a saved marker or changing visibility preferences. Quick results are capped
 at five per category; explicit full search is available for other objects.
+
+## Livonia, Sakhal and Nasdara
+
+The three regional companion indexes are reproducible slices of the shipped
+CE-derived regional point files, with exact source-file SHA-256 metadata.
+No external source, new geographic coordinate, or guessed settlement label.
+The original Chernarus v1 asset remains byte-identical.
+
+| Region | Full raw bytes | Quick raw bytes | Spawn area medoids | Pumps | Other water infrastructure | Fuel | Candidate events | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Livonia | 1,122,795 | 36,399 | 16 | 35 | 27 | 9 | 140 | 227 |
+| Sakhal | 1,184,773 | 57,294 | 0 | 0 | 31 | 10 | 351 | 392 |
+| Nasdara | 2,067,351 | 51,150 | 0 | 0 | 46 | 29 | 263 | 338 |
+
+Livonia medoids are computed from the existing complete named CE spawn groups
+using the existing deterministic anchor selector. They are actual source
+points, not town centers; aliases use only the published label components,
+including Topolin / Тополин. Sakhal and Nasdara lack such named groups and
+pump entries in the shipped data; this does not establish an absence of
+settlements or drinkable water in the game. Generic events retain published
+labels and class IDs, not invented event-group IDs; each is a candidate
+position with no guarantee of spawning or resource availability. The raw
+byte counts are not network or device latency measurements. Full search and
+full-index SHA-256 checked loot compatibility remain available. Unit tests:
+`node --test scripts/test-map-quick-search-regions.mjs`; browser acceptance:
+`DAYZ_BASE_URL=http://127.0.0.1:3100 DAYZ_CHROMIUM=/tmp/chromium python scripts/browser-quick-search-regions.py`.

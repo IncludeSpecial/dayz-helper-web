@@ -79,7 +79,7 @@ test('loader deduplicates concurrent requests, ignores stale response after swit
  const loader=createQuickSearchLoader((url,options)=>new Promise(resolve=>pending.push({url,signal:options.signal,resolve})))
  const old=loader.load('chernarus')
  assert.equal(loader.load('chernarus'),old)
- assert.equal(await loader.load('livonia'),null)
+ assert.equal(await loader.load('invalid'),null)
  assert.equal(pending[0].signal.aborted,true)
  const fresh=loader.load('chernarus')
  assert.equal(pending.length,2)
