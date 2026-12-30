@@ -129,7 +129,7 @@ def edges_cross(a,b,c,d):
                [(v[0],a,b,c),(v[1],a,b,d),(v[2],c,d,a),(v[3],c,d,b)])
 
 
-def curved_footprint(raw: bytes):
+def curved_footprint(raw: bytes, min_vertices=6):
     """Recover exterior edges of a single, flat, editable MLOD first-resolution
     mesh. Face connectivity, simple exterior and planar topology must all agree.
     Keep actual boundary vertices; no interpolation, convex hull, or inferred joins.
@@ -137,7 +137,7 @@ def curved_footprint(raw: bytes):
     if len(raw)<104 or raw[:4]!=b"MLOD" or raw[12:16]!=b"P3DM":
         return None
     _,_,point_count,normal_count,face_count,_ = struct.unpack_from("<6I",raw,16)
-    if not (6<=point_count<=128 and 1<=normal_count<=1024 and 2<=face_count<=256):
+    if not (min_vertices<=point_count<=128 and 1<=normal_count<=1024 and 2<=face_count<=256):
         return None
     offset=40+point_count*16+normal_count*12
     if offset>len(raw):
@@ -209,7 +209,7 @@ def curved_footprint(raw: bytes):
                 return None
     boundary=[v[0] for v in uses.values() if len(v)==1]
     successors=dict(boundary)
-    if not (6<=len(boundary)<=64) or len(successors)!=len(boundary) or set(successors)!=set(successors.values()):
+    if not (min_vertices<=len(boundary)<=64) or len(successors)!=len(boundary) or set(successors)!=set(successors.values()):
         return None
     start=min(successors);ring=[start]
     while successors[ring[-1]]!=start:
@@ -224,6 +224,29 @@ def curved_footprint(raw: bytes):
         return None
     return (result+[result[0]], {"vertexCount":point_count,"faceCount":face_count,
             "boundaryVertexCount":len(result),"areaM2":round(abs(sum(areas)),6),"resolution":0.0})
+
+
+def straight_footprint(raw: bytes):
+    """Collapse only collinear boundary midpoints of a topology-verified LOD0 rectangle.
+    Every corner must be a measured exterior vertex; no bounding-box approximation.
+    """
+    proof=curved_footprint(raw,min_vertices=4)
+    if not proof:
+        return None
+    ring,topology=proof
+    xs=[x for x,z in ring]; zs=[z for x,z in ring]
+    minx,maxx=min(xs),max(xs); minz,maxz=min(zs),max(zs)
+    area=(maxx-minx)*(maxz-minz)
+    if not (.5<=maxx-minx<=40 and 4<=maxz-minz<=32):
+        return None
+    if abs(abs(signed_area(ring[:-1]))-area)>max(.0001,area*1e-6):
+        return None
+    if not all(abs(x-minx)<1e-6 or abs(x-maxx)<1e-6 or abs(z-minz)<1e-6 or abs(z-maxz)<1e-6 for x,z in ring):
+        return None
+    corners=[(minx,minz),(maxx,minz),(maxx,maxz),(minx,maxz),(minx,minz)]
+    if not all(any(math.dist(c,p)<1e-6 for p in ring) for c in corners):
+        return None
+    return corners, {**topology,"rectangleAreaM2":round(area,6),"widthM":round(maxx-minx,6)}
 
 
 def model_geometry(repo: Path | None, region_dir: str, shape: str, name: str, cache: dict):
@@ -249,6 +272,12 @@ def model_geometry(repo: Path | None, region_dir: str, shape: str, name: str, ca
         line = straight_centerline(raw)
         result = (line, {"path": path, "sha256": hashlib.sha256(raw).hexdigest(),
                          "localEndpoints": line}) if line else None
+        if result:
+            proof=straight_footprint(raw)
+            if proof:
+                ring,topology=proof
+                result[1].update({"gitBlobSha1":blob_sha1(raw),"localStraightFootprint":ring,
+                                  "straightTopology":topology})
     else:
         proof=curved_footprint(raw)
         result=None
@@ -289,6 +318,7 @@ def process_region(region, args, expected, prototypes, model_cache):
     raw_count = 0
     segment_count = 0
     segment_models = {}
+    straight_footprint_count = 0
     footprint_count = 0
     footprint_models = {}
     sources = region_xml_names(folder,last)
@@ -347,6 +377,11 @@ def process_region(region, args, expected, prototypes, model_cache):
                             model_sources[model["path"]] = model
                             segment_models[name] = model['path']
                             segment_count += 1
+                            if "localStraightFootprint" in model:
+                                ring=transform_segment(model["localStraightFootprint"],x,z,angle)
+                                if all(0<=coord<=size for p in ring for coord in p) and len(set(map(tuple,ring[:-1])))==4:
+                                    point["straightFootprint"]=ring
+                                    straight_footprint_count+=1
             detail_points[cell].append(point)
     cells={}
     shards={}
@@ -359,7 +394,7 @@ def process_region(region, args, expected, prototypes, model_cache):
         shards[key]={"revision":REVISION,"region":region,"cellX":cx,"cellZ":cz,"points":points,"vegetation":vegetation}
     summary_obj={"revision":REVISION,"region":region,"gridSize":SUMMARY_SIZE,"cells":[{"x":x,"z":z,**{kind:c[kind] for kind in KINDS}} for (x,z),c in sorted(summary.items())]}
     metadata={"worldSize":size,"cellSize":CELL_SIZE,"summaryUrl":f"/maps/clusters/{region}/summary.json","cells":cells,
-              "counts":{k:counts[k] for k in KINDS},"rawCount":raw_count,"excluded":dict(excluded),"segmentCount":segment_count,"footprintCount":footprint_count,
+              "counts":{k:counts[k] for k in KINDS},"rawCount":raw_count,"excluded":dict(excluded),"segmentCount":segment_count,"footprintCount":footprint_count,"straightFootprintCount":straight_footprint_count,
               "sourceFiles":[{"path":p,"gitBlobSha1":expected[p]} for p in sources]}
     if model_sources:
         metadata.update({"roadModelRevision":MISC_REVISION,"roadModels":[model_sources[p] for p in sorted(model_sources)],"segmentModels":segment_models,"footprintModels":footprint_models})
@@ -370,7 +405,7 @@ def process_region(region, args, expected, prototypes, model_cache):
     out=args.output_dir/f"{region}.json.gz"
     out.write_bytes(gzip.compress(raw,compresslevel=9,mtime=0))
     print(region, metadata["counts"], "total",sum(counts.values()),"excluded",dict(excluded),"segments",segment_count,
-          "footprints",footprint_count,"shards",len(shards),"packed bytes",out.stat().st_size)
+          "footprints",footprint_count,"straightFootprints",straight_footprint_count,"shards",len(shards),"packed bytes",out.stat().st_size)
     return hashlib.sha256(out.read_bytes()).hexdigest()
 
 

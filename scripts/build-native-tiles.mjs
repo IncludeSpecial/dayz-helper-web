@@ -20,6 +20,7 @@ const configs = [
   { region: 'livonia', layer: 'relief', worldSize: 12800, sourcePixels: 4096, filename: 'livonia-relief.webp' },
 ]
 const WEBP = { quality: 90, alphaQuality: 100, effort: 3 }
+const WEBP_NATIVE = { quality: 96, alphaQuality: 100, effort: 4 }
 
 export function levelGeometry(worldSize, z, tilePixelSize = TILE_SIZE) {
   if (!Number.isFinite(worldSize) || worldSize <= 0 || !Number.isInteger(z) || !Number.isInteger(tilePixelSize) || tilePixelSize < TILE_SIZE || tilePixelSize > 512) throw new Error('Invalid CRS.Simple world size, zoom or physical tile size')
@@ -104,6 +105,9 @@ export async function generateLayer(config, source, outputRoot, { webpOptions = 
   const desc = layerDescriptor(config)
   for (const geometry of desc.levels) {
     const side = geometry.rasterPixels
+    // Preserve more of the real source detail at the highest native level.
+    // Overviews retain the lighter encoding; explicit synthetic test settings are honored.
+    const encoding = webpOptions === WEBP && geometry.z === desc.maxNativeZoom ? WEBP_NATIVE : webpOptions
     // Decode one level at a time (largest current level ~164 MB raw RGBA).
     const { data: raster, info } = await sharp(source, { failOn: 'error' })
       .toColourspace('srgb').ensureAlpha()
@@ -117,7 +121,7 @@ export async function generateLayer(config, source, outputRoot, { webpOptions = 
       for (let y = geometry.minY; y <= geometry.maxY; y++) {
         const tile = makeTile(raster, geometry, x, y)
         jobs.push(sharp(tile, { raw: { width: geometry.tilePixelSize, height: geometry.tilePixelSize, channels: 4 } })
-          .webp(webpOptions).toFile(path.join(col, `y${y}.webp`)))
+          .webp(encoding).toFile(path.join(col, `y${y}.webp`)))
         // Bounded encoding concurrency even for large source images.
         if (jobs.length >= 4) await Promise.all(jobs.splice(0))
       }

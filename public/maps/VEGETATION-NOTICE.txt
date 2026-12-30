@@ -1,0 +1,11 @@
+DayZ Helper — Central Economy generic vegetation placements.
+© Bohemia Interactive a.s. — ADPL-SA (non-commercial, attribution, share-alike).
+Source: https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+License: https://www.bohemia.net/en/licenses/arma-and-dayz-public-license-share-alike-adpl-sa
+
+Derived data: deduplicated and classified official mapgroupcluster records, X/Z rounded to integer decimetres; at grid boundaries rounding is clamped by at most 0.1 m to preserve the original cell. Type labels are conservative class-name/model-path classifications: tree, stump, fallen tree, bush, other plant. Fruit is separate. Positional symbols represent official CE object origins, NOT whole-world vegetation, tree crown shape, individual forest boundaries or live spawn availability.
+Projected points may coincide after rounding or differ only by source Y/orientation, and remain distinct where their full official source record differs.
+Nasdara 03–05 excluded because byte-identical to Livonia. Generic vegetation there is absent from the source; it does not mean no plants in-game.
+Every 64m cell is compared to the existing verified official aggregate.
+Source generator: scripts/build-vegetation-source.py, requires official source tree/files and existing CE cluster packs.
+Build expansion: scripts/build-vegetation-shards.mjs, fully offline and validates SHA-256, bounds, counts, and generated cache.

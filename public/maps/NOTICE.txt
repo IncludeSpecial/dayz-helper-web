@@ -190,3 +190,10 @@ They cover only eight corroborated default CE building classes.
 Additional game reference points and selected underground trigger centers:
 see /maps/references/NOTICE.txt for separate DPL and ADPL-SA attribution,
 pinned original sources, exact developer reference coordinates and limitations.
+
+2026-12-30 encoding fidelity: current official CE PNGs are checked against
+pinned Git blob SHA-1 and regenerated directly as Q97 detail WebP, with Q96
+upper native WebP tiles. Original spatial resolution unchanged: 2048² for
+Chernarus/Sakhal/Nasdara, 4096² Livonia. Overzoom is visual context only.
+Exact vegetation positions and updated model-derived road contours are
+separate derivative ADPL-SA data; see VEGETATION-NOTICE.txt and CLUSTERS-NOTICE.txt.
