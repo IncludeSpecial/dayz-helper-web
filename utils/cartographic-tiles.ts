@@ -27,7 +27,7 @@ export function tileClusterKeys(region: ClusterRegion, coords: TileCoords, tileS
   return visibleClusterKeys(region, { minX: box.minX - margin, maxX: box.maxX + margin, minZ: box.minZ - margin, maxZ: box.maxZ + margin })
 }
 
-export type TileRenderOptions = { worldSize: number; tileSize?: number; dpr?: number; colors?: Partial<Record<ClusterKind, string>>; vegetationPoints?: readonly { x: number; z: number }[]; compactPoints?: boolean }
+export type TileRenderOptions = { worldSize: number; tileSize?: number; dpr?: number; colors?: Partial<Record<ClusterKind, string>>; vegetationPoints?: readonly { x: number; z: number }[]; vegetationRadius?:number; compactPoints?: boolean }
 
 export function renderClusterTile(ctx: CanvasRenderingContext2D, coords: TileCoords, details: readonly ClusterDetails[], kinds: readonly ClusterKind[], options: TileRenderOptions) {
   const size = options.tileSize ?? 256
@@ -61,7 +61,7 @@ export function renderClusterTile(ctx: CanvasRenderingContext2D, coords: TileCoo
         ctx.globalAlpha=.8
         for (const p of options.vegetationPoints) {
           if (!pointsVisible([[p.x,p.z]])) continue
-          ctx.beginPath(); ctx.arc(px(p.x),py(p.z),1.25,0,Math.PI*2); ctx.fill()
+          ctx.beginPath(); ctx.arc(px(p.x),py(p.z),Math.max(.45,Math.min(2,options.vegetationRadius??1.25)),0,Math.PI*2); ctx.fill()
         }
       } else for (const shard of details) for (const row of shard.vegetation) {
         const x2=Math.min(world.maxX,row.x+64), z2=Math.min(world.maxZ,row.z+64)

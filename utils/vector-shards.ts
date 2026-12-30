@@ -1,6 +1,6 @@
 // Independent Leaflet CRS.Simple viewport loading. No geographic projection.
 export const VECTOR_SHARD_SCHEMA = 'dayz-ce-shards-v1' as const
-export type VectorPoint = { sourceIndex: number; x: number; z: number; category: string; label: string; detail?: string; radius?: number }
+export type VectorPoint = { sourceIndex: number; x: number; z: number; category: string; label: string; detail?: string; displayLabel?: string; eventGroup?: string; radius?: number }
 export type VectorCategory = { id: string; label: string; color: string; count: number }
 export type VectorCell = { x: number; z: number; count: number; bytes: number; url: string }
 export type WorldBounds = { west: number; south: number; east: number; north: number }
@@ -87,6 +87,8 @@ export function parseVectorShard(raw: unknown, region: VectorRegion, cell: Vecto
       !Number.isFinite(p.x)||p.x<0||p.x>region.worldSize||!Number.isFinite(p.z)||p.z<0||p.z>region.worldSize||
       !categories.has(p.category)||typeof p.label!=='string'||
       (p.detail!==undefined&&typeof p.detail!=='string')||
+      (p.displayLabel!==undefined&&(typeof p.displayLabel!=='string'||p.displayLabel.length<1||p.displayLabel.length>2000))||
+      (p.eventGroup!==undefined&&(p.category!=='events'||typeof p.eventGroup!=='string'||! /^[A-Za-z0-9_]{1,128}$/.test(p.eventGroup)))||
       (p.radius!==undefined&&(!Number.isFinite(p.radius)||p.radius<0||p.radius>region.maxRadius)))throw new Error('Invalid viewport point')
     seen.add(p.sourceIndex)
   }

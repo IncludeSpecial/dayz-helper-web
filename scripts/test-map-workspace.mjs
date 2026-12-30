@@ -7,7 +7,7 @@ import ts from 'typescript'
 const url = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 const compile = async path => ts.transpileModule(await readFile(new URL('../utils/' + path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const version = url(await compile('dayz-version.ts'))
-const { parseSharedView, buildSharedViewUrl, parsePublicMapLayers, normalizePublicMapLayers, isPublicMapLayer, chernarusCartographicLayers } =
+const { parseSharedView, buildSharedViewUrl, parsePublicMapLayers, normalizePublicMapLayers, isPublicMapLayer, chernarusCartographicLayers, chernarusNeutralCartographicLayers, isMapModeForTerrain, isPublicMapLayerForTerrain } =
   await import(url((await compile('map-workspace.ts')).replace("'./dayz-version'", JSON.stringify(version))))
 const base = 'https://team.ne-nas.ru/map'
 const view = { region: 'chernarus', mode: 'schematic', x: 1234.5, z: 5789, zoom: -2.5 }
@@ -52,4 +52,34 @@ test('whitelist covers all published public CE category IDs, no arbitrary names'
   assert.equal(isPublicMapLayer('poi:secret'),false)
   assert.equal(isPublicMapLayer('__proto__'),false)
   assert.equal(isPublicMapLayer(null),false)
+})
+test('neutral cartographic mode roundtrips only on Chernarus; old mode links unchanged',()=>{
+ const neutral={...view,mode:'cartographic',layers:chernarusNeutralCartographicLayers}
+ assert.ok(isMapModeForTerrain('cartographic','chernarus'))
+ assert.equal(isMapModeForTerrain('cartographic','livonia'),false)
+ assert.equal(isMapModeForTerrain('bad-mode','chernarus'),false)
+ assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,neutral)).searchParams),{...neutral,layers:normalizePublicMapLayers(neutral.layers,'chernarus')})
+ for(const region of ['livonia','sakhal','nasdara']) {
+  assert.equal(parseSharedView(params({mode:'cartographic',region})),null)
+  assert.throws(()=>buildSharedViewUrl(base,{...neutral,region}))
+ }
+ assert.ok(isMapModeForTerrain('relief','livonia'))
+ assert.equal(isMapModeForTerrain('relief','chernarus'),false)
+ assert.equal(chernarusCartographicLayers.includes('origins:ce'),false)
+ assert.ok(chernarusNeutralCartographicLayers.includes('origins:ce'))
+ assert.ok(chernarusNeutralCartographicLayers.includes('ce:vegetation'))
+ assert.ok(chernarusNeutralCartographicLayers.includes('exact-vegetation'))
+ assert.equal(chernarusCartographicLayers.includes('exact-vegetation'),false)
+ assert.equal(chernarusNeutralCartographicLayers.includes('loot-extents'),false)
+})
+test('new CE origins/loot extents share only in supported Chernarus, no hidden state',()=>{
+ const withExtents={...view,mode:'cartographic',layers:['origins:ce','loot-extents'],lootFilter:'private',query:'sensitive'}
+ const link=new URL(buildSharedViewUrl(base,withExtents))
+ assert.deepEqual(parseSharedView(link.searchParams),{...view,mode:'cartographic',layers:['loot-extents','origins:ce']})
+ assert.ok(!link.href.includes('private')&&!link.href.includes('sensitive'))
+ for(const region of ['livonia','sakhal','nasdara']) {
+  assert.equal(isPublicMapLayerForTerrain('loot-extents',region),false)
+  assert.deepEqual(parseSharedView(params({region,layers:'ce:path,loot-extents'})),{...view,region})
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region,layers:['ce:path','origins:ce']})).searchParams),{...view,region,layers:['ce:path']})
+ }
 })

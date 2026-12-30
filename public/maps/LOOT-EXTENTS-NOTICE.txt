@@ -1,0 +1,8 @@
+Chernarus CE configured loot centre extents — derived from current published Central Economy mapgrouppos.xml and mapgroupproto.xml (Bohemia Interactive a.s., ADPL-SA).
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+https://www.bohemia.net/en/licenses/arma-and-dayz-public-license-share-alike-adpl-sa
+Non-commercial, attribution, Arma and DayZ only, share alike.
+These are convex hulls of configured local loot point centres, NOT walls, physical building footprints, roof outlines, surveyed floor plans, live loot or guarantees of indoor positions. Hull lines connect actual projected extreme point centres and do not imply walkable space; may enclose empty space, multiple floors, or points outside a building. No point radius expansion.
+Exact class-name join; conservative building-like prefixes, only nondegenerate hulls from >=3 distinct horizontal points; tilted placements rejected (roll/pitch >0.0001°), CE angle a verified against 90-yaw; world X/Z projection rounded to 1 mm. Y is model-origin plus configured local point Y, not height above ground or floor level. No unlicensed game files or map imagery.
+Prototypes and transformations retained in compact source pack for reproducibility; each hull vertex independently checked against transformed official coordinates and all points checked for containment. Not complete building coverage. Render only as optional detailed CE evidence, off by default, not a basemap.
+Generators scripts/build-loot-extents-source.py and scripts/build-loot-extents-shards.mjs; the build consumes the hash-verified packed dataset offline.
