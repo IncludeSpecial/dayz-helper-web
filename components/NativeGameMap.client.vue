@@ -28,13 +28,15 @@
     </div>
     <div class="resolution-note" role="status">
       <template v-if="mapMode === 'satellite'">
-        {{ detailStatus === 'ready' ? 'Подложка максимального качества' : 'Обзорная подложка' }} {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Масштаб ограничен её разрешением.
+        {{ tileStatus === 'ready' ? 'Тайловая подложка' : detailStatus === 'ready' ? 'Подложка максимального качества' : 'Обзорная подложка' }} {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Масштаб ограничен её разрешением.
+        <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы…</span>
         <span v-if="detailStatus === 'loading'">Загружаем чёткую подложку…</span>
         <button v-if="detailStatus === 'error'" type="button" @click="loadDetail">Повторить улучшение</button>
         <button v-if="atSatelliteLimit && detailStatus !== 'loading'" type="button" @click="setMapMode('schematic')">Приблизить объекты</button>
       </template>
       <template v-else-if="mapMode === 'relief'">
-        Относительный рельеф Ливонии · 4096 × 4096 px · {{ metresPerPixel }} м/px. Без абсолютных высот и дорог.
+        Относительный рельеф Ливонии · {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Без абсолютных высот и дорог.
+        <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы рельефа…</span>
       </template>
       <template v-else>
         Векторная схема CE: точки объектов и координатная сетка без растягивания спутника. Это не план зданий или дорог.
@@ -81,7 +83,7 @@
         <div class="map-stage">
           <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
           <div ref="mapElement" class="native-map" :class="{ 'schematic-map': mapMode === 'schematic' }" :aria-label="(mapMode === 'schematic' ? 'Схема: ' : 'Карта: ') + terrain.label" tabindex="0"></div>
-          <div v-if="mapMode === 'relief' && reliefStatus !== 'ready'" class="map-message">
+          <div v-if="mapMode === 'relief' && reliefStatus !== 'ready' && tileStatus !== 'ready'" class="map-message">
             <p v-if="reliefStatus === 'loading'" role="status">Загружаем рельеф Ливонии…</p>
             <template v-else>
               <p role="status">Рельеф не загрузился.</p>
@@ -89,7 +91,7 @@
               <button type="button" @click="setMapMode('satellite')">Открыть спутник</button>
             </template>
           </div>
-          <div v-if="mapMode === 'satellite' && overlayStatus !== 'ready'" class="map-message">
+          <div v-if="mapMode === 'satellite' && overlayStatus !== 'ready' && tileStatus !== 'ready'" class="map-message">
             <p v-if="overlayStatus === 'loading'" role="status">Загружаем карту: {{ terrain.label }}…</p>
             <template v-else>
               <p role="status">Карта не загрузилась.</p>
@@ -119,6 +121,21 @@
           <button type="submit" class="field-secondary">Перейти</button>
         </form>
         <section v-show="panelTab === 'layers'" class="layer-panel">
+          <div class="natural-panel" aria-label="Природные слои">
+            <h3>Природные слои</h3>
+            <p v-if="naturalStatus === 'loading'" class="field-note" role="status">Загружаем перечень природных слоёв…</p>
+            <p v-else-if="naturalStatus === 'error'" class="field-note" role="status">Природные слои недоступны. <button type="button" @click="loadNaturalManifest">Повторить</button></p>
+            <template v-else-if="availableNatural.length">
+              <label v-for="layer in availableNatural" :key="layer.id" class="category-row">
+                <input v-model="enabledNatural" type="checkbox" :value="layer.id" />
+                <span class="category-dot" :style="{ backgroundColor: layer.color }" aria-hidden="true"></span>
+                {{ layer.label }}
+              </label>
+              <p v-if="naturalFailures.length" class="field-note" role="status">Не удалось загрузить некоторые природные маски. <button type="button" @click="retryNatural">Повторить слои</button></p>
+              <p class="field-note">Статические маски официальных данных CE. Водная маска не подтверждает пригодность для питья, снежная не показывает текущую погоду, состояние льда или безопасность маршрута.</p>
+            </template>
+            <p v-else-if="naturalStatus === 'ready'" class="field-note">Для этого региона нет доступных природных масок.</p>
+          </div>
           <h3>Слои объектов</h3>
           <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
           <p v-else-if="dataStatus === 'error'" class="field-note" role="status">Объекты временно недоступны. Подложка и метки работают. <button type="button" @click="loadData">Повторить</button></p>
@@ -317,10 +334,26 @@ const layerPresets = [
 const mapMode = ref<MapMode>('satellite')
 const reliefStatus = ref<'loading' | 'ready' | 'error'>('loading')
 let reliefLayer: L.ImageOverlay | undefined
+let fullReliefLayer: L.ImageOverlay | undefined
+const fullReliefReady = ref(false)
+type TileSpec = { region: string; layer: 'satellite' | 'relief'; worldSize: number; sourcePixels: number; sourceMetresPerPixel: number; minNativeZoom: number; maxNativeZoom: number; maxDisplayZoom: number; urlTemplate: string }
+type TileManifest = { schema: string; tileSize: number; layers: TileSpec[] }
+const tileManifest = shallowRef<TileManifest | null>(null)
+const manifestStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const tileStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+let tileLayer: L.TileLayer | undefined
+let tileKey = ''
+let tileManifestRequest: AbortController | undefined
+let tileManifestTimer: number | undefined
+const activeTileSpec = computed(() => tileManifest.value?.layers.find(spec => spec.region === terrainId.value && spec.layer === mapMode.value))
+let syncingTiles = false
 const mapZoom = ref(-12)
 const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 let detailLayer: L.ImageOverlay | undefined
-const activePixels = computed(() => mapMode.value === 'relief' ? 4096 : detailStatus.value === 'ready' ? terrain.value.basemapPixels : 2048)
+const activePixels = computed(() => {
+  if (tileStatus.value === 'ready' && activeTileSpec.value) return activeTileSpec.value.sourcePixels
+  return mapMode.value === 'relief' ? (fullReliefReady.value ? 4096 : 1024) : detailStatus.value === 'ready' ? terrain.value.basemapPixels : 2048
+})
 const satelliteMaxZoom = computed(() => Math.floor(Math.log2(activePixels.value / terrain.value.size) * 4) / 4)
 const metresPerPixel = computed(() => (terrain.value.size / activePixels.value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }))
 const atSatelliteLimit = computed(() => mapZoom.value >= satelliteMaxZoom.value - 0.001)
@@ -404,6 +437,87 @@ watch([panelTab, panelOpen], () => {
 })
 watch(lootFilterActive, drawObjects)
 
+type NaturalLayerSpec = { id: string; label: string; url: string; color: string }
+type NaturalManifest = { revision: string; regions: Record<string, NaturalLayerSpec[]> }
+const naturalManifest = shallowRef<NaturalManifest | null>(null)
+const naturalStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const naturalPreferences = ref<Record<string, string[]>>({})
+const naturalFailures = ref<string[]>([])
+const naturalLayers = new Map<string, L.ImageOverlay>()
+let naturalRequest: AbortController | undefined
+const availableNatural = computed(() => naturalManifest.value?.regions[terrainId.value] ?? [])
+const enabledNatural = computed<string[]>({
+  get: () => (naturalPreferences.value[terrainId.value] ?? []).filter(id => availableNatural.value.some(layer => layer.id === id)),
+  set: (ids) => {
+    naturalPreferences.value = { ...naturalPreferences.value, [terrainId.value]: ids.filter(id => availableNatural.value.some(layer => layer.id === id)) }
+    try { localStorage.setItem('dayz-map-natural-v1', JSON.stringify(naturalPreferences.value)) } catch { /* optional preferences */ }
+  },
+})
+
+async function loadNaturalManifest() {
+  if (naturalStatus.value === 'ready' || naturalStatus.value === 'loading') return
+  naturalRequest?.abort()
+  const controller = new AbortController()
+  naturalRequest = controller
+  naturalStatus.value = 'loading'
+  try {
+    const response = await fetch('/maps/data/natural.json', { signal: controller.signal })
+    if (!response.ok) throw new Error('Natural layer manifest unavailable')
+    const manifest = await response.json() as NaturalManifest
+    if (!manifest || typeof manifest.regions !== 'object' || !manifest.regions) throw new Error('Invalid natural mask manifest')
+    const regions: Record<string, NaturalLayerSpec[]> = {}
+    for (const terrain of dayzTerrains) {
+      const entries = manifest.regions[terrain.id]
+      if (!Array.isArray(entries)) continue
+      regions[terrain.id] = entries.filter(entry => typeof entry?.id === 'string' && /^[a-z0-9-]+$/.test(entry.id) &&
+        typeof entry.label === 'string' && /^#[0-9a-f]{6}$/i.test(entry.color) &&
+        entry.url === '/maps/data/natural/' + terrain.id + '-' + entry.id + '.webp')
+    }
+    if (naturalRequest !== controller) return
+    naturalManifest.value = { revision: manifest.revision, regions }
+    naturalStatus.value = 'ready'
+    drawNatural()
+  } catch {
+    if (naturalRequest === controller) naturalStatus.value = 'error'
+  }
+}
+
+function restoreNaturalPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('dayz-map-natural-v1') ?? 'null')
+    if (!saved || typeof saved !== 'object') return
+    for (const terrain of dayzTerrains) {
+      if (Array.isArray(saved[terrain.id])) naturalPreferences.value[terrain.id] = saved[terrain.id].filter((value: unknown) => typeof value === 'string')
+    }
+  } catch { /* optional preferences */ }
+}
+
+function drawNatural() {
+  const desired = availableNatural.value.filter(layer => enabledNatural.value.includes(layer.id))
+  const urls = new Set(desired.map(layer => layer.url))
+  for (const [url, layer] of naturalLayers) {
+    if (!urls.has(url)) {
+      naturalLayers.delete(url)
+      layer.remove()
+    }
+  }
+  naturalFailures.value = naturalFailures.value.filter(url => urls.has(url))
+  if (!map) return
+  for (const spec of desired) {
+    if (naturalLayers.has(spec.url) || naturalFailures.value.includes(spec.url)) continue
+    const layer = L.imageOverlay(spec.url, bounds(), { pane: 'naturalPane', opacity: .43, interactive: false, alt: spec.label })
+    naturalLayers.set(spec.url, layer)
+    layer.on('error', () => {
+      if (naturalLayers.get(spec.url) !== layer) return
+      naturalLayers.delete(spec.url)
+      layer.remove()
+      naturalFailures.value = [...naturalFailures.value, spec.url]
+    }).addTo(map)
+  }
+}
+function retryNatural() { naturalFailures.value = []; drawNatural() }
+watch([availableNatural, enabledNatural], drawNatural, { deep: true })
+
 const objectQuery = ref('')
 const visibleCount = ref(0)
 const hiddenDense = ref(false)
@@ -473,7 +587,7 @@ function restoreSharedView() {
   initialView = null
   if (!view || !map) return
   const zoom = Math.min(view.zoom, map.getMaxZoom())
-  if (mapMode.value === 'satellite' && view.zoom > zoom) pendingDetailZoom = view.zoom
+  if (mapMode.value !== 'schematic' && view.zoom > zoom) pendingDetailZoom = view.zoom
   map.setView([view.z, view.x], zoom, { animate: false })
   setCoordinates(view.x, view.z)
 }
@@ -667,10 +781,107 @@ function drawSchematicGrid() {
   L.rectangle(bounds(), { ...style, fill: false, opacity: .9 }).addTo(gridLayer)
 }
 
+async function loadTileManifest() {
+  if (manifestStatus.value !== 'idle') return
+  manifestStatus.value = 'loading'
+  const controller = new AbortController()
+  tileManifestRequest = controller
+  tileManifestTimer = window.setTimeout(() => controller.abort(), 6500)
+  try {
+    const response = await fetch('/maps/tiles/manifest.json', { signal: controller.signal })
+    if (!response.ok) throw new Error('Tile manifest unavailable')
+    const manifest = await response.json() as TileManifest
+    if (manifest.schema !== 'dayz-leaflet-tiles-v2' || manifest.tileSize !== 256 || !Array.isArray(manifest.layers)) throw new Error('Invalid tile manifest')
+    manifest.layers = manifest.layers.filter(spec => {
+      const expected = dayzTerrains.find(item => item.id === spec.region)
+      return !!expected && ['satellite', 'relief'].includes(spec.layer) &&
+        spec.worldSize === expected.size && Number.isFinite(spec.sourcePixels) && spec.sourcePixels > 0 &&
+        Number.isInteger(spec.minNativeZoom) && Number.isInteger(spec.maxNativeZoom) &&
+        Number.isFinite(spec.maxDisplayZoom) &&
+        spec.urlTemplate === '/maps/tiles/' + spec.region + '/' + spec.layer + '/z{z}/x{x}/y{y}.webp'
+    })
+    if (tileManifestRequest !== controller) return
+    tileManifest.value = manifest
+    manifestStatus.value = 'ready'
+  } catch {
+    if (tileManifestRequest === controller) manifestStatus.value = 'error'
+  } finally {
+    if (tileManifestTimer !== undefined) window.clearTimeout(tileManifestTimer)
+    if (tileManifestRequest === controller && map) refreshMapView()
+  }
+}
+
+function resetTiles() {
+  const previous = tileLayer
+  tileLayer = undefined
+  tileKey = ''
+  tileStatus.value = 'idle'
+  previous?.remove()
+}
+
+function useRasterFallback() {
+  if (!map || mapMode.value === 'schematic') return
+  if (map.getZoom() > satelliteMaxZoom.value) {
+    pendingDetailZoom = map.getZoom()
+    map.setView(map.getCenter(), satelliteMaxZoom.value, { animate: false })
+  }
+  map.setMaxZoom(satelliteMaxZoom.value)
+  if (mapMode.value === 'relief') {
+    loadFullRelief()
+  } else if (pendingDetailZoom !== null || map.getZoom() >= Math.log2(1024 / terrain.value.size) || overlayStatus.value === 'error') {
+    loadDetail()
+  }
+}
+
+function syncTiles() {
+  if (!map || syncingTiles || mapMode.value === 'schematic' || manifestStatus.value === 'idle' || manifestStatus.value === 'loading') return
+  if (tileStatus.value === 'error' || tileLayer) return
+  const spec = activeTileSpec.value
+  if (manifestStatus.value === 'error' || !spec) {
+    tileStatus.value = 'error'
+    useRasterFallback()
+    return
+  }
+  const key = terrainId.value + ':' + mapMode.value
+  tileKey = key
+  tileStatus.value = 'loading'
+  const layer = L.tileLayer(spec.urlTemplate, {
+    pane: 'nativeTilesPane', tileSize: 256, minZoom: spec.minNativeZoom,
+    maxZoom: spec.maxDisplayZoom, minNativeZoom: spec.minNativeZoom,
+    maxNativeZoom: spec.maxNativeZoom, bounds: bounds(), noWrap: true,
+    keepBuffer: 2, opacity: 0, updateWhenIdle: true,
+  })
+  tileLayer = layer
+  layer.on('load', () => {
+    if (tileLayer !== layer || tileKey !== key || tileStatus.value === 'error') return
+    tileStatus.value = 'ready'
+    layer.setOpacity(1)
+    if (!map) return
+    map.setMaxZoom(satelliteMaxZoom.value)
+    if (pendingDetailZoom !== null) {
+      map.setZoom(Math.min(pendingDetailZoom, satelliteMaxZoom.value), { animate: false })
+      pendingDetailZoom = null
+    }
+  })
+  layer.on('tileerror', () => {
+    if (tileLayer !== layer || tileKey !== key || tileStatus.value === 'error') return
+    tileStatus.value = 'error'
+    // Let Leaflet finish its tile-error bookkeeping before removing this layer.
+    queueMicrotask(() => {
+      if (tileLayer !== layer || tileKey !== key) return
+      tileLayer = undefined
+      layer.remove()
+      useRasterFallback()
+    })
+  })
+  layer.addTo(map)
+}
+
 function refreshMapView() {
   if (!map) return
   mapZoom.value = map.getZoom()
-  if (mapMode.value === 'satellite' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
+  syncTiles()
+  if (mapMode.value === 'satellite' && tileStatus.value === 'error' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   drawSchematicGrid()
   drawObjects()
 }
@@ -685,6 +896,7 @@ function loadDetail() {
   layer.on('load', () => {
     if (detailLayer !== layer) return
     detailStatus.value = 'ready'
+    overlayStatus.value = 'ready'
     imageLayer?.remove()
     imageLayer = layer
     detailLayer = undefined
@@ -703,32 +915,65 @@ function loadDetail() {
   }).addTo(map)
 }
 
+function loadFullRelief() {
+  if (!map || fullReliefLayer || fullReliefReady.value || mapMode.value !== 'relief') return
+  const layer = L.imageOverlay('/maps/detail/livonia-relief.webp', bounds(), {
+    pane: 'tilePane', opacity: 0, alt: 'Относительный рельеф Ливонии'
+  })
+  fullReliefLayer = layer
+  layer.on('load', () => {
+    if (fullReliefLayer !== layer) return
+    fullReliefReady.value = true
+    reliefStatus.value = 'ready'
+    reliefLayer?.remove()
+    reliefLayer = layer
+    fullReliefLayer = undefined
+    layer.setOpacity(1)
+    map?.setMaxZoom(satelliteMaxZoom.value)
+    if (pendingDetailZoom !== null) map?.setZoom(Math.min(pendingDetailZoom, satelliteMaxZoom.value), { animate: false })
+    pendingDetailZoom = null
+  }).on('error', () => {
+    if (fullReliefLayer !== layer) return
+    fullReliefLayer = undefined
+    layer.remove()
+    if (reliefStatus.value !== 'ready') reliefStatus.value = 'error'
+  }).addTo(map)
+}
+
 function drawRelief() {
   reliefLayer?.remove()
+  fullReliefLayer?.remove()
   reliefLayer = undefined
+  fullReliefLayer = undefined
+  fullReliefReady.value = false
   if (!map || mapMode.value !== 'relief' || terrainId.value !== 'livonia') return
   reliefStatus.value = 'loading'
-  const layer = L.imageOverlay('/maps/detail/livonia-relief.webp', bounds(), {
-    pane: 'tilePane', alt: 'Относительный рельеф Ливонии'
+  const layer = L.imageOverlay('/maps/detail/livonia-relief-overview.webp', bounds(), {
+    pane: 'tilePane', alt: 'Обзор относительного рельефа Ливонии'
   })
   reliefLayer = layer
   layer.on('load', () => { if (reliefLayer === layer) reliefStatus.value = 'ready' })
     .on('error', () => { if (reliefLayer === layer) reliefStatus.value = 'error' })
     .addTo(map)
+  if (tileStatus.value === 'error') loadFullRelief()
 }
 
 function setMapMode(value: typeof mapMode.value) {
   if (mapMode.value === value || (value === 'relief' && terrainId.value !== 'livonia')) return
+  syncingTiles = true
+  resetTiles()
   mapMode.value = value
   pendingDetailZoom = null
   persistWorkspace()
-  if (!map) return
+  if (!map) { syncingTiles = false; return }
   const max = value === 'schematic' ? 2 : satelliteMaxZoom.value
+  if (value !== 'schematic' && map.getZoom() > max) pendingDetailZoom = map.getZoom()
   map.setView(map.getCenter(), Math.min(map.getZoom(), max), { animate: false })
   map.setMaxZoom(max)
   imageLayer?.setOpacity(value === 'satellite' ? 1 : 0)
   drawRelief()
   if (value === 'schematic') map.setZoom(Math.max(-1, map.getZoom()), { animate: false })
+  syncingTiles = false
   refreshMapView()
 }
 
@@ -835,6 +1080,8 @@ function onFullscreenChange() {
 
 function drawBasemap() {
   if (!map) return
+  syncingTiles = true
+  resetTiles()
   pendingDetailZoom = null
   imageLayer?.remove()
   detailLayer?.remove()
@@ -846,11 +1093,13 @@ function drawBasemap() {
   imageLayer = layer
   layer
     .on('load', () => { if (imageLayer === layer) { overlayStatus.value = 'ready'; refreshMapView() } })
-    .on('error', () => { if (imageLayer === layer) overlayStatus.value = 'error' })
+    .on('error', () => { if (imageLayer === layer) { overlayStatus.value = 'error'; if (tileStatus.value === 'error') loadDetail() } })
     .addTo(map)
   map.setMaxBounds(bounds().pad(0.35))
   drawRelief()
   fitMap()
+  syncingTiles = false
+  refreshMapView()
 }
 
 function drawMarkers() {
@@ -930,6 +1179,7 @@ watch(enabledCategories, () => {
 
 onMounted(() => {
   restoreWorkspace()
+  restoreNaturalPreferences()
   load()
   panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
@@ -947,7 +1197,9 @@ watch(mapElement, element => {
     zoomDelta: 0.5,
     attributionControl: false,
   })
+  map.createPane('nativeTilesPane').style.zIndex = '250'
   map.createPane('gridPane').style.zIndex = '310'
+  map.createPane('naturalPane').style.zIndex = '330'
   map.createPane('tiersPane').style.zIndex = '350'
   map.createPane('objectsPane').style.zIndex = '390'
   objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
@@ -961,7 +1213,7 @@ watch(mapElement, element => {
   map.on('click', event => {
     const x = Math.round(event.latlng.lng)
     const y = Math.round(event.latlng.lat)
-    if ((mapMode.value === 'schematic' || (mapMode.value === 'relief' ? reliefStatus.value === 'ready' : overlayStatus.value === 'ready')) && inside(x, y)) {
+    if ((mapMode.value === 'schematic' || tileStatus.value === 'ready' || (mapMode.value === 'relief' ? reliefStatus.value === 'ready' : overlayStatus.value === 'ready')) && inside(x, y)) {
       setCoordinates(x, y)
       if (tool.value !== 'select') {
         if (tool.value === 'circle' && measurePoints.value.length >= 2) measurePoints.value = []
@@ -971,6 +1223,8 @@ watch(mapElement, element => {
     }
   })
   drawBasemap()
+  loadTileManifest()
+  loadNaturalManifest()
   restoreSharedView()
   drawMarkers()
   loadData()
@@ -984,6 +1238,11 @@ onBeforeUnmount(() => {
   request?.abort()
   itemRequestId++
   itemRequest?.abort()
+  tileManifestRequest?.abort()
+  tileManifestRequest = undefined
+  naturalRequest?.abort()
+  naturalRequest = undefined
+  if (tileManifestTimer !== undefined) window.clearTimeout(tileManifestTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
   map?.remove()
@@ -991,6 +1250,9 @@ onBeforeUnmount(() => {
   imageLayer = undefined
   detailLayer = undefined
   reliefLayer = undefined
+  fullReliefLayer = undefined
+  tileLayer = undefined
+  naturalLayers.clear()
   markerLayer = undefined
   objectsLayer = undefined
   gridLayer = undefined
@@ -1061,6 +1323,8 @@ onBeforeUnmount(() => {
 .field-map :deep(.object-text-label:before) { display: none; }
 
 
+.natural-panel { border-bottom:1px solid #49533f; padding-bottom:.5rem; }
+.natural-panel .category-row { border-bottom:0; }
 .loot-filter-banner { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; border:1px solid #9c9b6b; border-radius:.4rem; padding:.45rem; color:#f5cb6b; font-size:.8rem; margin-top:.4rem; }
 .item-card { background:#273027; padding:.65rem; border:1px solid #55634b; border-radius:.5rem; display:grid; gap:.5rem; min-width:0; overflow-wrap:anywhere; }
 .item-card h4 { font-size:.92rem; font-weight:650; }

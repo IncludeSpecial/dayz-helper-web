@@ -83,3 +83,9 @@ if __name__ == "__main__":
                 subprocess.run(["curl","-fLSs","--retry","2","-o",str(root/file),f"{SOURCE}/{file}"], check=True)
         render(root/"elevation.tga",root/"enoch_water.tga",args.output)
         print(f"{args.output}: {args.output.stat().st_size} bytes (4096 x 4096)")
+        overview_path=args.output.with_name(args.output.stem+"-overview.webp")
+        with Image.open(args.output) as full:
+            overview=full.convert("RGB")
+            overview.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+            overview.save(overview_path,quality=84,method=6)
+        print(f"{overview_path}: {overview_path.stat().st_size} bytes (1024 x 1024)")

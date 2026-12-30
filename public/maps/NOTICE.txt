@@ -88,3 +88,21 @@ Candidate categories are an exploratory visualization of configured usage
 flags only; item size, container slot compatibility, terrain flags, Tier
 and server state can further restrict actual spawns. Nominal/minimum are
 configuration parameters, not quantities currently present on any server.
+
+Environmental masks / Природные слои
+
+Copyright © Bohemia Interactive a.s.; same ADPL-SA and pinned revision.
+CETool/ChernarusPlus/layers/water-fresh.tga, water-sea.tga
+CETool/Enoch/layers/enoch_water.tga
+CETool/Nasdara/layers/water-fresh.tga
+CETool/Sakhal/layers/tex_sakhal_snow.tga
+Changes: decoded binary 4096 x 4096 RLE TGA to colored transparent
+lossless WebP masks at original resolution plus layer manifest.
+Empty or anomalous ice/sea masks omitted. These are CE source masks;
+not a guide to potable water, ice safety, weather or current snow cover.
+
+Native tile pyramid: static local tiles generated at build by
+scripts/build-native-tiles.mjs from already licensed detail/*.webp.
+Tile clipping/padding and resampling use the original projected extent.
+No new geographic details are inferred; the displayed zoom is capped
+to source resolution. The generated tile derivatives retain ADPL-SA.
