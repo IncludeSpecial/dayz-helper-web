@@ -271,10 +271,14 @@ watch([filteredMarkers, fromId, toId], drawMarkers)
 
 onMounted(() => {
   load()
-  canFullscreen.value = Boolean(document.fullscreenEnabled && mapFrame.value?.requestFullscreen)
   document.addEventListener('fullscreenchange', onFullscreenChange)
-  if (!mapElement.value) return
-  map = L.map(mapElement.value, {
+})
+
+watch(mapElement, element => {
+  // Nuxt's client component may render its real template after onMounted.
+  if (!element || map) return
+  canFullscreen.value = Boolean(document.fullscreenEnabled && mapFrame.value?.requestFullscreen)
+  map = L.map(element, {
     crs: L.CRS.Simple,
     minZoom: -12,
     maxZoom: 0,
@@ -296,9 +300,9 @@ onMounted(() => {
   drawMarkers()
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => map?.invalidateSize())
-    observer.observe(mapElement.value)
+    observer.observe(element)
   }
-})
+}, { flush: 'post' })
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()

@@ -7,12 +7,7 @@
       back-label="На главную"
     />
 
-    <ClientOnly>
-      <NativeGameMap />
-      <template #fallback>
-        <p class="rounded-xl border border-border bg-card p-4 text-muted-foreground" role="status">Загружаем карту DayZ…</p>
-      </template>
-    </ClientOnly>
+    <NativeGameMap />
   </PageContainer>
 </template>
 
