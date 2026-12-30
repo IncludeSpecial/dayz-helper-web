@@ -15,10 +15,25 @@
           <option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option>
         </select>
       </label>
+      <div class="map-mode" role="group" aria-label="Вид карты">
+        <button type="button" :aria-pressed="mapMode === 'satellite'" @click="setMapMode('satellite')">Спутник</button>
+        <button type="button" :aria-pressed="mapMode === 'schematic'" @click="setMapMode('schematic')">Схема объектов</button>
+      </div>
       <button type="button" class="field-secondary" @click="fitMap">Вся область</button>
       <button v-if="canFullscreen" type="button" class="field-secondary" @click="toggleFullscreen">
         {{ fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран' }}
       </button>
+    </div>
+    <div class="resolution-note" role="status">
+      <template v-if="mapMode === 'satellite'">
+        {{ detailStatus === 'ready' ? 'Подложка максимального качества' : 'Обзорная подложка' }} {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Масштаб ограничен её разрешением.
+        <span v-if="detailStatus === 'loading'">Загружаем чёткую подложку…</span>
+        <button v-if="detailStatus === 'error'" type="button" @click="loadDetail">Повторить улучшение</button>
+        <button v-if="atSatelliteLimit && detailStatus !== 'loading'" type="button" @click="setMapMode('schematic')">Приблизить объекты</button>
+      </template>
+      <template v-else>
+        Векторная схема CE: точки объектов и координатная сетка без растягивания спутника. Это не план зданий или дорог.
+      </template>
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
 
@@ -40,12 +55,13 @@
         </div>
         <div class="map-stage">
           <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
-          <div ref="mapElement" class="native-map" :aria-label="'Карта: ' + terrain.label" tabindex="0"></div>
-          <div v-if="overlayStatus !== 'ready'" class="map-message">
+          <div ref="mapElement" class="native-map" :class="{ 'schematic-map': mapMode === 'schematic' }" :aria-label="(mapMode === 'schematic' ? 'Схема: ' : 'Карта: ') + terrain.label" tabindex="0"></div>
+          <div v-if="mapMode === 'satellite' && overlayStatus !== 'ready'" class="map-message">
             <p v-if="overlayStatus === 'loading'" role="status">Загружаем карту: {{ terrain.label }}…</p>
             <template v-else>
               <p role="status">Карта не загрузилась.</p>
               <button type="button" class="field-secondary" @click="drawBasemap">Повторить</button>
+              <button type="button" @click="setMapMode('schematic')">Открыть схему объектов</button>
               <a :href="terrain.url" target="_blank" rel="noopener noreferrer">Открыть карту XAM</a>
             </template>
           </div>
@@ -198,6 +214,15 @@ const search = ref('')
 const fromId = ref('')
 const toId = ref('')
 const notice = ref('')
+const mapMode = ref<'satellite' | 'schematic'>('satellite')
+const mapZoom = ref(-12)
+const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+let detailLayer: L.ImageOverlay | undefined
+const activePixels = computed(() => detailStatus.value === 'ready' ? terrain.value.basemapPixels : 2048)
+const satelliteMaxZoom = computed(() => Math.floor(Math.log2(activePixels.value / terrain.value.size) * 4) / 4)
+const metresPerPixel = computed(() => (terrain.value.size / activePixels.value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }))
+const atSatelliteLimit = computed(() => mapZoom.value >= satelliteMaxZoom.value - 0.001)
+let gridLayer: L.LayerGroup | undefined
 const overlayStatus = ref<'loading' | 'ready' | 'error'>('loading')
 let map: L.Map | undefined
 let markerLayer: L.LayerGroup | undefined
@@ -328,6 +353,7 @@ function drawObjects() {
   const view = map.getBounds().pad(0.08)
   const zoom = map.getZoom()
   const selected = new Set(enabledCategories.value)
+  const labelCells = new Set<string>()
   for (const point of data.value.points) {
     if (!selected.has(point.category) || !inside(point.x, point.z)) continue
     const category = categoryById.value.get(point.category)
@@ -340,15 +366,88 @@ function drawObjects() {
       ? L.circle([point.z, point.x], { ...options, radius: point.radius, fillOpacity: 0.24, color: category.color })
       : L.circleMarker([point.z, point.x], { ...options, radius: 5, fillOpacity: 0.9, color: '#151b15' })
     feature.bindPopup(() => popupText(point)).addTo(objectsLayer)
+    if (mapMode.value === 'schematic' && zoom >= -1 && labelCells.size < 60 && !point.radius) {
+      const px = map.latLngToContainerPoint([point.z, point.x])
+      const cell = Math.floor(px.x / 155) + ':' + Math.floor(px.y / 40)
+      if (!labelCells.has(cell)) {
+        labelCells.add(cell)
+        const label = document.createElement('span')
+        label.textContent = point.label
+        feature.bindTooltip(label, { permanent: true, direction: 'right', offset: [4, 0], className: 'object-text-label', opacity: .94 })
+      }
+    }
     visibleCount.value++
   }
+}
+
+function drawSchematicGrid() {
+  gridLayer?.clearLayers()
+  if (mapMode.value !== 'schematic' || !map || !gridLayer) return
+  const view = map.getBounds()
+  const west = Math.max(0, view.getWest()), east = Math.min(terrain.value.size, view.getEast())
+  const south = Math.max(0, view.getSouth()), north = Math.min(terrain.value.size, view.getNorth())
+  const metres = 110 / Math.pow(2, map.getZoom())
+  const candidates = [25, 50, 100, 250, 500, 1000, 2500, 5000]
+  const step = candidates.find(value => value >= metres) ?? 10000
+  const style = { pane: 'gridPane', color: '#667357', opacity: .46, weight: 1, interactive: false }
+  for (let x = Math.ceil(west / step) * step; x <= east; x += step) L.polyline([[south, x], [north, x]], style).addTo(gridLayer)
+  for (let z = Math.ceil(south / step) * step; z <= north; z += step) L.polyline([[z, west], [z, east]], style).addTo(gridLayer)
+  L.rectangle(bounds(), { ...style, fill: false, opacity: .9 }).addTo(gridLayer)
+}
+
+function refreshMapView() {
+  if (!map) return
+  mapZoom.value = map.getZoom()
+  if (mapMode.value === 'satellite' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
+  drawSchematicGrid()
+  drawObjects()
+}
+
+function loadDetail() {
+  if (!map || detailStatus.value === 'loading' || detailStatus.value === 'ready') return
+  detailStatus.value = 'loading'
+  const layer = L.imageOverlay('/maps/detail/' + terrainId.value + '.webp', bounds(), {
+    pane: 'tilePane', opacity: 0, alt: 'Карта высокой чёткости: ' + terrain.value.label
+  })
+  detailLayer = layer
+  layer.on('load', () => {
+    if (detailLayer !== layer) return
+    detailStatus.value = 'ready'
+    imageLayer?.remove()
+    imageLayer = layer
+    detailLayer = undefined
+    layer.setOpacity(mapMode.value === 'satellite' ? 1 : 0)
+    if (mapMode.value === 'satellite') map?.setMaxZoom(satelliteMaxZoom.value)
+    refreshMapView()
+  }).on('error', () => {
+    if (detailLayer !== layer) return
+    detailLayer = undefined
+    layer.remove()
+    detailStatus.value = 'error'
+  }).addTo(map)
+}
+
+function setMapMode(value: typeof mapMode.value) {
+  if (mapMode.value === value) return
+  mapMode.value = value
+  if (!map) return
+  if (value === 'satellite') {
+    map.setView(map.getCenter(), Math.min(map.getZoom(), satelliteMaxZoom.value), { animate: false })
+    map.setMaxZoom(satelliteMaxZoom.value)
+    imageLayer?.setOpacity(1)
+  } else {
+    imageLayer?.setOpacity(0)
+    map.setMaxZoom(2)
+    map.setZoom(Math.max(-1, map.getZoom()), { animate: false })
+  }
+  refreshMapView()
 }
 
 function focusObject(point: MapPoint) {
   if (!map || !selectionLayer || !inside(point.x, point.z)) return
   if (!enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
   selectionLayer.clearLayers()
-  map.setView([point.z, point.x], Math.max(-2, map.getZoom()), { animate: false })
+  map.setView([point.z, point.x], Math.max(mapMode.value === 'schematic' ? 0 : satelliteMaxZoom.value, map.getZoom()), { animate: false })
   L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point)).openPopup()
   setCoordinates(Math.round(point.x), Math.round(point.z))
   if (window.innerWidth < 880) panelOpen.value = false
@@ -368,7 +467,7 @@ function goToCoordinates() {
   }
   const [x, z] = values
   setCoordinates(x, z)
-  map?.setView([z, x], -2, { animate: false })
+  map?.setView([z, x], mapMode.value === 'schematic' ? 0 : satelliteMaxZoom.value, { animate: false })
   selectionLayer?.clearLayers()
   if (selectionLayer) L.circleMarker([z, x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer)
   notice.value = 'Координаты найдены.'
@@ -446,11 +545,15 @@ function onFullscreenChange() {
 function drawBasemap() {
   if (!map) return
   imageLayer?.remove()
+  detailLayer?.remove()
+  detailLayer = undefined
+  detailStatus.value = 'idle'
+  map.setMaxZoom(mapMode.value === 'satellite' ? satelliteMaxZoom.value : 2)
   overlayStatus.value = 'loading'
-  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', alt: 'Карта: ' + terrain.value.label })
+  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', alt: 'Карта: ' + terrain.value.label, opacity: mapMode.value === 'satellite' ? 1 : 0 })
   imageLayer = layer
   layer
-    .on('load', () => { if (imageLayer === layer) overlayStatus.value = 'ready' })
+    .on('load', () => { if (imageLayer === layer) { overlayStatus.value = 'ready'; refreshMapView() } })
     .on('error', () => { if (imageLayer === layer) overlayStatus.value = 'error' })
     .addTo(map)
   map.setMaxBounds(bounds().pad(0.35))
@@ -539,24 +642,26 @@ watch(mapElement, element => {
   map = L.map(element, {
     crs: L.CRS.Simple,
     minZoom: -12,
-    maxZoom: 0,
+    maxZoom: satelliteMaxZoom.value,
     zoomSnap: 0.25,
     zoomDelta: 0.5,
     attributionControl: false,
   })
+  map.createPane('gridPane').style.zIndex = '310'
   map.createPane('tiersPane').style.zIndex = '350'
   map.createPane('objectsPane').style.zIndex = '390'
   objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
+  gridLayer = L.layerGroup().addTo(map)
   objectsLayer = L.layerGroup().addTo(map)
   selectionLayer = L.layerGroup().addTo(map)
   measureLayer = L.layerGroup().addTo(map)
   markerLayer = L.layerGroup().addTo(map)
-  map.on('moveend zoomend', drawObjects)
+  map.on('moveend zoomend', refreshMapView)
   L.control.scale({ imperial: false, maxWidth: 140 }).addTo(map)
   map.on('click', event => {
     const x = Math.round(event.latlng.lng)
     const y = Math.round(event.latlng.lat)
-    if (overlayStatus.value === 'ready' && inside(x, y)) {
+    if ((mapMode.value === 'schematic' || overlayStatus.value === 'ready') && inside(x, y)) {
       setCoordinates(x, y)
       if (tool.value !== 'select') {
         if (tool.value === 'circle' && measurePoints.value.length >= 2) measurePoints.value = []
@@ -581,8 +686,10 @@ onBeforeUnmount(() => {
   map?.remove()
   map = undefined
   imageLayer = undefined
+  detailLayer = undefined
   markerLayer = undefined
   objectsLayer = undefined
+  gridLayer = undefined
   measureLayer = undefined
   selectionLayer = undefined
   objectsRenderer = undefined
@@ -640,6 +747,14 @@ onBeforeUnmount(() => {
 .field-map button[aria-pressed="true"] { background: #c3cc91; color: #172019; border-color: #c3cc91; font-weight: 700; }
 .field-map button:disabled { opacity: .5; cursor: not-allowed; }
 .measure-toolbar { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: .5rem; color: #f5cb6b; font-size: .82rem; }
+
+.map-mode { display: flex; gap: .35rem; flex-wrap: wrap; }
+.map-mode button { flex: 1; }
+.resolution-note { color: #b8c0ab; font-size: .82rem; padding: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
+.field-map .resolution-note button { min-height: 36px; border-color: #9c9b6b; color: #f5cb6b; }
+.native-map.schematic-map { background: #19221c; }
+.field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
+.field-map :deep(.object-text-label:before) { display: none; }
 .field-map .copy-coords { min-height: 32px; padding: .25rem .5rem; margin-left: .5rem; font-size: .75rem; }
 .layer-panel, .personal-panel { display: grid; gap: .7rem; }
 .category-list, .object-results { display: grid; gap: .25rem; padding: .2rem; max-height: 43vh; overflow-y: auto; }

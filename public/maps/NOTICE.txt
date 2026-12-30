@@ -10,8 +10,11 @@ CETool/Enoch/map.png         -> livonia.webp
 CETool/Sakhal/map.png        -> sakhal.webp
 CETool/Nasdara/map.png       -> nasdara.webp
 
-Changes: converted to RGB WebP and resized to at most 2048 x 2048; no
-geographic edits. Game world extents follow each CETool project XML.
+Changes: converted to RGB WebP. Overview files are resized to at most
+2048 x 2048; the corresponding detail/*.webp files preserve the original
+source resolution (4096 x 4096 for Enoch, 2048 x 2048 for the other three)
+with higher compression quality. No geographic edits, no synthetic detail
+or upscaling. Game world extents follow each CETool project XML.
 
 These image assets are licensed under the Arma and Dayz Public License
 Share Alike (ADPL-SA). Non-commercial, Arma and DayZ only, attribution and

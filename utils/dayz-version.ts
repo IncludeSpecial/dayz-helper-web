@@ -9,8 +9,8 @@ export const dayzVersion = {
 } as const
 
 export const dayzTerrains = [
-  { id: 'chernarus', size: 15360, basemap: '/maps/chernarus.webp', label: 'Чернарусь', url: 'https://dayz.xam.nu/' },
-  { id: 'livonia', size: 12800, basemap: '/maps/livonia.webp', label: 'Ливония', url: 'https://dayz.xam.nu/livonia' },
-  { id: 'sakhal', size: 15360, basemap: '/maps/sakhal.webp', label: 'Сахал · Frostline', url: 'https://dayz.xam.nu/sakhal' },
-  { id: 'nasdara', size: 16384, basemap: '/maps/nasdara.webp', label: 'Насдара · Badlands', url: 'https://dayz.xam.nu/nasdara' },
+  { id: 'chernarus', basemapPixels: 2048, size: 15360, basemap: '/maps/chernarus.webp', label: 'Чернарусь', url: 'https://dayz.xam.nu/' },
+  { id: 'livonia', basemapPixels: 4096, size: 12800, basemap: '/maps/livonia.webp', label: 'Ливония', url: 'https://dayz.xam.nu/livonia' },
+  { id: 'sakhal', basemapPixels: 2048, size: 15360, basemap: '/maps/sakhal.webp', label: 'Сахал · Frostline', url: 'https://dayz.xam.nu/sakhal' },
+  { id: 'nasdara', basemapPixels: 2048, size: 16384, basemap: '/maps/nasdara.webp', label: 'Насдара · Badlands', url: 'https://dayz.xam.nu/nasdara' },
 ] as const
