@@ -7,6 +7,11 @@
       back-label="На главную"
     />
 
+    <aside class="mb-6 rounded-lg border border-border bg-muted/40 p-4 text-sm leading-relaxed text-foreground" aria-label="Точность данных">
+      <strong>Приблизительный расчёт для игры.</strong>
+      Таблица использует прежние значения урона и прочности: они не проверены для DayZ 1.30, построек Badlands или модифицированных серверов.
+    </aside>
+
     <!-- Режимы -->
     <div class="flex justify-center mb-8">
       <div

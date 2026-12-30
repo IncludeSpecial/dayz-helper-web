@@ -9,8 +9,8 @@ export default defineNuxtConfig({
       name: 'DayZ Helper',
       short_name: 'DayZ Helper',
       description: 'Пароли, рейд, карта и заметки для DayZ. Всё в браузере.',
-      theme_color: '#14b8a6',
-      background_color: '#0f172a',
+      theme_color: '#b7c28e',
+      background_color: '#171712',
       display: 'standalone',
       orientation: 'portrait',
       scope: '/',
@@ -60,10 +60,10 @@ export default defineNuxtConfig({
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap' },
         { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
-        { rel: 'apple-touch-icon', href: '/icon.svg' }
+        { rel: 'apple-touch-icon', href: '/icon-192.png' }
       ],
       meta: [
-        { name: 'theme-color', content: '#14b8a6' },
+        { name: 'theme-color', content: '#b7c28e' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
         { name: 'apple-mobile-web-app-title', content: 'DayZ Helper' }
@@ -92,6 +92,7 @@ export default defineNuxtConfig({
     '/': { prerender: true },
     '/map': { prerender: true },
     '/timer': { prerender: true },
-    '/checklist': { prerender: true }
+    '/checklist': { prerender: true },
+    '/wiki': { prerender: true }
   },
 })

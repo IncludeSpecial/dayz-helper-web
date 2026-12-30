@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://team.switty.ru/sitemap.xml
+Sitemap: https://team.ne-nas.ru/sitemap.xml

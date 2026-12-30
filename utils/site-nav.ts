@@ -12,7 +12,8 @@ export const headerNavItems: NavLink[] = [
   { path: '/history', label: 'История' },
   { path: '/notes', label: 'Заметки' },
   { path: '/timer', label: 'Таймер' },
-  { path: '/checklist', label: 'Чек-лист' }
+  { path: '/checklist', label: 'Чек-лист' },
+  { path: '/wiki', label: 'Справка' }
 ]
 
 /** Ссылки в футере (с главной) */

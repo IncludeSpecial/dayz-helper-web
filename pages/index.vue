@@ -4,7 +4,7 @@
       <div class="relative mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[1.25fr_0.75fr] lg:items-end lg:py-20">
         <div>
           <div class="mb-5 flex flex-wrap items-center gap-2 font-mono text-xs font-semibold tracking-widest">
-            <span class="rounded border border-primary/40 bg-primary/10 px-2.5 py-1 text-primary">DAYZ 1.30</span>
+            <span class="rounded border border-primary/40 bg-primary/10 px-2.5 py-1 text-primary">DAYZ {{ dayzVersion.major }}</span>
             <span class="text-muted-foreground">ПОЛЕВОЙ КОМПЛЕКТ</span>
           </div>
           <h1 class="text-5xl font-black uppercase leading-[0.94] tracking-tight sm:text-6xl lg:text-7xl">
@@ -134,6 +134,7 @@
 <script setup lang="ts">
 import {
   ArrowRight,
+  BookOpen,
   Clock,
   Crosshair,
   History,
@@ -145,6 +146,7 @@ import {
   StickyNote,
   Timer
 } from 'lucide-vue-next'
+import { dayzVersion } from '~/utils/dayz-version'
 
 useSeoMeta({
   title: 'DayZ Helper — инструменты для выживания',
@@ -157,12 +159,13 @@ useSeoMeta({
 
 const tools = [
   { title: 'Генератор паролей', description: 'Цифровые пароли и экспорт в CSV/JSON/TXT.', link: '/generator', icon: KeyRound },
-  { title: 'Калькулятор рейда', description: 'Выстрелы под тип стены и оружие.', link: '/raid', icon: Crosshair },
-  { title: 'Карта', description: 'Интерактивная карта DayZ.', link: '/map', icon: MapPin },
+  { title: 'Калькулятор рейда', description: 'Ориентировочная оценка игровых ресурсов; данные требуют сверки с текущей версией.', link: '/raid', icon: Crosshair },
+  { title: 'Карта', description: 'Четыре региона, включая Насдару.', link: '/map', icon: MapPin },
   { title: 'История паролей', description: 'Просмотр и экспорт за 7–30 дней.', link: '/history', icon: History },
   { title: 'Заметки', description: 'Координаты, коды, IP — в браузере.', link: '/notes', icon: StickyNote },
   { title: 'Таймер', description: 'Обратный отсчёт и секундомер.', link: '/timer', icon: Timer },
-  { title: 'Чек-лист', description: 'Списки на рейд и базу.', link: '/checklist', icon: ListChecks }
+  { title: 'Чек-лист', description: 'Списки для вылазок и базы.', link: '/checklist', icon: ListChecks },
+  { title: 'Полевой справочник', description: 'Насдара, Badlands и актуальная версия игры.', link: '/wiki', icon: BookOpen }
 ]
 
 const shortcuts = tools.filter(tool => ['/generator', '/notes', '/checklist'].includes(tool.link))
@@ -171,6 +174,6 @@ const faq = [
   { q: 'Хранятся ли данные на сервере?', a: 'Коды, заметки и списки хранятся в этом браузере. Перед очисткой данных браузера экспортируйте то, что хотите сохранить.' },
   { q: 'Есть мобильная версия?', a: 'Да, сайт адаптирован под телефоны и планшеты.' },
   { q: 'Можно поделиться результатами?', a: 'Да — экспортируйте в CSV/JSON/TXT и отправьте файл.' },
-  { q: 'Будут ли новые инструменты?', a: 'В планах — трекер серверов и расширенная справка.' }
+  { q: 'Будут ли новые инструменты?', a: 'Да. Отдельный справочник уже доступен; новые функции будем добавлять постепенно.' }
 ]
 </script>
