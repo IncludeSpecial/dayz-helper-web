@@ -46,3 +46,7 @@ __pycache__/
 /public/maps/vegetation/
 /public/maps/.vegetation-stage-*/
 /public/maps/.vegetation-backup-*/
+
+# CE configured loot extent shards generated from checked source pack
+/public/maps/loot-extents/
+/public/maps/.loot-extents-stage-*/
