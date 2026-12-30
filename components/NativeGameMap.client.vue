@@ -5,60 +5,71 @@
         <p class="eyebrow">DayZ Helper / Field Kit</p>
         <h2 id="field-map-title">Личная карта</h2>
       </div>
-      <span class="status-chip">{{ imageUrl ? 'Локальное изображение' : 'Координатная сетка' }}</span>
+      <span class="status-chip">Карта DayZ</span>
     </div>
-    <p class="field-alert">
-      {{ imageUrl
-        ? 'Импортированное вами изображение. Точность определяется заданной шириной и высотой; геопривязка не проверена.'
-        : 'Это условная координатная сетка, НЕ география DayZ. Загрузите разрешённое изображение карты, чтобы использовать его как фон.' }}
-      Метки сохраняются только в вашем браузере.
-    </p>
+    <p class="field-alert">Выберите регион. Карта откроется автоматически, а личные метки останутся в вашем браузере.</p>
 
     <div class="field-controls">
       <label>Регион
-        <select v-model="terrainId" aria-label="Регион">
+        <select v-model="terrainId">
           <option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option>
         </select>
       </label>
-      <label>Ширина (X), ед.
-        <input v-model.number="draftWidth" type="number" min="1" max="100000" />
-      </label>
-      <label>Высота (Y), ед.
-        <input v-model.number="draftHeight" type="number" min="1" max="100000" />
-      </label>
-      <button type="button" class="field-secondary" @click="applyExtent">Применить размеры</button>
-    </div>
-    <div class="asset-toolbar">
-      <label class="file-label">Своё изображение (PNG, JPEG, WebP)
-        <input type="file" accept="image/png,image/jpeg,image/webp" @change="importImage" />
-      </label>
-      <button v-if="imageUrl" type="button" class="field-secondary" @click="removeImage">Убрать фон</button>
       <button type="button" class="field-secondary" @click="fitMap">Вся область</button>
+      <button v-if="canFullscreen" type="button" class="field-secondary" @click="toggleFullscreen">
+        {{ fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран' }}
+      </button>
     </div>
-    <p class="field-note">Размеры должны соответствовать координатам на вашем изображении. Дистанция в условных единицах; в метрах только если вы задали размеры в метрах. Фон не отправляется и не сохраняется после перезагрузки.</p>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
 
     <div class="map-grid">
-      <div class="map-frame">
-        <div ref="mapElement" class="native-map" aria-label="Интерактивная личная карта" tabindex="0"></div>
-        <div class="map-caption">X → восток · Y → север · Нажмите на поле для выбора координат</div>
+      <div ref="mapFrame" class="map-frame">
+        <div class="map-stage">
+          <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
+          <div ref="mapElement" class="native-map" :aria-label="'Карта: ' + terrain.label" tabindex="0"></div>
+          <div v-if="overlayStatus !== 'ready'" class="map-message">
+            <p v-if="overlayStatus === 'loading'" role="status">Загружаем карту: {{ terrain.label }}…</p>
+            <template v-else>
+              <p role="status">Карта не загрузилась.</p>
+              <button type="button" class="field-secondary" @click="drawBasemap">Повторить</button>
+              <a :href="terrain.url" target="_blank" rel="noopener noreferrer">Открыть карту XAM</a>
+            </template>
+          </div>
+        </div>
+        <div class="map-caption">
+          X → восток · Z → север · Нажмите на карту для выбора координат
+          <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
+        </div>
       </div>
       <aside class="marker-panel">
         <form @submit.prevent="addMarker" class="marker-form">
           <h3>Новая метка</h3>
           <label>Название
-            <input v-model.trim="markerLabel" maxlength="80" placeholder="Например, лагерь" required />
+            <input ref="markerNameInput" v-model.trim="markerLabel" maxlength="80" placeholder="Например, лагерь" required />
           </label>
           <div class="coords">
             <label>X
-              <input v-model.number="markerX" type="number" min="0" :max="personal.extent.width" required />
+              <input v-model.number="markerX" type="number" min="0" :max="terrain.size" required />
             </label>
-            <label>Y
-              <input v-model.number="markerY" type="number" min="0" :max="personal.extent.height" required />
+            <label>Z
+              <input v-model.number="markerZ" type="number" min="0" :max="terrain.size" required />
             </label>
           </div>
           <button type="submit" class="field-primary">Добавить метку</button>
         </form>
+
+        <details v-if="legacyMarkers.length" class="legacy-markers">
+          <summary>Метки с прежней сетки</summary>
+          <p class="field-note">Старая сетка не совпадала с координатами игры. Выберите метку, уточните точку на карте и сохраните её заново.</p>
+          <ul>
+            <li v-for="mark in legacyMarkers" :key="mark.id">
+              <button type="button" class="marker-focus" @click="reviewLegacyMarker(mark)">
+                <strong>{{ mark.label }}</strong>
+                <span>Раньше: X {{ mark.x }} · Y {{ mark.y }}</span>
+              </button>
+            </li>
+          </ul>
+        </details>
 
         <div class="marker-list">
           <label>Найти метку
@@ -69,7 +80,7 @@
             <li v-for="mark in filteredMarkers" :key="mark.id">
               <button type="button" class="marker-focus" @click="focusMarker(mark)">
                 <strong>{{ mark.label }}</strong>
-                <span>X {{ mark.x }} · Y {{ mark.y }}</span>
+                <span>X {{ mark.x }} · Z {{ mark.y }}</span>
               </button>
               <button type="button" class="field-secondary" :aria-label="'Удалить ' + mark.label" @click="deleteMarker(mark.id)">×</button>
             </li>
@@ -91,7 +102,7 @@
               <option v-for="mark in personal.markers" :key="mark.id" :value="mark.id">{{ mark.label }}</option>
             </select>
           </label>
-          <output class="distance" aria-live="polite">{{ distance === null ? '—' : distance.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' ед.' }}</output>
+          <output class="distance" aria-live="polite">{{ distance === null ? '—' : distance.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' м' }}</output>
         </div>
       </aside>
     </div>
@@ -103,23 +114,26 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { dayzTerrains } from '~/utils/dayz-version'
-import { blankMap, markerDistance, parsePersonalMap, validExtent, type PersonalMarker } from '~/utils/native-map'
+import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
+const terrain = computed(() => dayzTerrains.find(item => item.id === terrainId.value) ?? dayzTerrains[0])
 const personal = ref(blankMap())
+const mapFrame = ref<HTMLDivElement | null>(null)
+const canFullscreen = ref(false)
+const fullscreen = ref(false)
 const mapElement = ref<HTMLDivElement | null>(null)
 const markerLabel = ref('')
+const markerNameInput = ref<HTMLInputElement | null>(null)
+const legacyMarkers = ref<PersonalMarker[]>([])
 const markerX = ref(0)
-const markerY = ref(0)
-const draftWidth = ref(10000)
-const draftHeight = ref(10000)
+const markerZ = ref(0)
 const search = ref('')
 const fromId = ref('')
 const toId = ref('')
 const notice = ref('')
-const imageUrl = ref('')
+const overlayStatus = ref<'loading' | 'ready' | 'error'>('loading')
 let map: L.Map | undefined
-let grid: L.LayerGroup | undefined
 let markerLayer: L.LayerGroup | undefined
 let imageLayer: L.ImageOverlay | undefined
 let observer: ResizeObserver | undefined
@@ -131,9 +145,9 @@ const filteredMarkers = computed(() => {
 const fromMarker = computed(() => personal.value.markers.find(mark => mark.id === fromId.value))
 const toMarker = computed(() => personal.value.markers.find(mark => mark.id === toId.value))
 const distance = computed(() => fromMarker.value && toMarker.value ? markerDistance(fromMarker.value, toMarker.value) : null)
-const bounds = () => L.latLngBounds([0, 0], [personal.value.extent.height, personal.value.extent.width])
-const storageKey = () => 'dayz-native-map-v1:' + terrainId.value
-const inside = (x: number, y: number) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= personal.value.extent.width && y <= personal.value.extent.height
+const bounds = () => L.latLngBounds([0, 0], [terrain.value.size, terrain.value.size])
+const storageKey = () => 'dayz-native-map-v2:' + terrainId.value
+const inside = (x: number, y: number) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= terrain.value.size && y <= terrain.value.size
 
 function save() {
   try {
@@ -146,14 +160,15 @@ function save() {
 function load() {
   try {
     personal.value = parsePersonalMap(localStorage.getItem(storageKey()))
+    legacyMarkers.value = parsePersonalMap(localStorage.getItem('dayz-native-map-v1:' + terrainId.value)).markers
   } catch {
     personal.value = blankMap()
+    legacyMarkers.value = []
     notice.value = 'Локальное хранилище недоступно.'
   }
-  draftWidth.value = personal.value.extent.width
-  draftHeight.value = personal.value.extent.height
+  markerLabel.value = ''
   markerX.value = 0
-  markerY.value = 0
+  markerZ.value = 0
   fromId.value = ''
   toId.value = ''
   search.value = ''
@@ -163,18 +178,32 @@ function fitMap() {
   map?.fitBounds(bounds(), { padding: [14, 14] })
 }
 
-function drawGrid(shouldFit = false) {
-  if (!map || !grid) return
-  const { width, height } = personal.value.extent
-  grid.clearLayers()
-  const lineStyle = { color: '#808c69', weight: 1, opacity: imageUrl.value ? 0.26 : 0.65, interactive: false }
-  for (let i = 0; i <= 10; i++) {
-    L.polyline([[0, width * i / 10], [height, width * i / 10]], lineStyle).addTo(grid)
-    L.polyline([[height * i / 10, 0], [height * i / 10, width]], lineStyle).addTo(grid)
+async function toggleFullscreen() {
+  try {
+    if (fullscreen.value) await document.exitFullscreen()
+    else await mapFrame.value?.requestFullscreen()
+  } catch {
+    notice.value = 'Не удалось переключить полноэкранный режим.'
   }
+}
+
+function onFullscreenChange() {
+  fullscreen.value = document.fullscreenElement === mapFrame.value
+}
+
+function drawBasemap() {
+  if (!map) return
+  imageLayer?.off()
+  imageLayer?.remove()
+  overlayStatus.value = 'loading'
+  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { alt: 'Карта: ' + terrain.value.label })
+  imageLayer = layer
+  layer
+    .on('load', () => { if (imageLayer === layer) overlayStatus.value = 'ready' })
+    .on('error', () => { if (imageLayer === layer) overlayStatus.value = 'error' })
+    .addTo(map)
   map.setMaxBounds(bounds().pad(0.35))
-  if (imageLayer) imageLayer.setBounds(bounds())
-  if (shouldFit) fitMap()
+  fitMap()
 }
 
 function drawMarkers() {
@@ -186,7 +215,7 @@ function drawMarkers() {
     safeText.textContent = mark.label
     L.circleMarker([mark.y, mark.x], { radius: 8, color: '#182419', fillColor: '#f5cb6b', fillOpacity: 1, weight: 2 })
       .bindTooltip(safeText, { direction: 'top', offset: [0, -4] })
-      .on('click', () => { markerX.value = mark.x; markerY.value = mark.y })
+      .on('click', () => { markerX.value = mark.x; markerZ.value = mark.y })
       .addTo(markerLayer)
   }
   if (fromMarker.value && toMarker.value && inside(fromMarker.value.x, fromMarker.value.y) && inside(toMarker.value.x, toMarker.value.y)) {
@@ -194,24 +223,15 @@ function drawMarkers() {
   }
 }
 
-function applyExtent() {
-  if (!validExtent(draftWidth.value) || !validExtent(draftHeight.value)) {
-    notice.value = 'Укажите ширину и высоту от 1 до 100 000.'
-    return
-  }
-  if (personal.value.markers.some(mark => mark.x > draftWidth.value || mark.y > draftHeight.value)) {
-    notice.value = 'Новые размеры не охватывают все метки. Увеличьте размеры или удалите метки вне новой области.'
-    return
-  }
-  personal.value.extent = { width: draftWidth.value, height: draftHeight.value }
-  notice.value = 'Размеры изменены.'
-  save()
-  drawGrid(true)
-  drawMarkers()
+function reviewLegacyMarker(mark: PersonalMarker) {
+  markerLabel.value = mark.label
+  markerX.value = 0
+  markerZ.value = 0
+  markerNameInput.value?.focus()
 }
 
 function addMarker() {
-  if (!markerLabel.value || !inside(markerX.value, markerY.value)) {
+  if (!markerLabel.value || !inside(markerX.value, markerZ.value)) {
     notice.value = 'Введите название и координаты внутри области.'
     return
   }
@@ -219,7 +239,7 @@ function addMarker() {
     notice.value = 'Достигнут предел в 1000 меток для региона.'
     return
   }
-  personal.value.markers.push({ id: crypto.randomUUID(), label: markerLabel.value.slice(0, 80), x: markerX.value, y: markerY.value })
+  personal.value.markers.push({ id: crypto.randomUUID(), label: markerLabel.value.slice(0, 80), x: markerX.value, y: markerZ.value })
   markerLabel.value = ''
   notice.value = 'Метка добавлена.'
   save()
@@ -241,69 +261,38 @@ function focusMarker(mark: PersonalMarker) {
   if (map) map.setView([mark.y, mark.x], Math.max(map.getZoom(), map.getBoundsZoom(bounds()) + 2))
 }
 
-function removeImage() {
-  imageLayer?.remove()
-  imageLayer = undefined
-  if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
-  imageUrl.value = ''
-  drawGrid()
-}
-function importImage(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || !map) return
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 15 * 1024 * 1024) {
-    notice.value = 'Выберите PNG, JPEG или WebP размером до 15 МБ.'
-    return
-  }
-  removeImage()
-  const url = URL.createObjectURL(file)
-  imageUrl.value = url
-  imageLayer = L.imageOverlay(url, bounds(), { opacity: 0.95 })
-    .on('error', () => {
-      if (imageUrl.value !== url) return
-      removeImage()
-      notice.value = 'Не удалось прочитать изображение.'
-    })
-    .addTo(map)
-  imageLayer.bringToBack()
-  drawGrid()
-  fitMap()
-  notice.value = 'Добавлено локальное изображение.'
-}
-
 watch(terrainId, () => {
-  removeImage()
   notice.value = ''
   load()
-  drawGrid(true)
+  drawBasemap()
   drawMarkers()
 })
 watch([filteredMarkers, fromId, toId], drawMarkers)
 
 onMounted(() => {
   load()
+  canFullscreen.value = Boolean(document.fullscreenEnabled && mapFrame.value?.requestFullscreen)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
   if (!mapElement.value) return
   map = L.map(mapElement.value, {
     crs: L.CRS.Simple,
     minZoom: -12,
-    maxZoom: 4,
+    maxZoom: 0,
     zoomSnap: 0.25,
     zoomDelta: 0.5,
     attributionControl: false,
   })
-  grid = L.layerGroup().addTo(map)
   markerLayer = L.layerGroup().addTo(map)
+  L.control.scale({ imperial: false, maxWidth: 140 }).addTo(map)
   map.on('click', event => {
     const x = Math.round(event.latlng.lng)
     const y = Math.round(event.latlng.lat)
-    if (inside(x, y)) {
+    if (overlayStatus.value === 'ready' && inside(x, y)) {
       markerX.value = x
-      markerY.value = y
+      markerZ.value = y
     }
   })
-  drawGrid(true)
+  drawBasemap()
   drawMarkers()
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => map?.invalidateSize())
@@ -311,11 +300,12 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
-  removeImage()
+  imageLayer?.off()
   map?.remove()
   map = undefined
-  grid = undefined
+  imageLayer = undefined
   markerLayer = undefined
 })
 </script>
@@ -335,8 +325,14 @@ onBeforeUnmount(() => {
 .field-map button:hover { border-color: #f5cb6b; }
 .field-map :is(input, select, button):focus-visible { outline: 2px solid #f5cb6b; outline-offset: 3px; }
 .field-map .field-primary { background: #c3cc91; color: #171d17; font-weight: 700; }
-.asset-toolbar { display: flex; align-items: flex-end; justify-content: flex-start; gap: .65rem; flex-wrap: wrap; margin-top: .75rem; }
-.asset-toolbar .file-label { flex: 1 1 15rem; }
+.map-frame:fullscreen { display: flex; flex-direction: column; border: 0; border-radius: 0; }
+.map-frame:fullscreen .map-stage { flex: 1; min-height: 0; }
+.map-frame:fullscreen .native-map { height: 100%; min-height: 0; }
+.close-fullscreen { position: absolute; z-index: 2; top: .65rem; right: .65rem; }
+.map-stage { position: relative; }
+.map-message { position: absolute; inset: 0; z-index: 1; background: #262f22; display: flex; flex-flow: column wrap; align-content: center; align-items: center; justify-content: center; gap: .65rem; text-align: center; padding: 1rem; }
+.map-message a, .map-caption a { color: #f5cb6b; text-decoration: underline; text-underline-offset: .15em; }
+.map-caption a { display: block; margin-top: .28rem; width: fit-content; }
 .field-note { color: #b8c0ab; font-size: .8rem; line-height: 1.4; margin: .55rem 0; }
 .field-notice { margin: .7rem 0; color: #f5cb6b; }
 .map-grid { margin-top: 1rem; display: grid; gap: .85rem; grid-template-columns: minmax(0,1fr); }
@@ -349,7 +345,9 @@ onBeforeUnmount(() => {
 .marker-panel h3 { font-weight: 650; color: #e8eadf; }
 .coords { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .5rem; }
 .marker-list, .distance-box { border-top: 1px solid #49533f; padding-top: .8rem; }
-.marker-list ul { display: grid; gap: .35rem; max-height: 14rem; overflow: auto; margin: .5rem 0; padding: .1rem; }
+.legacy-markers summary { cursor: pointer; color: #f5cb6b; }
+.legacy-markers li button { width: 100%; }
+.marker-list ul, .legacy-markers ul { display: grid; gap: .35rem; max-height: 14rem; overflow: auto; margin: .5rem 0; padding: .1rem; }
 .marker-list li { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: .35rem; }
 .marker-focus { text-align: left; min-width: 0; display: grid; gap: .25rem; overflow-wrap: anywhere; }
 .marker-focus span { font-size: .75rem; color: #b8c0ab; }

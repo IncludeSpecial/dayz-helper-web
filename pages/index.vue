@@ -67,7 +67,7 @@
             </span>
             <div>
               <h3 class="font-semibold text-foreground">Всё в браузере</h3>
-              <p class="text-sm text-muted-foreground mt-0.5">Пароли и заметки сохраняются в этом браузере. Карта загружается с внешнего сайта.</p>
+              <p class="text-sm text-muted-foreground mt-0.5">Пароли, заметки и личные метки сохраняются в этом браузере. Карта открывается прямо в DayZ Helper.</p>
             </div>
           </div>
           <div class="flex gap-4">
