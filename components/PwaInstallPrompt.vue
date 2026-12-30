@@ -101,35 +101,31 @@ const closePrompt = () => {
 }
 
 onMounted(() => {
-  const pwa = $pwa as { showInstallPrompt?: { value?: boolean }; offlineReady?: { value?: boolean }; needRefresh?: { value?: boolean }; install?: () => Promise<void>; cancelInstall?: () => void; updateServiceWorker?: (r?: boolean) => Promise<void>; cancelPrompt?: () => Promise<void> } | undefined
+  // The PWA injection is reactive: Vue may unwrap its refs to booleans.
+  // Watch getters even while false so later install/update events are observed.
+  const pwa = $pwa
   if (!pwa) return
-  if (pwa.showInstallPrompt) {
-    watch(pwa.showInstallPrompt, (show) => {
-      if (!show) return
-      const dismissed = localStorage.getItem('pwa-install-dismissed')
-      if (dismissed) {
-        const age = Date.now() - Number(dismissed)
-        if (age < 7 * 24 * 60 * 60 * 1000) return
-      }
-      showInstallBanner.value = true
-    }, { immediate: true })
-  }
-  if (pwa.offlineReady) {
-    watch(pwa.offlineReady, (ready) => {
-      if (ready) {
-        isOfflineReady.value = true
-        showRefreshBanner.value = true
-      }
-    }, { immediate: true })
-  }
-  if (pwa.needRefresh) {
-    watch(pwa.needRefresh, (need) => {
-      if (need) {
-        isOfflineReady.value = false
-        showRefreshBanner.value = true
-      }
-    }, { immediate: true })
-  }
+  watch(() => unref(pwa.showInstallPrompt), (show) => {
+    if (!show) return
+    const dismissed = localStorage.getItem('pwa-install-dismissed')
+    if (dismissed) {
+      const age = Date.now() - Number(dismissed)
+      if (age < 7 * 24 * 60 * 60 * 1000) return
+    }
+    showInstallBanner.value = true
+  }, { immediate: true })
+  watch(() => unref(pwa.offlineReady), (ready) => {
+    if (ready) {
+      isOfflineReady.value = true
+      showRefreshBanner.value = true
+    }
+  }, { immediate: true })
+  watch(() => unref(pwa.needRefresh), (need) => {
+    if (need) {
+      isOfflineReady.value = false
+      showRefreshBanner.value = true
+    }
+  }, { immediate: true })
 })
 </script>
 

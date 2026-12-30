@@ -1,8 +1,12 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
-  devtools: { enabled: true },
-  modules: ['@nuxtjs/tailwindcss', 'shadcn-nuxt', '@nuxtjs/sitemap', '@vite-pwa/nuxt'],
+  srcDir: '.',
+  dir: { app: 'app' },
+  devtools: { enabled: false },
+  modules: ['@nuxtjs/tailwindcss', 'shadcn-nuxt', '@nuxtjs/sitemap', '@vite-pwa/nuxt', '@vercel/speed-insights/nuxt'],
+  tailwindcss: { viewer: false },
+  speedInsights: { softNavs: false, scriptSrc: '/_vercel/speed-insights/script.js', endpoint: '/_vercel/speed-insights/vitals' },
   pwa: {
     registerWebManifestInRouteRules: true,
     manifest: {
@@ -23,7 +27,7 @@ export default defineNuxtConfig({
         { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
       ]
     },
-    workbox: {
+    generateSW: {
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}', '**/_payload.json', 'images/dayz-*.webp'],
       // All application pages are prerendered. Match shared map/raid links to
       // their own cached HTML (the client still reads their original query).
@@ -65,6 +69,7 @@ export default defineNuxtConfig({
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap' },
+        { rel: 'manifest', href: '/manifest.webmanifest' },
         { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
         { rel: 'apple-touch-icon', href: '/icon-192.png' }
       ],
