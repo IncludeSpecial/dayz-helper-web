@@ -1,14 +1,7 @@
 <template>
-  <PageContainer>
-    <PageHeader
-      title="Интерактивная карта"
-      description="Четыре региона DayZ с реальными игровыми координатами, личными метками и измерением расстояний."
-      back-to="/"
-      back-label="На главную"
-    />
-
+  <div class="mx-auto max-w-[1800px] px-2 py-4 sm:px-4 md:py-6">
     <NativeGameMap />
-  </PageContainer>
+  </div>
 </template>
 
 <script setup lang="ts">

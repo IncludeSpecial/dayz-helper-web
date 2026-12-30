@@ -22,3 +22,32 @@ The data license applies to these map images, not the independent application co
 DayZ Helper is a noncommercial fan tool and is not affiliated with or
 authorized by Bohemia Interactive a.s. DayZ and associated names and
 designs are trademarks of their respective owners.
+
+Central Economy object and spawn layers / Слои объектов и спавна
+
+Copyright © Bohemia Interactive a.s.; same ADPL-SA license and pinned
+revision as the background images. Sources:
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+
+Per-world dayzOffline.* directories:
+- mapgrouppos.xml, mapgroupproto.xml: joined class usage and position data
+- cfgeventspawns.xml, db/events.xml: configured active vehicle/static event bases
+- cfgplayerspawnpoints.xml: player spawn generation bases
+- cfgEffectArea.json: configured static contamination zones when supplied
+- cfgenvironment.xml and referenced env/*_territories.xml: animal territory centers/radii
+CETool/*/layers/valueFlg_Tier*.tga, valueFlg_Unique.tga: tier raster masks.
+
+Modifications: coordinates rounded to 0.1 m and transformed into JSON;
+class usage categories grouped and translated; duplicate categorized
+coordinates removed; out-of-world entries excluded. Tier masks decoded
+as transparent WebP at their native 4096x4096 resolution, assigned
+display colors and composited with higher tiers/Unique on top of overlaps.
+All derived data in maps/data/ retains ADPL-SA, noncommercial DayZ use.
+See scripts/build-map-data.py for reproducible generation.
+
+These are default Central Economy configurations, not real-time object,
+loot, vehicle, animal, or player locations and not a guarantee of spawns.
+Community servers can differ. The database is not a comprehensive place
+name, water source, or building listing. Water pump points are only
+included for explicitly named pumps present in this official CE export.
+Generated categories may share locations (multiple usage flags).
