@@ -41,3 +41,8 @@ logs
 # Local Python generator bytecode
 __pycache__/
 *.py[cod]
+
+# Exact licensed vegetation data is expanded into viewport shards during build
+/public/maps/vegetation/
+/public/maps/.vegetation-stage-*/
+/public/maps/.vegetation-backup-*/

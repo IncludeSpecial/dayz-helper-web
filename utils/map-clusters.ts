@@ -5,7 +5,7 @@ export type ClusterCell = { url: string; count: number }
 export type ClusterRegion = { worldSize: number; cellSize: number; summaryUrl: string; cells: Record<string, ClusterCell>; counts: Counts }
 export type ClusterManifest = { revision: string; schema: 'dayz-ce-clusters-v1'; regions: Record<string, ClusterRegion> }
 export type ClusterSummary = { gridSize: number; cells: Array<{ x: number; z: number } & Counts> }
-export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]]; footprint?: [number, number][][] }>; vegetation: Array<{ x: number; z: number; count: number }> }
+export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]]; footprint?: [number, number][][]; straightFootprint?: [number, number][] }>; vegetation: Array<{ x: number; z: number; count: number }> }
 type RecordValue = Record<string, unknown>
 const record = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value)
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -70,7 +70,31 @@ export function parseClusterDetails(value: unknown, revision: string, region: st
       if (Math.abs(area) < .001) return fail()
       footprint = [pairs]
     }
-    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment, footprint })
+    let straightFootprint: ClusterDetails['points'][number]['straightFootprint']
+    if (row.straightFootprint !== undefined) {
+      // The rectangular source mesh is a closed exterior ring and coexists
+      // with the previously verified center segment for the same path part.
+      const ring: unknown = row.straightFootprint
+      if (row.kind !== 'path' || !segment || footprint || !Array.isArray(ring) || ring.length !== 5 ||
+          !ring.every(pair=>Array.isArray(pair) && pair.length===2 && coordinate(pair[0],world) && coordinate(pair[1],world) &&
+            Math.hypot(pair[0]-Number(row.x),pair[1]-Number(row.z))<=64)) return fail()
+      const pairs=ring as [number,number][]
+      if (pairs[0][0]!==pairs[4][0] || pairs[0][1]!==pairs[4][1]) return fail()
+      const edges=pairs.slice(0,4).map((p,i)=>[pairs[i+1][0]-p[0],pairs[i+1][1]-p[1]])
+      // Rectangles stay perpendicular and consistently oriented after
+      // centimetre precision quantization. Reject folds and degeneracy.
+      for (let i=0;i<4;i++) {
+        const a=edges[i], b=edges[(i+1)%4]
+        const lenA=Math.hypot(...a),lenB=Math.hypot(...b)
+        const cross=a[0]*b[1]-a[1]*b[0]
+        if (lenA<.05 || lenB<.05 || Math.abs(cross)<.001 ||
+          Math.abs(a[0]*b[0]+a[1]*b[1])>.03*(lenA+lenB) ||
+          (i && Math.sign(cross)!==Math.sign(edges[0][0]*edges[1][1]-edges[0][1]*edges[1][0]))) return fail()
+      }
+      if (Math.hypot(segment[0][0]-segment[1][0],segment[0][1]-segment[1][1])<.05) return fail()
+      straightFootprint=pairs
+    }
+    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment, footprint, straightFootprint })
   }
   const vegetation: ClusterDetails['vegetation'] = []
   for (const row of value.vegetation) {

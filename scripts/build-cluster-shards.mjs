@@ -39,7 +39,8 @@ for (const region of regions) {
         meta.counts[kind] !== pack.summary.cells.reduce((sum,c)=>sum+c[kind],0)) throw new Error('Cluster summary count mismatch')
   }
   const models = new Map((meta.roadModels ?? []).map(model => [model.path,model]))
-  let footprints = 0
+  let footprints = 0, straightFootprints = 0
+  if (!Number.isInteger(meta.straightFootprintCount) || meta.straightFootprintCount < 0 || meta.straightFootprintCount > meta.segmentCount) throw new Error('Invalid straight footprint count')
   if (!Number.isInteger(meta.footprintCount) || meta.footprintCount < 0) throw new Error('Invalid footprint count')
   const summaryBytes = json(pack.summary)
   payloads.set(region+'/summary.json',summaryBytes)
@@ -54,6 +55,41 @@ for (const region of regions) {
       !Array.isArray(shard.points) || !Array.isArray(shard.vegetation) ||
       cell.count!==shard.points.length+shard.vegetation.reduce((sum,v)=>sum+v.count,0)) throw new Error('Cluster shard metadata mismatch')
     for (const point of shard.points) {
+      if (Object.hasOwn(point,'straightFootprint')) {
+        straightFootprints++
+        const model = models.get(meta.segmentModels?.[point.name])
+        const proof = model?.straightTopology
+        const local = model?.localStraightFootprint, ring=point.straightFootprint
+        if(point.kind!=='path'||point.footprint||!Array.isArray(point.segment)||point.segment.length!==2||
+           !model||!/^[a-f0-9]{64}$/.test(model.sha256)||!/^[a-f0-9]{40}$/.test(model.gitBlobSha1)||
+           proof?.resolution!==0||!Number.isInteger(proof.faceCount)||proof.faceCount<2||
+           !Number.isInteger(proof.boundaryVertexCount)||proof.boundaryVertexCount<4||proof.boundaryVertexCount>64||
+           !Number.isInteger(proof.vertexCount)||proof.vertexCount<proof.boundaryVertexCount||
+           !Number.isFinite(proof.areaM2)||proof.areaM2<=0||
+           !Number.isFinite(proof.rectangleAreaM2)||Math.abs(proof.rectangleAreaM2-proof.areaM2)>Math.max(.0001,proof.rectangleAreaM2*1e-6)||
+           !Number.isFinite(proof.widthM)||proof.widthM<.5||proof.widthM>40||
+           ![point.x,point.z,point.a].every(Number.isFinite)||!Array.isArray(local)||!Array.isArray(ring)||local.length!==5||ring.length!==5)
+          throw new Error('Invalid straight footprint model')
+        const a=point.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
+        for(let i=0;i<5;i++){
+          const pair=ring[i],sourcePair=local[i]
+          if(!Array.isArray(pair)||pair.length!==2||!pair.every(v=>Number.isFinite(v)&&v>=0&&v<=meta.worldSize)||
+             !Array.isArray(sourcePair)||sourcePair.length!==2||!sourcePair.every(Number.isFinite)||Math.hypot(...sourcePair)>40)
+            throw new Error('Invalid straight footprint vertex')
+          const [lx,lz]=sourcePair
+          if(Math.hypot(pair[0]-(point.x+lx*s+lz*c),pair[1]-(point.z-lx*c+lz*s))>=.025)
+            throw new Error('Straight footprint projection mismatch')
+        }
+        const same=(a,b)=>a[0]===b[0]&&a[1]===b[1]
+        if(!same(ring[0],ring[4])||!same(local[0],local[4])||new Set(ring.slice(0,4).map(p=>JSON.stringify(p))).size!==4)
+          throw new Error('Invalid straight footprint closure')
+        const [p0,p1,p2,p3]=local
+        const width=p1[0]-p0[0],length=p2[1]-p1[1]
+        if(!(width>=.5&&width<=40&&length>=4&&length<=32)||
+           p0[1]!==p1[1]||p1[0]!==p2[0]||p2[1]!==p3[1]||p3[0]!==p0[0]||
+           Math.abs(width-proof.widthM)>.000002||Math.abs(width*length-proof.rectangleAreaM2)>.000002)
+          throw new Error('Invalid local straight rectangle')
+      }
       if (!Object.hasOwn(point,'footprint')) continue
       footprints++
       const model = models.get(meta.footprintModels?.[point.name])
@@ -91,6 +127,7 @@ for (const region of regions) {
     generated++
   }
   if (footprints!==meta.footprintCount) throw new Error('Cluster footprint count mismatch')
+  if (straightFootprints!==meta.straightFootprintCount) throw new Error('Cluster straight footprint count mismatch')
   regionManifest[region] = {...meta,summarySha256:sha256(summaryBytes),cells}
 }
 payloads.set('manifest.json',json({

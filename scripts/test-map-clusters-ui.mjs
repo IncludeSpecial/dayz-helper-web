@@ -46,3 +46,30 @@ test('curved road footprint accepts only bounded closed single-model exterior, k
  assert.throws(()=>parse([{...point,footprint:[[[3000,3000],[3090,3000],[3010,3010],[3000,3000]]]}]))
  assert.throws(()=>parse([{...point,footprint:[[[3000,3000],[3010,3000],[3020,3000],[3000,3000]]]}]))
 })
+test('straight footprint is a bounded closed rectangle and may coexist only with a valid path segment',()=>{
+ const rectangle=[[10,20],[20,20],[20,24],[10,24],[10,20]]
+ const base={revision:'fixture',region:'chernarus',cellX:0,cellZ:0,vegetation:[]}
+ const point={x:15,z:22,kind:'path',name:'source',segment:[[10,22],[20,22]],straightFootprint:rectangle}
+ const parse=p=>parseClusterDetails({...base,points:[p]},'fixture','chernarus',4096,0,0).points[0]
+ assert.deepEqual(parse(point).straightFootprint,rectangle)
+ for(const bad of [{...point,kind:'rail'},{...point,segment:undefined},{...point,segment:[[10,22],[10,22]]},{...point,straightFootprint:[[10,20],[20,24],[20,20],[10,24],[10,20]]},{...point,straightFootprint:[[10,20],[20,20],[20,24],[11,24],[10,20]]},{...point,straightFootprint:[[10,20],[200,20],[200,24],[10,24],[10,20]]},{...point,straightFootprint:rectangle.slice(0,4)}]) assert.throws(()=>parse(bad))
+})
+test('all generated straight model rings parse without geometry loss',async()=>{
+ const {gunzipSync}=await import('node:zlib')
+ let total=0
+ for (const region of ['chernarus','livonia','sakhal','nasdara']) {
+  const pack=JSON.parse(gunzipSync(await readFile(new URL('../data/cluster-packs/'+region+'.json.gz',import.meta.url))))
+  if (pack.metadata.straightFootprintCount===undefined) continue
+  let count=0
+  for (const [key,shard] of Object.entries(pack.shards)) {
+   const [x,z]=key.split(':').map(Number)
+   const result=parseClusterDetails(shard,pack.revision,region,pack.metadata.worldSize,x,z)
+   count+=result.points.filter(p=>p.straightFootprint).length
+  }
+  assert.equal(count,pack.metadata.straightFootprintCount)
+  total+=count
+ }
+ // Previous source packs do not contain this field; integration of the new
+ // source pack must report the complete counts in its build manifest.
+ assert.ok(total===0 || total===16944)
+})

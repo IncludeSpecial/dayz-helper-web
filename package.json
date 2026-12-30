@@ -13,14 +13,15 @@
     "format": "prettier --write .",
     "maps:tiles": "node scripts/build-native-tiles.mjs",
     "test:tiles": "node --test scripts/test-native-tiles.mjs",
-    "prebuild": "npm run maps:tiles && npm run maps:vector && npm run maps:clusters",
-    "pregenerate": "npm run maps:tiles && npm run maps:vector && npm run maps:clusters",
-    "predev": "npm run maps:tiles && npm run maps:vector && npm run maps:clusters",
+    "prebuild": "npm run maps:tiles && npm run maps:vector && npm run maps:clusters && npm run maps:vegetation",
+    "pregenerate": "npm run maps:tiles && npm run maps:vector && npm run maps:clusters && npm run maps:vegetation",
+    "predev": "npm run maps:tiles && npm run maps:vector && npm run maps:clusters && npm run maps:vegetation",
     "maps:vector": "node scripts/build-vector-shards.mjs",
     "test:vector": "node --test scripts/test-vector-shards.mjs",
     "maps:clusters": "node scripts/build-cluster-shards.mjs",
     "test:clusters": "node --test scripts/test-cluster-shards.mjs",
-    "test:tools": "node --test --test-concurrency=1 scripts/test-*.mjs"
+    "test:tools": "node --test --test-concurrency=1 scripts/test-*.mjs",
+    "maps:vegetation": "node scripts/build-vegetation-shards.mjs"
   },
   "dependencies": {
     "@nuxtjs/sitemap": "^7.2.9",

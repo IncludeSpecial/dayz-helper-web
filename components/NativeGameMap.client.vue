@@ -30,6 +30,7 @@
       <template v-if="mapMode === 'satellite'">
         {{ tileStatus === 'ready' ? 'Тайловая подложка' : detailStatus === 'ready' ? 'Подложка максимального качества' : 'Обзорная подложка' }} {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Масштаб ограничен её разрешением.
         <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы…</span>
+        <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
         <span v-if="detailStatus === 'loading'">Загружаем чёткую подложку…</span>
         <button v-if="detailStatus === 'error'" type="button" @click="loadDetail">Повторить улучшение</button>
         <button v-if="atSatelliteLimit && detailStatus !== 'loading'" type="button" @click="setMapMode('schematic')">Приблизить объекты</button>
@@ -37,11 +38,12 @@
       <template v-else-if="mapMode === 'relief'">
         Относительный рельеф Ливонии · {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Без абсолютных высот и дорог.
         <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы рельефа…</span>
+        <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
       </template>
       <template v-else>
-        <span>Схема CE · подложка {{ schematicContext ? activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
+        <span>Схема CE · подложка {{ schematicContext ? (tileStatus === 'ready' ? 'тайлы · ' : 'растр · ') + activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
         <button type="button" :aria-pressed="schematicContext" @click="schematicContext=!schematicContext">{{ schematicContext ? 'Скрыть подложку' : 'Показать подложку' }}</button>
-        <span v-if="schematicContext && overlayStatus==='error'">Подложка недоступна. <button type="button" @click="retrySchematicContext">Повторить</button></span>
+        <span v-if="schematicContext && tileStatus==='error'">Тайлы недоступны; {{ overlayStatus === 'ready' ? 'показан резервный растр.' : 'загрузка резервной подложки.' }} <button type="button" @click="retrySchematicContext">Повторить</button></span>
       </template>
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
@@ -191,9 +193,20 @@
                 <span class="category-dot" :style="{ backgroundColor: entry.color }" aria-hidden="true"></span>
                 <span>{{ entry.label }}</span><small v-if="clusterRegion">{{ clusterRegion.counts[entry.id].toLocaleString('ru-RU') }}</small>
               </label>
+              <label class="category-row">
+                <input v-model="exactVegetationEnabled" type="checkbox" />
+                <span class="category-dot" style="background:#83ab65" aria-hidden="true"></span>
+                Точные точки растительности
+              </label>
+              <p class="field-note">Отдельные размещения CE — деревья, кусты и остатки растительности. Не кроны и не полный лес. При глубоком приближении заменяют сгруппированную растительность, если оба слоя включены.</p>
+              <p v-if="exactVegetationEnabled && !exactVegetationZoom" class="field-note">Приблизьте «Схему объектов» для точных точек.</p>
+              <p v-else-if="exactVegetationEnabled && vegetationStatus==='loading'" class="field-note">Загружаем видимые точки растительности…</p>
+              <p v-else-if="exactVegetationEnabled && vegetationStatus==='error'" class="field-note">Точные точки недоступны. <button type="button" @click="retryVegetation">Повторить точки</button></p>
+              <p v-else-if="exactVegetationEnabled && vegetationStatus==='ready'" class="field-note">{{ vegetationRegionCount ? 'Точные точки видимой области · всего в регионе '+vegetationRegionCount.toLocaleString('ru-RU') : 'В этом регионе нет опубликованных общих точек растительности; плодовые деревья — отдельный слой.' }} <a href="/maps/VEGETATION-NOTICE.txt" target="_blank" rel="noopener noreferrer">Источник</a></p>
               <p v-if="clusterViewStatus === 'loading'" role="status" class="field-note">Загружаем видимую область…</p>
               <p v-else-if="clusterViewStatus === 'error'" role="status" class="field-note">Не удалось загрузить часть слоя. <button type="button" @click="retryClusters">Повторить</button></p>
-              <p v-else-if="enabledClusters.length" role="status" class="field-note">{{ clusterViewMode === 'summary' ? 'Группы 256×256 м. Приблизьте для детализации.' : 'Точки в пределах видимых ячеек; растительность сгруппирована по 64×64 м.' }}</p>
+              <p v-else-if="enabledClusters.length" role="status" class="field-note">{{ clusterViewMode === 'summary' ? 'Группы 256×256 м. Приблизьте для детализации.' : clusterViewMode === 'tiles' ? 'Чёткие векторные тайлы видимой области — исходные фрагменты CE, без соединения.' : 'Точки в пределах видимых ячеек; растительность сгруппирована по 64×64 м.' }}</p>
+              <p v-if="clusterTileFallback" class="field-note">Векторные тайлы недоступны; обычный слой CE используется как резерв. <button type="button" @click="retryClusters">Повторить тайлы CE</button></p>
               <p class="field-note">Официальные точки размещения из Central Economy. Это не сплошной контур леса и не сеть дорог: показаны точки, проверенные прямые фрагменты и контуры отдельных кривых дорожных моделей при приближении, без соединения между ними. Плодовые деревья не гарантируют наличие плодов.</p>
             </template>
             <p v-else-if="clusterStatus === 'ready'" class="field-note">Для этого региона нет данных размещения.</p>
@@ -477,7 +490,9 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails } from '~/utils/map-clusters'
+import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
+import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
+import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails, type ClusterRegion } from '~/utils/map-clusters'
 import { parseReferenceManifest, parseReferencePoints, type ReferenceManifest, type ReferenceKind, type ReferencePoint } from '~/utils/map-references'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
@@ -544,7 +559,7 @@ let tileLayer: L.TileLayer | undefined
 let tileKey = ''
 let tileManifestRequest: AbortController | undefined
 let tileManifestTimer: number | undefined
-const activeTileSpec = computed(() => tileManifest.value?.layers.find(spec => spec.region === terrainId.value && spec.layer === mapMode.value))
+const activeTileSpec = computed(() => tileManifest.value?.layers.find(spec => spec.region === terrainId.value && spec.layer === (mapMode.value === 'schematic' ? 'satellite' : mapMode.value)))
 let syncingTiles = false
 const mapZoom = ref(-12)
 const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -970,7 +985,7 @@ const clusterManifest = shallowRef<ClusterManifest | null>(null)
 const clusterRegion = computed(() => clusterManifest.value?.regions[terrainId.value])
 const clusterStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
 const clusterViewStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
-const clusterViewMode = ref<'summary'|'detail'>('summary')
+const clusterViewMode = ref<'summary'|'detail'|'tiles'>('summary')
 const clusterPreferences = ref<Record<string, ClusterKind[]>>({})
 const enabledClusters = computed<ClusterKind[]>({
   get: () => clusterPreferences.value[terrainId.value] ?? [],
@@ -987,6 +1002,82 @@ function restoreClusters() {
     }
   } catch { /* optional preferences */ }
 }
+const exactVegetationEnabled=ref(false)
+const exactVegetationZoom=computed(()=>mapMode.value==='schematic' && mapZoom.value>=-1.25)
+const vegetationStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+const vegetationRegionCount=ref(0)
+const activeClusterKinds=computed(()=>enabledClusters.value.filter(k=>!(k==='vegetation' && exactVegetationEnabled.value && exactVegetationZoom.value && vegetationStatus.value==='ready' && vegetationRegionCount.value>0)))
+let vegetationManifest:VegetationManifest|undefined
+let vegetationRequest:AbortController|undefined
+let vegetationLayer:L.GridLayer|undefined
+let vegetationCache:ClusterTileShardCache<VegetationPoint[]>|undefined
+const vegetationTileRequests=new Map<HTMLCanvasElement,AbortController>()
+function stopVegetation() {
+  const previous=vegetationLayer;vegetationLayer=undefined
+  vegetationRequest?.abort();vegetationRequest=undefined
+  for(const controller of vegetationTileRequests.values())controller.abort()
+  vegetationTileRequests.clear();vegetationCache?.clear();vegetationCache=undefined
+  previous?.remove()
+  vegetationStatus.value='idle';vegetationRegionCount.value=0
+}
+async function refreshVegetation() {
+  if(!map || !exactVegetationEnabled.value || !exactVegetationZoom.value) {
+    if(vegetationStatus.value!=='idle')stopVegetation()
+    return
+  }
+  if(vegetationStatus.value!=='idle')return
+  const region=terrainId.value,controller=new AbortController()
+  vegetationRequest=controller;vegetationStatus.value='loading'
+  try {
+    if(!vegetationManifest) {
+      const response=await fetch('/maps/vegetation/manifest.json',{signal:controller.signal})
+      if(!response.ok)throw new Error('Vegetation manifest unavailable')
+      vegetationManifest=parseVegetationManifest(await response.json(),dayzTerrains)
+    }
+    if(vegetationRequest!==controller||controller.signal.aborted||terrainId.value!==region)return
+    const spec=vegetationManifest.regions[region],revision=vegetationManifest.revision
+    vegetationRegionCount.value=spec?.count??0
+    if(!spec?.count){vegetationStatus.value='ready';return}
+    const cache=new ClusterTileShardCache<VegetationPoint[]>(async(key,signal)=>{
+      const response=await fetch(spec.cells[key].url,{signal})
+      if(!response.ok)throw new Error('Vegetation shard unavailable')
+      return parseVegetationShard(await response.json(),revision,region,spec,key)
+    },12,3)
+    vegetationCache=cache
+    const layer=L.gridLayer({pane:'vegetationPane',tileSize:256,noWrap:true,minZoom:-2,maxZoom:2,bounds:bounds(),keepBuffer:1,updateWhenIdle:true})
+    const dpr=Math.max(1,Math.min(window.devicePixelRatio || 1,3))
+    layer.createTile=(coordinates:L.Coords,done:L.DoneCallback)=>{
+      const canvas=document.createElement('canvas')
+      canvas.className='vegetation-vector-tile'
+      canvas.width=Math.round(256*dpr);canvas.height=Math.round(256*dpr)
+      canvas.style.width='256px';canvas.style.height='256px';canvas.style.pointerEvents='none'
+      const request=new AbortController();vegetationTileRequests.set(canvas,request)
+      const box=tileWorldBounds(coordinates),halo=4/2**coordinates.z
+      const keys=vegetationKeys(spec,{minX:box.minX-halo,maxX:box.maxX+halo,minZ:box.minZ-halo,maxZ:box.maxZ+halo})
+      Promise.all(keys.map(key=>cache.get(key,request.signal))).then(shards=>{
+        if(request.signal.aborted||vegetationLayer!==layer)return
+        const ctx=canvas.getContext('2d')
+        if(!ctx)throw new Error('Canvas unavailable')
+        renderClusterTile(ctx,coordinates,[],['vegetation'],{worldSize:spec.worldSize,dpr:canvas.width/256,vegetationPoints:shards.flat()})
+        done(undefined,canvas)
+      }).catch(error=>{if(!request.signal.aborted&&vegetationLayer===layer)done(error instanceof Error?error:new Error('Vegetation tile error'),canvas)})
+      .finally(()=>vegetationTileRequests.delete(canvas))
+      return canvas
+    }
+    layer.on('tileunload',event=>{
+      const canvas=event.tile as HTMLCanvasElement
+      vegetationTileRequests.get(canvas)?.abort();vegetationTileRequests.delete(canvas)
+    })
+    layer.on('load',()=>{if(vegetationLayer===layer)vegetationStatus.value='ready'})
+    layer.on('tileerror',()=>{queueMicrotask(()=>{if(vegetationLayer===layer){stopVegetation();vegetationStatus.value='error'}})})
+    vegetationLayer=layer;layer.addTo(map)
+  } catch {
+    if(vegetationRequest===controller && !controller.signal.aborted)vegetationStatus.value='error'
+  }
+}
+function retryVegetation(){stopVegetation();refreshVegetation()}
+watch(exactVegetationEnabled,refreshVegetation)
+watch(activeClusterKinds,()=>refreshClusters(),{deep:true})
 let clusterManifestRequest: AbortController | undefined
 let clusterViewRequest: AbortController | undefined
 let clusterLayer: L.LayerGroup | undefined
@@ -997,6 +1088,79 @@ let clusterSummary: ClusterSummary | undefined
 let clusterDetails: ClusterDetails[] = []
 const summaryCache = new Map<string, ClusterSummary>()
 const detailCache = new Map<string, ClusterDetails>()
+let clusterTileLayer:L.GridLayer|undefined
+let clusterTileCache:ClusterTileShardCache|undefined
+let clusterTileRequests=new Map<HTMLCanvasElement,AbortController>()
+const clusterTileFallback=ref(false)
+let clusterTileFailedRegion=''
+function stopClusterTiles() {
+  const previous=clusterTileLayer
+  clusterTileLayer=undefined
+  for (const controller of clusterTileRequests.values()) controller.abort()
+  clusterTileRequests.clear(); clusterTileCache?.clear(); clusterTileCache=undefined
+  previous?.remove()
+}
+async function loadClusterShard(spec:ClusterRegion,region:string,revision:string,key:string,signal:AbortSignal) {
+  const id=revision+':'+region+':'+key
+  const cached=detailCache.get(id)
+  if (cached) { detailCache.delete(id);detailCache.set(id,cached);return cached }
+  const response=await fetch(spec.cells[key].url,{signal})
+  if (!response.ok) throw new Error('Cluster cell unavailable')
+  const [x,z]=key.split(':').map(Number)
+  const result=parseClusterDetails(await response.json(),revision,region,spec.worldSize,x,z)
+  if (!signal.aborted) {
+    detailCache.set(id,result)
+    while(detailCache.size>36)detailCache.delete(detailCache.keys().next().value!)
+  }
+  return result
+}
+function startClusterTiles(spec:ClusterRegion,region:string,revision:string,key:string) {
+  if (!map || (clusterTileLayer && clusterKey===key)) return
+  stopClusters()
+  clusterKey=key;clusterViewMode.value='tiles';clusterViewStatus.value='loading'
+  const cache= new ClusterTileShardCache((cell,signal)=>loadClusterShard(spec,region,revision,cell,signal),24,4)
+  clusterTileCache=cache
+  const kinds=[...activeClusterKinds.value]
+  const colors=Object.fromEntries(clusterLegend.map(entry=>[entry.id,entry.color]))
+  const layer=L.gridLayer({pane:'clusterPane',tileSize:256,noWrap:true,minZoom:-2,maxZoom:2,
+    bounds:bounds(),keepBuffer:1,updateWhenIdle:true})
+  const dpr=Math.max(1,Math.min(window.devicePixelRatio || 1,3))
+  layer.createTile=(coordinates: L.Coords, done: L.DoneCallback) => {
+    const canvas=document.createElement('canvas')
+    canvas.className='ce-vector-tile'
+    canvas.width=Math.round(256*dpr);canvas.height=Math.round(256*dpr)
+    canvas.style.width='256px';canvas.style.height='256px';canvas.style.pointerEvents='none'
+    const controller=new AbortController()
+    clusterTileRequests.set(canvas,controller)
+    const keys=tileClusterKeys(spec,coordinates,256)
+    Promise.all(keys.map(cell=>cache.get(cell,controller.signal))).then(shards=>{
+      if(controller.signal.aborted || clusterTileLayer!==layer)return
+      const ctx=canvas.getContext('2d')
+      if(!ctx)throw new Error('Canvas unavailable')
+      renderClusterTile(ctx,coordinates,shards,kinds,{worldSize:spec.worldSize,tileSize:256,dpr:canvas.width/256,colors})
+      done(undefined,canvas)
+    }).catch(error=>{
+      if(controller.signal.aborted||clusterTileLayer!==layer)return
+      done(error instanceof Error?error:new Error('CE tile error'),canvas)
+    }).finally(()=>clusterTileRequests.delete(canvas))
+    return canvas
+  }
+  layer.on('loading',()=>{if(clusterTileLayer===layer)clusterViewStatus.value='loading'})
+  layer.on('load',()=>{if(clusterTileLayer===layer)clusterViewStatus.value='ready'})
+  layer.on('tileunload',event=>{
+    const canvas=event.tile as HTMLCanvasElement
+    clusterTileRequests.get(canvas)?.abort()
+    clusterTileRequests.delete(canvas)
+  })
+  layer.on('tileerror',()=>{
+    if(clusterTileLayer!==layer)return
+    clusterTileFailedRegion=region;clusterTileFallback.value=true
+    // Do not remove a GridLayer during Leaflet's own tile-error bookkeeping.
+    queueMicrotask(()=>{if(clusterTileLayer===layer){stopClusters();refreshClusters()}})
+  })
+  clusterTileLayer=layer
+  layer.addTo(map)
+}
 async function loadClusterManifest() {
   if (clusterStatus.value === 'ready' || clusterStatus.value === 'loading') return
   const request = new AbortController()
@@ -1016,6 +1180,7 @@ async function loadClusterManifest() {
   }
 }
 function stopClusters() {
+  stopClusterTiles()
   clusterSequence++
   clusterViewRequest?.abort()
   clusterViewRequest = undefined
@@ -1025,13 +1190,13 @@ function stopClusters() {
   clusterLayer?.clearLayers()
   clusterViewStatus.value = 'idle'
 }
-function retryClusters() { stopClusters(); refreshClusters() }
+function retryClusters() { clusterTileFailedRegion='';clusterTileFallback.value=false;stopClusters();refreshClusters() }
 function clusterBox() {
   const view = map!.getBounds()
   return { minX: view.getWest(), maxX: view.getEast(), minZ: view.getSouth(), maxZ: view.getNorth() }
 }
 async function refreshClusters() {
-  if (!map || !clusterManifest.value || !clusterRegion.value || !enabledClusters.value.length) {
+  if (!map || !clusterManifest.value || !clusterRegion.value || !activeClusterKinds.value.length) {
     if (clusterKey) stopClusters()
     return
   }
@@ -1039,6 +1204,11 @@ async function refreshClusters() {
   const box = clusterBox()
   const keys = visibleClusterKeys(spec, { minX: box.minX - 64, maxX: box.maxX + 64, minZ: box.minZ - 64, maxZ: box.maxZ + 64 })
   const detail = map.getZoom() >= -3.25 && keys.length <= 16
+  if(detail && mapMode.value==='schematic' && map.getZoom()>=-1.25 && clusterTileFailedRegion!==region) {
+    const key=revision+':'+region+':tiles:'+activeClusterKinds.value.slice().sort().join(',')
+    startClusterTiles(spec,region,revision,key)
+    return
+  }
   const nextKey = revision + ':' + region + ':' + (detail ? keys.join('|') : 'summary')
   if (clusterKey === nextKey) { drawClusters(); return }
   stopClusters()
@@ -1095,7 +1265,7 @@ async function refreshClusters() {
 function drawClusters() {
   if (!map || !clusterLayer || !clusterRenderer) return
   clusterLayer.clearLayers()
-  const active = new Set(enabledClusters.value)
+  const active = new Set(activeClusterKinds.value)
   const box = clusterBox()
   const visible = (x: number, z: number, size = 0) => x + size >= box.minX && x <= box.maxX && z + size >= box.minZ && z <= box.maxZ
   const colors = Object.fromEntries(clusterLegend.map(entry => [entry.id, entry.color]))
@@ -1123,8 +1293,8 @@ function drawClusters() {
   for (const shard of clusterDetails) {
     if (active.has('vegetation')) for (const row of shard.vegetation) vegetation(row.x,row.z,64,row.count)
     for (const point of shard.points) if (active.has(point.kind)) {
-      if (point.footprint) {
-        const ring=point.footprint[0]
+      if (point.footprint || point.straightFootprint) {
+        const ring=point.footprint?.[0] ?? point.straightFootprint!
         const xs=ring.map(p=>p[0]), zs=ring.map(p=>p[1])
         if (Math.max(...xs)<box.minX || Math.min(...xs)>box.maxX || Math.max(...zs)<box.minZ || Math.min(...zs)>box.maxZ) continue
         L.polygon(ring.map(([x,z])=>[z,x]),{renderer:clusterRenderer,pane:'clusterPane',color:colors.path,weight:1,fillColor:colors.path,fillOpacity:.65,opacity:.85,interactive:false}).addTo(clusterLayer!)
@@ -1837,7 +2007,13 @@ function resetTiles() {
 }
 
 function useRasterFallback() {
-  if (!map || mapMode.value === 'schematic') return
+  if (!map) return
+  if (mapMode.value === 'schematic') {
+    // Preserve the exact view. The optional official overview remains behind
+    // tiles while the native-resolution source loads, without changing zoom.
+    if (schematicContext.value && (map.getZoom() >= Math.log2(1024 / terrain.value.size) || overlayStatus.value === 'error')) loadDetail()
+    return
+  }
   if (map.getZoom() > satelliteMaxZoom.value) {
     pendingDetailZoom = map.getZoom()
     map.setView(map.getCenter(), satelliteMaxZoom.value, { animate: false })
@@ -1851,7 +2027,7 @@ function useRasterFallback() {
 }
 
 function syncTiles() {
-  if (!map || syncingTiles || mapMode.value === 'schematic' || manifestStatus.value === 'idle' || manifestStatus.value === 'loading') return
+  if (!map || syncingTiles || (mapMode.value === 'schematic' && !schematicContext.value) || manifestStatus.value === 'idle' || manifestStatus.value === 'loading') return
   if (tileStatus.value === 'error' || tileLayer) return
   const spec = activeTileSpec.value
   if (manifestStatus.value === 'error' || !spec) {
@@ -1859,21 +2035,22 @@ function syncTiles() {
     useRasterFallback()
     return
   }
+  const schematic = mapMode.value === 'schematic'
   const key = terrainId.value + ':' + mapMode.value
   tileKey = key
   tileStatus.value = 'loading'
   const layer = L.tileLayer(spec.urlTemplate, {
     pane: 'nativeTilesPane', tileSize: 256, minZoom: spec.minNativeZoom,
-    maxZoom: spec.maxDisplayZoom, minNativeZoom: spec.minNativeZoom,
+    maxZoom: schematic ? 2 : spec.maxDisplayZoom, minNativeZoom: spec.minNativeZoom,
     maxNativeZoom: spec.maxNativeZoom, bounds: bounds(), noWrap: true,
-    keepBuffer: 2, opacity: 0, updateWhenIdle: true,
+    keepBuffer: 2, opacity: 0, zIndex: 1, updateWhenIdle: true,
   })
   tileLayer = layer
   layer.on('load', () => {
     if (tileLayer !== layer || tileKey !== key || tileStatus.value === 'error') return
     tileStatus.value = 'ready'
     layer.setOpacity(1)
-    if (!map) return
+    if (!map || schematic) return
     map.setMaxZoom(satelliteMaxZoom.value)
     if (pendingDetailZoom !== null) {
       map.setZoom(Math.min(pendingDetailZoom, satelliteMaxZoom.value), { animate: false })
@@ -1898,6 +2075,7 @@ function refreshMapView() {
   if (!map) return
   mapZoom.value = map.getZoom()
   syncTiles()
+  refreshVegetation()
   refreshClusters()
   refreshBuildingBounds()
   drawReferences()
@@ -1905,7 +2083,7 @@ function refreshMapView() {
     if (mapZoom.value < -3) ensureFullData()
     else loadViewport()
   }
-  if (mapMode.value === 'schematic' && schematicContext.value && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
+  if (mapMode.value === 'schematic' && schematicContext.value && tileStatus.value === 'error' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   if (mapMode.value === 'satellite' && tileStatus.value === 'error' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   drawSchematicGrid()
   drawObjects()
@@ -1915,7 +2093,7 @@ function loadDetail() {
   if (!map || detailStatus.value === 'loading' || detailStatus.value === 'ready') return
   detailStatus.value = 'loading'
   const layer = L.imageOverlay('/maps/detail/' + terrainId.value + '.webp', bounds(), {
-    pane: 'tilePane', className:'terrain-basemap', opacity: 0, alt: 'Официальная подложка: ' + terrain.value.label
+    pane: 'nativeTilesPane', className:'terrain-basemap', zIndex:0, opacity: 0, alt: 'Официальная подложка: ' + terrain.value.label
   })
   detailLayer = layer
   layer.on('load', () => {
@@ -2189,15 +2367,23 @@ function onMapEscape(event:KeyboardEvent) {
   if (event.key==='Escape' && expandedMap.value) toggleFullscreen()
 }
 function basemapOpacity() {
-  return mapMode.value==='satellite'?1:(mapMode.value==='schematic' && schematicContext.value ? .78 : 0)
+  return mapMode.value==='satellite'||(mapMode.value==='schematic' && schematicContext.value)?1:0
 }
-function retrySchematicContext() {
-  if (!map || mapMode.value!=='schematic' || detailStatus.value==='loading') return
-  detailStatus.value='idle'
-  loadDetail()
+function retryRasterTiles() {
+  if (!map) return
+  resetTiles()
+  if (manifestStatus.value==='error') {
+    manifestStatus.value='idle'
+    loadTileManifest()
+  } else syncTiles()
+  if (detailStatus.value==='error') detailStatus.value='idle'
+  if (mapMode.value==='schematic' && overlayStatus.value==='error') loadDetail()
 }
+function retrySchematicContext() { if (mapMode.value==='schematic' && schematicContext.value) retryRasterTiles() }
 watch(schematicContext,()=>{
+  if (mapMode.value!=='schematic') return
   imageLayer?.setOpacity(basemapOpacity())
+  resetTiles()
   refreshMapView()
 })
 
@@ -2212,11 +2398,11 @@ function drawBasemap() {
   detailStatus.value = 'idle'
   overlayStatus.value = 'loading'
   map.setMaxZoom(mapMode.value === 'schematic' ? 2 : satelliteMaxZoom.value)
-  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', className:'terrain-basemap', alt: 'Карта: ' + terrain.value.label, opacity: basemapOpacity() })
+  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'nativeTilesPane', className:'terrain-basemap', zIndex:0, alt: 'Карта: ' + terrain.value.label, opacity: basemapOpacity() })
   imageLayer = layer
   layer
     .on('load', () => { if (imageLayer === layer) { overlayStatus.value = 'ready'; refreshMapView() } })
-    .on('error', () => { if (imageLayer === layer) { overlayStatus.value = 'error'; if (tileStatus.value === 'error' || (mapMode.value==='schematic' && schematicContext.value)) loadDetail() } })
+    .on('error', () => { if (imageLayer === layer) { overlayStatus.value = 'error'; if (tileStatus.value === 'error') loadDetail() } })
     .addTo(map)
   map.setMaxBounds(bounds().pad(0.35))
   drawRelief()
@@ -2295,6 +2481,8 @@ watch(terrainId, () => {
   notice.value = ''
   sharedUrl.value = ''
   stopClusters()
+  stopVegetation();exactVegetationEnabled.value=false
+  clusterTileFailedRegion='';clusterTileFallback.value=false
   stopEstimated()
   stopBuildingBounds()
   stopReferences()
@@ -2345,11 +2533,15 @@ watch(mapElement, element => {
     zoomDelta: 0.5,
     attributionControl: false,
   })
-  map.createPane('nativeTilesPane').style.zIndex = '250'
+  const rasterPane=map.createPane('nativeTilesPane')
+  rasterPane.style.zIndex='250';rasterPane.classList.add('terrain-raster-pane')
   map.createPane('gridPane').style.zIndex = '310'
   map.createPane('estimatedPane').style.zIndex = '320'
   map.createPane('naturalPane').style.zIndex = '330'
-  map.createPane('clusterPane').style.zIndex = '340'
+  const vegetationPane=map.createPane('vegetationPane')
+  vegetationPane.style.zIndex='335';vegetationPane.style.pointerEvents='none'
+  const cePane=map.createPane('clusterPane')
+  cePane.style.zIndex='340';cePane.style.pointerEvents='none'
   clusterRenderer = L.canvas({ pane: 'clusterPane', padding: 0.1 })
   clusterLayer = L.layerGroup().addTo(map)
   map.createPane('tiersPane').style.zIndex = '350'
@@ -2412,6 +2604,7 @@ onBeforeUnmount(() => {
   clusterManifestRequest?.abort()
   clusterManifestRequest = undefined
   stopClusters()
+  stopVegetation()
   stopEstimated()
   stopBuildingBounds()
   stopReferences()
@@ -2526,7 +2719,7 @@ onBeforeUnmount(() => {
 .field-map :deep(.poi-cluster strong) { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .field-map :deep(.dayz-poi-icon:focus .poi-badge) { outline:2px solid #f5cb6b; outline-offset:2px; }
 .map-stage.schematic-map .native-map { background: #19221c; }
-.map-stage.schematic-map :deep(.terrain-basemap) { filter:brightness(.76) saturate(.83); }
+.map-stage.schematic-map :deep(.terrain-raster-pane) { opacity:.78; filter:brightness(.76) saturate(.83); }
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
 
