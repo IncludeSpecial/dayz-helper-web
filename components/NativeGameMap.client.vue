@@ -44,7 +44,7 @@
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
     <div v-if="lootFilterActive && selectedItem" class="loot-filter-banner" role="status">
-      <span>Временный фильтр местности: {{ selectedItem.id }}. Не показывает реальные позиции предмета.</span>
+      <span>Временный фильтр местности: {{ selectedItem.id }}. {{ refinedLootActive ? 'Уточнён по контейнерам и Tier.' : 'По категориям Usage.' }} Не показывает реальные позиции предмета.</span>
       <button type="button" @click="lootFilterActive = false">Снять фильтр лута</button>
     </div>
     <div v-if="sharedUrl" class="share-box">
@@ -211,9 +211,16 @@
               </ul>
               <p v-else-if="selectedItem.nominal === 0" class="field-note">Nominal = 0: в этой конфигурации нет стандартного целевого запаса CE. Это не исключает другие механизмы получения предмета.</p>
               <p v-else class="field-note">Нет подтверждённых соответствий Usage с доступными слоями карты. Нельзя достоверно определить места появления.</p>
+              <label v-if="candidateCategoryNames.length" class="category-row">
+                <input v-model="refineLoot" type="checkbox" :disabled="dataStatus !== 'ready'" />
+                Уточнить по контейнерам и Tier
+              </label>
+              <p v-if="refineLoot && compatibilityStatus === 'loading'" class="field-note" role="status">Загружаем правила контейнеров CE. До проверки используется широкий фильтр Usage.</p>
+              <p v-if="refineLoot && compatibilityStatus === 'error'" class="field-note" role="status">Не удалось подтвердить совпадение версий правил. Доступен только широкий фильтр Usage. <button type="button" @click="loadCompatibility">Повторить правила</button></p>
+              <p v-if="refinedLootActive" class="field-note" role="status">Совпали правила {{ refinedCandidateIndexes.size.toLocaleString('ru-RU') }} объектов на карте. {{ refinedCandidateIndexes.size === 0 ? 'Это не исключает другие способы получения предмета. ' : '' }}Исключены неизвестные правила, учтены категория контейнера, Usage, требуемые теги и Value/Tier. Спавн предмета не подтверждён.</p>
               <button type="button" :disabled="!candidateCategoryNames.length" :aria-pressed="lootFilterActive" @click="lootFilterActive = !lootFilterActive">{{ lootFilterActive ? 'Снять временный фильтр' : 'Показать потенциальные категории' }}</button>
               <button v-if="data.tierOverlay && selectedItem.values.some(value => /^tier[1-4]$|^unique$/i.test(value))" type="button" :aria-pressed="tiersEnabled" @click="tiersEnabled = !tiersEnabled">{{ tiersEnabled ? 'Скрыть зоны Tier' : 'Показать зоны Tier' }}</button>
-              <p class="field-note">Фильтр показывает только совместимые категории объектов по Usage. Он не применяет все ограничения тегов, конкретных контейнеров, Value/Tier или состояния сервера. Цветные зоны Tier остаются самостоятельным слоем; это не подтверждение появления предмета.</p>
+              <p class="field-note">Широкий фильтр показывает категории объектов по Usage. Уточнение проверяет совпадение опубликованных правил контейнеров и статических Tier-масок, но не моделирует полный игровой спавн, специальные условия, доступность мест или состояние сервера. Цветные зоны Tier — самостоятельный слой, не подтверждение наличия предмета.</p>
             </div>
           </template>
         </section>
@@ -374,6 +381,7 @@ type MapData = { revision: string; points: MapPoint[]; categories: MapCategory[]
 const emptyData = (): MapData => ({ revision: '', points: [], categories: [] })
 const data = shallowRef<MapData>(emptyData())
 const dataStatus = ref<'loading' | 'ready' | 'error'>('loading')
+const pointDataHash = ref('')
 const panelOpen = ref(true)
 const panelTab = ref<'layers' | 'loot' | 'markers'>('layers')
 const enabledCategories = ref<string[]>([])
@@ -395,6 +403,83 @@ const itemResults = computed(() => {
   return matches.sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 40)
 })
 const candidateCategoryNames = computed(() => data.value.categories.filter(category => selectedItem.value?.candidateCategories.includes(category.id)))
+type ContainerRule = { categories: string[]; tags: string[]; usages: string[]; values: string[]; slots: number }
+type PrototypeRule = { usages: string[]; values: string[]; containers: ContainerRule[] }
+type CompatibilityData = { revision: string; pointCount: number; pointDataSha256: string; tierKeys: string[]; pointTiers: number[]; classes: Record<string, PrototypeRule> }
+const compatibilityData = shallowRef<CompatibilityData | null>(null)
+const compatibilityStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const refineLoot = ref(false)
+const refinedLootActive = computed(() => refineLoot.value && compatibilityStatus.value === 'ready' && !!compatibilityData.value)
+let compatibilityRequest: AbortController | undefined
+let compatibilityRequestId = 0
+
+const refinedCandidateIndexes = computed(() => {
+  const result = new Set<number>()
+  const compat = compatibilityData.value, item = selectedItem.value
+  if (!refinedLootActive.value || !item || !compat || !item.category || item.nominal <= 0 || !item.usages.length) return result
+  const allowedCategories = new Set(item.candidateCategories)
+  const coincident = new Set<string>()
+  const matches = (left: string[], right: string[]) => left.some(value => right.includes(value))
+  for (const [index, point] of data.value.points.entries()) {
+    if (!allowedCategories.has(point.category)) continue
+    const prototype = compat.classes[point.label]
+    if (!prototype || !Array.isArray(prototype.containers) || !Array.isArray(prototype.usages) || !Array.isArray(prototype.values)) continue
+    const tierBits = compat.pointTiers[index]
+    const terrainTierMatch = item.values.some(value => {
+      const tier = compat.tierKeys.indexOf(value)
+      return tier >= 0 && (tierBits & (1 << tier)) !== 0
+    })
+    const ok = prototype.containers.some(container => {
+      if (!(container.slots > 0) || !Array.isArray(container.categories) || !Array.isArray(container.tags) || !Array.isArray(container.usages) || !Array.isArray(container.values)) return false
+      if (!container.categories.includes(item.category!)) return false
+      if (item.tags.length && !matches(item.tags, container.tags)) return false
+      if (!matches(item.usages, prototype.usages) && !matches(item.usages, container.usages)) return false
+      return !item.values.length || terrainTierMatch || matches(item.values, prototype.values) || matches(item.values, container.values)
+    })
+    if (!ok) continue
+    const key = JSON.stringify([point.x, point.z, point.label])
+    if (coincident.has(key)) continue
+    coincident.add(key)
+    result.add(index)
+  }
+  return result
+})
+
+async function loadCompatibility() {
+  if (compatibilityStatus.value === 'ready' || compatibilityStatus.value === 'loading') return
+  const region = terrainId.value, hash = pointDataHash.value, id = ++compatibilityRequestId
+  compatibilityRequest?.abort()
+  compatibilityRequest = new AbortController()
+  compatibilityStatus.value = 'loading'
+  try {
+    if (!hash || dataStatus.value !== 'ready') throw new Error('Unverified point data')
+    const response = await fetch('/maps/data/' + region + '-compatibility.json', { signal: compatibilityRequest.signal })
+    if (!response.ok) throw new Error('Failed to load compatibility')
+    const result = await response.json() as CompatibilityData
+    if (compatibilityRequestId !== id || terrainId.value !== region) return
+    if (result.revision !== data.value.revision || result.revision !== itemData.value.revision ||
+      result.pointDataSha256 !== hash || result.pointCount !== data.value.points.length ||
+      !Array.isArray(result.pointTiers) || result.pointTiers.length !== result.pointCount ||
+      !Array.isArray(result.tierKeys) || !result.tierKeys.length || result.tierKeys.length > 30 ||
+      !result.pointTiers.every(value => Number.isInteger(value) && value >= 0 && value < (1 << result.tierKeys.length)) ||
+      !result.classes || typeof result.classes !== 'object') throw new Error('Compatibility metadata mismatch')
+    compatibilityData.value = result
+    compatibilityStatus.value = 'ready'
+  } catch {
+    if (compatibilityRequestId === id) compatibilityStatus.value = 'error'
+  }
+}
+
+function resetCompatibility() {
+  compatibilityRequestId++
+  compatibilityRequest?.abort()
+  compatibilityData.value = null
+  compatibilityStatus.value = 'idle'
+  refineLoot.value = false
+}
+watch(refineLoot, enabled => { if (enabled) loadCompatibility() })
+watch([refinedLootActive, refinedCandidateIndexes], () => { if (lootFilterActive.value) drawObjects() })
+
 let itemRequest: AbortController | undefined
 let itemRequestId = 0
 
@@ -421,6 +506,7 @@ async function loadItems() {
 function resetItems() {
   itemRequestId++
   itemRequest?.abort()
+  resetCompatibility()
   itemStatus.value = 'idle'
   itemData.value = emptyItemData()
   selectedItem.value = null
@@ -430,6 +516,7 @@ function resetItems() {
 
 function selectItem(item: ItemRecord) {
   lootFilterActive.value = false
+  refineLoot.value = false
   selectedItem.value = item
 }
 watch([panelTab, panelOpen], () => {
@@ -648,6 +735,8 @@ async function loadData() {
   request = new AbortController()
   const id = ++activeRequest
   dataStatus.value = 'loading'
+  pointDataHash.value = ''
+  resetCompatibility()
   tiersEnabled.value = false
   drawTiers()
   data.value = emptyData()
@@ -658,10 +747,17 @@ async function loadData() {
   try {
     const response = await fetch('/maps/data/' + terrainId.value + '.json', { signal: request.signal })
     if (!response.ok) throw new Error('Data unavailable')
-    const result = await response.json() as MapData
+    const bytes = await response.arrayBuffer()
+    const result = JSON.parse(new TextDecoder().decode(bytes)) as MapData
+    let hash = ''
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', bytes)
+      hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    } catch { /* Broad categories remain available where hashing is unsupported. */ }
     if (!Array.isArray(result.points) || !Array.isArray(result.categories)) throw new Error('Invalid map data')
     if (id !== activeRequest) return
     data.value = result
+    pointDataHash.value = hash
     let saved: string[] | null = null
     try {
       const raw = localStorage.getItem('dayz-map-layers:' + terrainId.value)
@@ -740,7 +836,9 @@ function drawObjects() {
   const zoom = map.getZoom()
   const selected = new Set(lootFilterActive.value && selectedItem.value ? selectedItem.value.candidateCategories : enabledCategories.value)
   const labelCells = new Set<string>()
-  for (const point of data.value.points) {
+  const refined = lootFilterActive.value && refinedLootActive.value ? refinedCandidateIndexes.value : null
+  for (const [index, point] of data.value.points.entries()) {
+    if (refined && !refined.has(index)) continue
     if (!selected.has(point.category) || !inside(point.x, point.z)) continue
     const category = categoryById.value.get(point.category)
     if (!category) continue
@@ -1238,6 +1336,8 @@ onBeforeUnmount(() => {
   request?.abort()
   itemRequestId++
   itemRequest?.abort()
+  compatibilityRequestId++
+  compatibilityRequest?.abort()
   tileManifestRequest?.abort()
   tileManifestRequest = undefined
   naturalRequest?.abort()

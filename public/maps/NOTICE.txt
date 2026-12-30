@@ -106,3 +106,20 @@ scripts/build-native-tiles.mjs from already licensed detail/*.webp.
 Tile clipping/padding and resampling use the original projected extent.
 No new geographic details are inferred; the displayed zoom is capped
 to source resolution. The generated tile derivatives retain ADPL-SA.
+
+Loot compatibility refinement / Уточнение по контейнерам и Tier
+
+Copyright © Bohemia Interactive a.s.; same ADPL-SA and pinned revision.
+Sources: each world mapgroupproto.xml (direct group/container flags and
+point counts) plus CETool/*/layers/valueFlg_Tier*.tga / valueFlg_Unique.tga.
+Changes: extracted explicit XML categories, tags, usages, values and
+container slot counts; sampled official binary Tier masks at recorded
+building X/Z, preserving overlapping flags as a bitmask. Data file
+*-compatibility.json is a derivative under ADPL-SA. See
+scripts/build-loot-compatibility.py. Point order and count are tied to
+the corresponding category data JSON (SHA-256 recorded).
+
+A refined candidate is an intersection of documented flags in this
+dataset, not a simulator of CE. Missing/unknown data is excluded in
+refined mode; server flags, container geometry/size, event inventory
+and dynamic state can still change actual spawning.
