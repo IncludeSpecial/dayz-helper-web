@@ -2,12 +2,18 @@
   <PageContainer>
     <PageHeader
       title="Интерактивная карта"
-      description="Выберите регион DayZ 1.30. Карту XAM можно открыть отдельно или развернуть на весь экран."
+      description="Четыре региона DayZ 1.30, собственная координатная карта и личные метки."
       back-to="/"
       back-label="На главную"
     />
 
-    <section class="rounded-xl border border-border bg-card overflow-hidden dark:border-primary/20" aria-labelledby="map-title">
+    <div class="mb-4 flex flex-wrap gap-2" role="group" aria-label="Режим карты">
+      <Button :variant="mapMode === 'native' ? 'default' : 'outline'" class="min-h-11" :aria-pressed="mapMode === 'native'" @click="mapMode = 'native'">Своя карта · бета</Button>
+      <Button :variant="mapMode === 'xam' ? 'default' : 'outline'" class="min-h-11" :aria-pressed="mapMode === 'xam'" @click="mapMode = 'xam'">Карта XAM</Button>
+    </div>
+    <NativeGameMap v-if="mapMode === 'native'" />
+
+    <section v-else class="rounded-xl border border-border bg-card overflow-hidden dark:border-primary/20" aria-labelledby="map-title">
       <div id="map-title" class="sr-only">Карта DayZ</div>
 
       <!-- Панель действий -->
@@ -53,7 +59,7 @@
       </div>
     </section>
 
-    <p class="mt-4 text-center text-xs text-muted-foreground">
+    <p v-if="mapMode === 'xam'" class="mt-4 text-center text-xs text-muted-foreground">
       Карта открывается с внешнего сайта. Для полноэкранного режима нажмите кнопку выше.
     </p>
   </PageContainer>
@@ -69,6 +75,7 @@ useSeoMeta({
   description: 'Интерактивная карта DayZ в отдельном окне с удобным полноэкранным режимом.'
 })
 
+const mapMode = ref<'xam' | 'native'>('xam')
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
 const selectedTerrain = computed(() => dayzTerrains.find((terrain) => terrain.id === terrainId.value) ?? dayzTerrains[0])
 const mapContainer = ref<HTMLElement | null>(null)
