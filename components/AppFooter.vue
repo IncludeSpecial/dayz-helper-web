@@ -10,7 +10,7 @@
             © {{ new Date().getFullYear() }} <span class="text-primary">DayZ Helper</span>
           </p>
           <p class="text-xs text-muted-foreground max-w-md">
-            Игровые заметки и коды хранятся в вашем браузере. Внешняя карта загружается отдельно.
+            Карты загружаются с этого сайта; метки, заметки и коды хранятся в браузере.
           </p>
         <p class="text-xs text-muted-foreground max-w-md">Неофициальный проект, не связан с Bohemia Interactive. DayZ — товарный знак Bohemia Interactive a.s.</p>
         </div>

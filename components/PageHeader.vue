@@ -1,5 +1,5 @@
 <template>
-  <header class="mb-8 md:mb-10">
+  <header class="field-page-header mb-8 py-4 md:mb-10">
     <NuxtLink
       v-if="backTo"
       :to="backTo"

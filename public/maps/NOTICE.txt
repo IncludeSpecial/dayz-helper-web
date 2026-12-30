@@ -1,0 +1,24 @@
+DayZ Helper — map data / Картографические данные
+
+Copyright © Bohemia Interactive a.s.
+Originals: DayZ Central Economy (official CETool project map backgrounds).
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/CETool
+
+Source revision: 7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+CETool/ChernarusPlus/map.png -> chernarus.webp
+CETool/Enoch/map.png         -> livonia.webp
+CETool/Sakhal/map.png        -> sakhal.webp
+CETool/Nasdara/map.png       -> nasdara.webp
+
+Changes: converted to RGB WebP and resized to at most 2048 x 2048; no
+geographic edits. Game world extents follow each CETool project XML.
+
+These image assets are licensed under the Arma and Dayz Public License
+Share Alike (ADPL-SA). Non-commercial, Arma and DayZ only, attribution and
+share-alike apply. Full license text, including warranty disclaimer:
+https://www.bohemia.net/en/licenses/arma-and-dayz-public-license-share-alike-adpl-sa
+
+The data license applies to these map images, not the independent application code.
+DayZ Helper is a noncommercial fan tool and is not affiliated with or
+authorized by Bohemia Interactive a.s. DayZ and associated names and
+designs are trademarks of their respective owners.
