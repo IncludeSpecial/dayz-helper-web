@@ -1244,6 +1244,7 @@ function retryRoadPilot(){roadPilotStatus.value='idle';roadPilotStyle='';refresh
 function focusRoadPilot(){
  if(!map||terrainId.value!=='chernarus')return
  if(!isVectorMap.value)setMapMode('cartographic')
+ coordinateSelected.value=false
  map.setView([6480,13418],Math.max(-1,map.getZoom()),{animate:false})
  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
@@ -2760,6 +2761,7 @@ function loadRoute(route:SavedRoute) {
   if (!confirmDraftReplacement()) return
   routeWorkspace.value.draft = {id:route.id,name:route.name,points:route.points.map(p => ({...p}))}
   routeEditIndex.value = null; persistRoutes(); changeTool('route')
+  coordinateSelected.value=false
   map?.fitBounds(L.latLngBounds(route.points.map(p=>[p.z,p.x])),{padding:[40,40],animate:false,maxZoom:isVectorMap.value?0:satelliteMaxZoom.value})
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
@@ -2821,6 +2823,7 @@ function load() {
 }
 
 function fitMap() {
+  coordinateSelected.value=false
   map?.fitBounds(bounds(), { padding: [14, 14], animate: false })
 }
 
@@ -2899,7 +2902,8 @@ function drawBasemap() {
   drawRelief()
   redrawCartographicWater()
   fitMap()
-  syncingTiles = false
+  syncingTiles=false
+  if(mapMode.value!=='cartographic'&&manifestStatus.value==='idle')loadTileManifest()
   refreshMapView()
 }
 
@@ -2965,6 +2969,7 @@ function focusMarker(mark: PersonalMarker) {
     notice.value = 'Метка находится вне области.'
     return
   }
+  displayCoordinates.value={x:mark.x,z:mark.y};coordinateSelected.value=true
   if(map)map.setView([mark.y,mark.x],Math.max(map.getZoom(),map.getBoundsZoom(bounds())+2))
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
