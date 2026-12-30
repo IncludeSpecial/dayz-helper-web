@@ -83,3 +83,10 @@ test('new CE origins/loot extents share only in supported Chernarus, no hidden s
   assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region,layers:['ce:path','origins:ce']})).searchParams),{...view,region,layers:['ce:path']})
  }
 })
+test('raster road pilot shares only for Chernarus, never part of ordinary presets',()=>{
+ const pilot={...view,mode:'cartographic',layers:['ce:rail','roads:raster-pilot']}
+ assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,pilot)).searchParams),pilot)
+ assert.equal(chernarusNeutralCartographicLayers.includes('roads:raster-pilot'),false)
+ assert.equal(isPublicMapLayerForTerrain('roads:raster-pilot','livonia'),false)
+ assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region:'livonia',layers:['roads:raster-pilot','ce:rail']})).searchParams),{...view,region:'livonia',layers:['ce:rail']})
+})
