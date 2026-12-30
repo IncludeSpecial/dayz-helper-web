@@ -193,7 +193,6 @@ function onFullscreenChange() {
 
 function drawBasemap() {
   if (!map) return
-  imageLayer?.off()
   imageLayer?.remove()
   overlayStatus.value = 'loading'
   const layer = L.imageOverlay(terrain.value.basemap, bounds(), { alt: 'Карта: ' + terrain.value.label })
@@ -306,7 +305,6 @@ watch(mapElement, element => {
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
-  imageLayer?.off()
   map?.remove()
   map = undefined
   imageLayer = undefined
