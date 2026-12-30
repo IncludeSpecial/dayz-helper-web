@@ -115,26 +115,55 @@
         <div ref="panelScrollElement" class="panel-content">
           <section v-show="panelTab==='search'" class="layer-panel search-panel">
             <h3>Найти объект</h3>
-            <p v-if="dataStatus==='loading'" class="field-note" role="status">Загружаем данные объектов…</p>
-            <p v-else-if="dataStatus==='error'" class="field-note">Объекты временно недоступны. <button type="button" @click="loadData">Повторить</button></p>
+            <div v-if="terrainId===quickSearchRegion" class="search-scope" role="group" aria-label="Область поиска">
+              <button type="button" :aria-pressed="quickSearchActive" @click="searchScope='quick'">Быстрый поиск</button>
+              <button type="button" :aria-pressed="!quickSearchActive" @click="searchScope='full'">Все объекты</button>
+            </div>
+            <p v-if="!quickSearchActive && dataStatus==='loading'" class="field-note" role="status">Загружаем данные объектов…</p>
+            <p v-else-if="!quickSearchActive && dataStatus==='error'" class="field-note">Объекты временно недоступны. <button type="button" @click="loadData">Повторить</button></p>
             <template v-else>
-            <label>Поиск по объектам
-              <input ref="objectSearchInput" v-model.trim="objectQuery" type="search" placeholder="Название или тип объекта" />
+            <label>{{ quickSearchActive?'Район, вода, топливо или событие':'Поиск по объектам' }}
+              <input ref="objectSearchInput" v-model.trim="objectQuery" type="search" :placeholder="quickSearchActive?'Солнечный, вода, заправка…':'Название или тип объекта'" />
             </label>
             <p v-if="objectQuery && objectQuery.length < 2" class="field-note">Введите не менее двух символов.</p>
-            <p v-if="vectorMode && !fullDataReady" class="field-note">Загружаются объекты в видимой области; поиск по всему региону подгружает полный индекс.</p>
             <p v-if="viewportError" class="field-note" role="status">Не удалось обновить видимые объекты. <button type="button" @click="retryViewport">Повторить загрузку</button></p>
-            <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
-            <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
-            <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
-              <li v-for="(point, index) in objectResults" :key="index">
-                <button type="button" class="marker-focus" @click="focusObject(point)">
-                  <strong>{{ point.displayLabel??point.label }}</strong>
-                  <span>{{ categoryById.get(point.category)?.label }} · X {{ Math.round(point.x) }} · Z {{ Math.round(point.z) }}</span>
-                </button>
-              </li>
-              <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
-            </ul>
+            <template v-if="quickSearchActive">
+              <p class="field-note">Существующие ориентиры спавна и настроенные объекты CE; наличие ресурсов или событий не гарантировано.</p>
+              <p v-if="objectQuery.length>=2 && quickStatus==='loading'" class="field-note" role="status">Загружаем быстрый индекс…</p>
+              <p v-else-if="objectQuery.length>=2 && quickStatus==='error'" class="field-note" role="status">Быстрый индекс недоступен. <button type="button" @click="loadQuickSearch">Повторить</button></p>
+              <div v-else-if="objectQuery.length>=2 && quickStatus==='ready'" class="quick-result-groups">
+                <p v-if="!quickGroups.length" class="field-note">Ничего не найдено в быстром индексе. Попробуйте «Все объекты».</p>
+                <template v-else>
+                  <p class="field-note">Прямая дистанция от центра карты (не положение игрока).</p>
+                  <section v-for="group in quickGroups" :key="group.kind" :data-search-group="group.kind">
+                    <h4>{{ quickSearchGroupLabel[group.kind] }}</h4>
+                    <ul class="object-results">
+                      <li v-for="hit in group.hits" :key="hit.id">
+                        <button type="button" class="marker-focus" @click="focusQuickObject(hit)">
+                          <strong>{{ hit.title }}</strong>
+                          <span>{{ quickSearchDescription[hit.kind] }}</span>
+                          <span>X {{ hit.point.x }} · Z {{ hit.point.z }} · {{ Math.round(hit.distance) }} м</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </section>
+                </template>
+              </div>
+            </template>
+            <template v-else>
+              <p v-if="vectorMode && !fullDataReady" class="field-note">Загружаются объекты в видимой области; поиск по всему региону подгружает полный индекс.</p>
+              <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
+              <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
+              <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
+                <li v-for="(point, index) in objectResults" :key="index">
+                  <button type="button" class="marker-focus" @click="focusObject(point)">
+                    <strong>{{ point.displayLabel??point.label }}</strong>
+                    <span>{{ categoryById.get(point.category)?.label }} · X {{ Math.round(point.x) }} · Z {{ Math.round(point.z) }}</span>
+                  </button>
+                </li>
+                <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
+              </ul>
+            </template>
             </template>
         <form @submit.prevent="goToCoordinates" class="marker-form">
           <h3>Перейти по координатам</h3>
@@ -230,11 +259,17 @@
               <button v-if="layerOverride!==null" type="button" @click="clearLayerOverride(true)">Мои слои</button>
             </div>
             <label class="category-row"><input v-model="rasterRoadPilotEnabled" type="checkbox" /><span class="road-pilot-sample" aria-hidden="true"></span> Ориентировочные дороги со снимка (пилот)</label>
-            <p class="field-note">Только 8 независимо прослеженных участков района Солнечного, центры исходных пикселей 7,5 м. Пробелы сохранены, нет полной сети, ширины или гарантии проходимости.</p>
+            <p class="field-note">36 независимо прослеженных участков на востоке, юге и севере Черноруси, центры исходных пикселей 7,5 м. Пробелы сохранены, нет полной сети, ширины или гарантии проходимости.</p>
             <p v-if="rasterRoadPilotEnabled&&!isVectorMap" class="field-note">Показано в Картографии или Схеме объектов.</p>
             <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='loading'" class="field-note">Загружаем пилотную трассировку…</p>
             <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='error'" class="field-note">Трассировка недоступна. <button type="button" @click="retryRoadPilot">Повторить дороги</button></p>
-            <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='ready'" class="field-note">Пилот загружен · 8 независимых участков. <button type="button" @click="focusRoadPilot">К району пилота</button></p>
+            <div v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='ready'" class="layer-panel">
+              <p class="field-note">Пилот загружен · 36 независимых участков.</p>
+              <label>Посмотреть проверенную область
+                <select v-model="roadPilotArea" aria-label="Район трассировки"><option v-for="area in roadPilotAreas" :key="area.id" :value="area.id">{{ area.label }}</option></select>
+              </label>
+              <div class="layer-actions"><button type="button" @click="focusRoadPilot">К району пилота</button></div>
+            </div>
             <label class="category-row"><input v-model="ceOriginsEnabled" type="checkbox" /> Серые центры объектов CE</label>
             <p class="field-note">Точные опубликованные центры классов объектов, не контуры строений. Видны при приближении картографии.</p>
             <label class="category-row"><input v-model="lootExtentsEnabled" type="checkbox" /> Области центров лута CE (не контуры зданий)</label>
@@ -352,6 +387,18 @@
             <p v-else-if="buildingEnabled && buildingStatus === 'error'" class="field-note" role="status">Данные недоступны для этого региона. <button type="button" @click="retryBuildingBounds">Повторить</button></p>
             <p v-else-if="buildingEnabled && buildingStatus === 'ready'" class="field-note" role="status">{{ buildingVisible }} габаритов в области просмотра из {{ buildingData.length }} проверенных для региона.</p>
           </details>
+          <div v-if="seasonalSupported" class="natural-panel" aria-label="Рождественские события 2026">
+            <h3>{{ seasonalArchive ? 'Архив · Рождество 2026' : 'Рождество 2026' }}</h3>
+            <label class="category-row">
+              <input v-model="seasonalEnabled" type="checkbox" />
+              <span class="category-dot" style="background:#90c37e" aria-hidden="true"></span>
+              Возможные сезонные позиции
+            </label>
+            <p class="field-note">🎄 Ёлки · 🛷 Места крушения саней. Период по объявлению: 14.12.2026–11.01.2027, точное время окончания не указано. Это настроенные позиции CE, не сведения о текущем сервере или наличии лута. <a href="https://dayz.com/article/general/christmas-event-2026" target="_blank" rel="noopener noreferrer">Объявление</a> · <a href="/maps/data/seasonal-christmas-2026-NOTICE.txt" target="_blank" rel="noopener noreferrer">Источник и лицензия</a>.</p>
+            <p v-if="seasonalEnabled && seasonalStatus==='loading'" role="status" class="field-note">Загружаем сезонные точки…</p>
+            <p v-else-if="seasonalEnabled && seasonalStatus==='error'" role="status" class="field-note">Сезонные точки недоступны. <button type="button" @click="loadSeasonal">Повторить</button></p>
+            <p v-else-if="seasonalEnabled && seasonalStatus==='ready'" class="field-note">{{ seasonalPoints.filter(p => p.kind==='tree').length }} возможных позиций ёлок · {{ seasonalPoints.filter(p => p.kind==='sleigh').length }} позиций саней.</p>
+          </div>
           <div class="natural-panel" aria-label="Справочные точки разработчиков">
             <h3>Справочные точки</h3>
             <label v-for="entry in referenceLegend" :key="entry.id" class="category-row">
@@ -570,13 +617,15 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch 
 import * as L from 'leaflet'
 import { LocateFixed,Share2,Maximize2,Minimize2,Search,Layers3,MousePointer2,Route as RouteIcon,Circle as CircleIcon,Copy,Info,X as XIcon,ChevronUp,ChevronDown } from 'lucide-vue-next'
 import 'leaflet/dist/leaflet.css'
+import { createQuickSearchLoader,findQuickSearchHits,quickSearchRegion,quickSearchGroupLabel,quickSearchDescription,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
 import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
 import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
 import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails, type ClusterRegion } from '~/utils/map-clusters'
+import { isSeasonalRegion, parseSeasonalPoints, seasonalDateStatus, seasonalLayerId, type SeasonalPoint } from '~/utils/map-seasonal-events'
 import { parseReferenceManifest, parseReferencePoints, type ReferenceManifest, type ReferenceKind, type ReferencePoint } from '~/utils/map-references'
 import {parseLootExtentManifest,visibleLootExtentKeys,parseLootExtentShard,type LootExtentManifest,type LootExtentFeature,type LootExtentShard} from '~/utils/map-loot-extents'
-import {parseRasterRoadPilot,type RasterRoadPilot} from '~/utils/map-raster-road-pilot'
+import {parseRasterRoadPilotV2,type RasterRoadPilot} from '~/utils/map-raster-road-pilot'
 import {parseWaterCells,type WaterCells} from '~/utils/map-water-cells'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
@@ -1210,6 +1259,16 @@ const rasterRoadPilotEnabled=computed({
  get:()=>terrainId.value==='chernarus'&&(layerOverride.value===null?baseRoadPilot.value:layerOverride.value.includes('roads:raster-pilot')),
  set:value=>{if(!overrideFlag('roads:raster-pilot',value)){baseRoadPilot.value=value;try{localStorage.setItem('dayz-map-road-pilot-v1',value?'true':'false')}catch{/* optional */}}}
 })
+const roadPilotAreas=[
+ {id:'benchmark',label:'Солнечный',x:13436.25,z:6536.25},
+ {id:'east-north',label:'Северо-восточное побережье',x:13263.75,z:10743.75},
+ {id:'east-south',label:'Восточное побережье',x:13496.25,z:4818.75},
+ {id:'southeast',label:'Юго-восточное побережье',x:12753.75,z:3648.75},
+ {id:'south',label:'Южное побережье',x:4931.25,z:2268.75},
+ {id:'southwest',label:'Юго-западное побережье',x:2808.75,z:2021.25},
+ {id:'north',label:'Северная внутренняя дорога',x:6363.75,z:12708.75}
+] as const
+const roadPilotArea=ref<string>('benchmark')
 const roadPilotStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
 let roadPilotData:RasterRoadPilot|undefined
 let roadPilotRequest:AbortController|undefined
@@ -1225,11 +1284,11 @@ function refreshRoadPilot(){
  if(!roadPilotData){
   if(roadPilotStatus.value==='loading'||roadPilotStatus.value==='error')return
   const req=new AbortController();roadPilotRequest=req;roadPilotStatus.value='loading'
-  fetch('/maps/data/natural/chernarus-raster-road-pilot.geojson',{signal:req.signal}).then(response=>{
+  fetch('/maps/data/natural/chernarus-raster-road-pilot-v2.geojson',{signal:req.signal}).then(response=>{
    if(!response.ok)throw new Error('Raster road pilot unavailable')
    return response.json()
   }).then(value=>{
-   const lines=parseRasterRoadPilot(value)
+   const lines=parseRasterRoadPilotV2(value)
    if(roadPilotRequest!==req||req.signal.aborted)return
    roadPilotData=lines;roadPilotStatus.value='ready';refreshRoadPilot()
   }).catch(()=>{if(roadPilotRequest===req&&!req.signal.aborted)roadPilotStatus.value='error'})
@@ -1248,7 +1307,8 @@ function focusRoadPilot(){
  if(!map||terrainId.value!=='chernarus')return
  if(!isVectorMap.value)setMapMode('cartographic')
  coordinateSelected.value=false
- map.setView([6480,13418],Math.max(-1,map.getZoom()),{animate:false})
+ const area=roadPilotAreas.find(value=>value.id===roadPilotArea.value)??roadPilotAreas[0]
+ map.setView([area.z,area.x],Math.max(-1,map.getZoom()),{animate:false})
  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 watch(rasterRoadPilotEnabled,refreshRoadPilot)
@@ -1660,6 +1720,75 @@ watch(enabledClusters, () => {
   else refreshClusters()
 }, { deep: true })
 
+const seasonalSupported=computed(()=>isSeasonalRegion(terrainId.value))
+const seasonalPreferences=ref<Record<string,boolean>>({})
+const seasonalEnabled=computed({
+  get:()=>seasonalSupported.value&&(layerOverride.value===null?!!seasonalPreferences.value[terrainId.value]:layerOverride.value.includes(seasonalLayerId)),
+  set:value=>{
+    if(!seasonalSupported.value || overrideFlag(seasonalLayerId,value))return
+    seasonalPreferences.value={...seasonalPreferences.value,[terrainId.value]:value}
+    try{localStorage.setItem('dayz-map-christmas-2026-v1',JSON.stringify(seasonalPreferences.value))}catch{/* optional */}
+  },
+})
+const seasonalClock=ref(new Date())
+const seasonalArchive=computed(()=>seasonalDateStatus(seasonalClock.value)==='archive')
+let seasonalClockTimer:number|undefined
+const seasonalStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+const seasonalPoints=shallowRef<SeasonalPoint[]>([])
+let seasonalRequest:AbortController|undefined
+let seasonalDataset:unknown
+let seasonalLayer:L.LayerGroup|undefined
+function restoreSeasonalPreferences(){
+  try{
+    const raw=JSON.parse(localStorage.getItem('dayz-map-christmas-2026-v1')??'{}')
+    for(const region of ['sakhal','nasdara'])if(raw?.[region]===true)seasonalPreferences.value[region]=true
+  }catch{/* optional preferences */}
+}
+function stopSeasonal(){
+  seasonalRequest?.abort();seasonalRequest=undefined
+  seasonalPoints.value=[];seasonalStatus.value='idle';seasonalLayer?.clearLayers()
+}
+async function loadSeasonal(){
+  stopSeasonal()
+  const region=terrainId.value
+  if(!map || !isSeasonalRegion(region) || !seasonalEnabled.value)return
+  const controller=new AbortController();seasonalRequest=controller;seasonalStatus.value='loading'
+  try{
+    let raw=seasonalDataset
+    if(!raw){
+      const response=await fetch('/maps/data/seasonal-christmas-2026.json',{signal:controller.signal})
+      if(!response.ok)throw new Error('Seasonal data unavailable')
+      raw=await response.json()
+    }
+    const points=parseSeasonalPoints(raw,region)
+    if(seasonalRequest!==controller||controller.signal.aborted||terrainId.value!==region||!seasonalEnabled.value)return
+    seasonalDataset=raw;seasonalPoints.value=points;seasonalStatus.value='ready';drawSeasonal()
+  }catch{
+    if(seasonalRequest===controller&&!controller.signal.aborted&&terrainId.value===region&&seasonalEnabled.value){seasonalDataset=undefined;seasonalStatus.value='error'}
+  }
+}
+function seasonalLabel(point:SeasonalPoint){return point.kind==='tree'?'Возможная позиция ёлки':'Возможное место крушения саней'}
+function seasonalPopup(point:SeasonalPoint){
+  const box=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('p')
+  title.textContent=(seasonalArchive.value?'Архив · ':'')+seasonalLabel(point)
+  detail.textContent='Рождество 2026 · CE, ADPL-SA. Период 14.12.2026–11.01.2027 по объявлению. Не подтверждает наличие события или лута. X '+point.x+' · Z '+point.z
+  box.append(title,detail);return box
+}
+function drawSeasonal(){
+  if(!map||!seasonalLayer)return
+  seasonalLayer.clearLayers()
+  if(!seasonalEnabled.value||seasonalStatus.value!=='ready')return
+  const view=map.getBounds(),interactive=tool.value==='select'
+  for(const point of seasonalPoints.value){
+    if(!view.contains([point.z,point.x]))continue
+    const tree=point.kind==='tree'
+    const label=seasonalLabel(point)
+    const icon=L.divIcon({html:tree?'🎄':'🛷',className:'seasonal-map-icon '+(tree?'seasonal-tree-icon':'seasonal-sleigh-icon'),iconSize:[24,24],iconAnchor:[12,12],popupAnchor:[0,-12]})
+    L.marker([point.z,point.x],{pane:'seasonalPane',icon,title:label,alt:label,interactive,keyboard:interactive}).bindPopup(()=>seasonalPopup(point)).addTo(seasonalLayer)
+  }
+}
+watch([terrainId,seasonalEnabled],loadSeasonal,{flush:'post'})
+
 const referenceLegend: {id:ReferenceKind;label:string;color:string}[] = [
   {id:'reference',label:'Ориентиры разработчиков (не центры городов)',color:'#9de3d5'},
   {id:'underground',label:'Центры внешних триггеров (не входы/маршруты)',color:'#d8a8e7'},
@@ -1741,6 +1870,28 @@ function focusReference(point:ReferencePoint) {
 }
 watch(enabledReferences,loadReferences,{deep:true})
 const objectQuery = ref('')
+const searchScope=ref<'quick'|'full'>('quick')
+const quickSearchActive=computed(()=>terrainId.value===quickSearchRegion&&searchScope.value==='quick')
+const quickIndex=shallowRef<QuickSearchIndex|null>(null)
+const quickStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+const quickLoader=createQuickSearchLoader()
+let quickEpoch=0
+function resetQuickSearch(){
+ quickEpoch++;quickLoader.reset();quickIndex.value=null;quickStatus.value='idle';searchScope.value='quick'
+}
+async function loadQuickSearch(){
+ if(!quickSearchActive.value||quickStatus.value==='loading'||quickStatus.value==='ready')return
+ const id=++quickEpoch,region=terrainId.value
+ quickStatus.value='loading'
+ try{
+  const result=await quickLoader.load(region)
+  if(id!==quickEpoch||terrainId.value!==region)return
+  if(!result){quickStatus.value='idle';return}
+  quickIndex.value=result;quickStatus.value='ready'
+ }catch{if(id===quickEpoch&&terrainId.value===region)quickStatus.value='error'}
+}
+const quickGroups=computed(()=>quickSearchActive.value&&quickIndex.value?findQuickSearchHits(quickIndex.value,objectQuery.value,centerCoordinates.value):[])
+
 const layerQuery=ref('')
 const filteredLayerCategories=computed(()=>{const q=layerQuery.value.toLocaleLowerCase('ru-RU');return data.value.categories.filter(category=>!q||category.label.toLocaleLowerCase('ru-RU').includes(q)||category.id.includes(q))})
 const visibleCount = ref(0)
@@ -1879,7 +2030,7 @@ function maybeCartographicDefault() {
 function collectPublicLayers() {
  return normalizePublicMapLayers([
   ...enabledCategories.value.map(id=>'poi:'+id),...enabledClusters.value.map(id=>'ce:'+id),...enabledNatural.value.map(id=>'natural:'+id),...enabledReferences.value.map(id=>'ref:'+id),
-  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[])
+  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[]),...(seasonalEnabled.value?[seasonalLayerId]:[])
  ])
 }
 async function shareView(includeLayers=false) {
@@ -2114,6 +2265,7 @@ async function loadData() {
   drawTiers()
   data.value = emptyData()
   baseCategories.value = []
+  resetQuickSearch()
   objectQuery.value = ''
   layerQuery.value=''
   selectionLayer?.clearLayers()
@@ -2164,11 +2316,12 @@ function drawTiers() {
 watch(tiersEnabled, drawTiers)
 watch(baseTier,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-tiers:'+terrainId.value,String(baseTier.value))}catch{/* optional */}})
 
-function popupText(point: MapPoint) {
+function popupText(point: MapPoint, quick?: QuickSearchHit) {
   const wrapper = document.createElement('div')
   const heading = document.createElement('strong')
-  heading.textContent = point.displayLabel??point.label
+  heading.textContent = quick?.title??point.displayLabel??point.label
   wrapper.append(heading)
+  if(quick){const note=document.createElement('p');note.textContent=quickSearchDescription[quick.kind];wrapper.append(note)}
   if(point.eventGroup){const eventNote=document.createElement('p');eventNote.textContent='Группа возможного события CE: '+point.eventGroup+'. Не центр населённого пункта и не гарантия появления.';wrapper.append(eventNote)}
   const detail = document.createElement('div')
   const category = document.createElement('div')
@@ -2206,7 +2359,7 @@ function popupText(point: MapPoint) {
   button.addEventListener('click', () => {
     setCoordinates(Math.round(point.x), Math.round(point.z))
     switchPanelTab('markers')
-    markerLabel.value = (point.displayLabel??point.label).slice(0, 80)
+    markerLabel.value = (quick?.title??point.displayLabel??point.label).slice(0, 80)
     panelOpen.value = true
     map?.closePopup()
     nextTick(() => markerNameInput.value?.focus({ preventScroll: false }))
@@ -2554,6 +2707,7 @@ function refreshMapView() {
   refreshBuildingBounds()
   refreshLootExtents()
   drawReferences()
+  drawSeasonal()
   if (vectorMode.value && !fullDataReady.value) {
     if (mapZoom.value < -3) ensureFullData()
     else loadViewport()
@@ -2662,13 +2816,17 @@ function setMapMode(value: typeof mapMode.value) {
   refreshMapView()
 }
 
-function focusObject(point: MapPoint) {
+function focusQuickObject(hit:QuickSearchHit){
+  if(terrainId.value!==quickSearchRegion||!quickSearchActive.value)return
+  focusObject(hit.point,hit)
+}
+function focusObject(point: MapPoint, quick?:QuickSearchHit) {
   if (!map || !selectionLayer || !inside(point.x, point.z)) return
   // Focus a result without overwriting the user's saved visibility while a temporary filter is active.
-  if (!lootFilterActive.value && !enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
+  if (!quick && !lootFilterActive.value && !enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
   selectionLayer.clearLayers()
   map.setView([point.z, point.x], Math.max(isVectorMap.value ? 0 : satelliteMaxZoom.value, map.getZoom()), { animate: false })
-  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point)).openPopup()
+  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point,quick)).openPopup()
   setCoordinates(Math.round(point.x), Math.round(point.z))
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
@@ -2991,6 +3149,7 @@ watch(terrainId, () => {
   stopEstimated()
   stopBuildingBounds()
   stopReferences()
+  stopSeasonal()
   enabledReferences.value=[]
   referenceQuery.value=''
   resetItems()
@@ -3004,12 +3163,17 @@ watch(terrainId, () => {
   drawMarkers()
   loadData()
 })
-watch(objectQuery, value => { if (value.length >= 2 && !fullDataReady.value) ensureFullData() })
+watch([objectQuery,quickSearchActive,dataStatus],([value,quick,status])=>{
+ if(value.length<2)return
+ if(quick){if(quickStatus.value==='idle')loadQuickSearch()}
+ else if(status==='ready'&&!fullDataReady.value)ensureFullData()
+})
 watch([filteredMarkers, fromId, toId], drawMarkers)
 watch(() => routeDraft.value.name, persistRoutes)
 watch(tool, drawObjects)
 watch(tool,drawLootExtents)
 watch(tool,drawReferences)
+watch([tool,seasonalArchive],drawSeasonal)
 watch(enabledCategories,drawObjects,{deep:true})
 watch(baseCategories,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-layers:'+terrainId.value,JSON.stringify(baseCategories.value))}catch{/* optional */}},{deep:true})
 
@@ -3021,6 +3185,8 @@ onNuxtReady(() => {
   restoreClusters()
   restoreEstimated()
   restoreBuildingBounds()
+  restoreSeasonalPreferences()
+  seasonalClockTimer=window.setInterval(()=>{seasonalClock.value=new Date()},60_000)
   try{baseRoadPilot.value=localStorage.getItem('dayz-map-road-pilot-v1')==='true'}catch{/* optional */}
   maybeCartographicDefault()
   load()
@@ -3069,6 +3235,8 @@ watch([mapElement, workspaceReady], ([element, ready]) => {
   ceOriginRenderer=L.canvas({pane:'ceOriginPane',padding:.1});ceOriginLayer=L.layerGroup().addTo(map)
   map.createPane('objectsPane').style.zIndex = '390'
   map.createPane('poiPane').style.zIndex = '395'
+  map.createPane('seasonalPane').style.zIndex='396'
+  seasonalLayer=L.layerGroup().addTo(map)
   map.createPane('referencePane').style.zIndex='397'
   referenceRenderer=L.canvas({pane:'referencePane',padding:.1})
   referenceLayer=L.layerGroup().addTo(map)
@@ -3098,6 +3266,7 @@ watch([mapElement, workspaceReady], ([element, ready]) => {
   loadNaturalManifest()
   if (enabledClusters.value.length) loadClusterManifest()
   if(enabledReferences.value.length)loadReferences()
+  if(seasonalEnabled.value)loadSeasonal()
   if(spawnLabelsEnabled.value)loadSpawnAnchors()
   loadEstimated()
   restoreSharedView()
@@ -3117,6 +3286,7 @@ onBeforeUnmount(() => {
   vectorManifestRequest?.abort()
   viewportLoader.clear()
   fullRegionCache.clear()
+  resetQuickSearch()
   itemRequestId++
   itemRequest?.abort()
   compatibilityRequestId++
@@ -3136,6 +3306,9 @@ onBeforeUnmount(() => {
   stopLootExtents();lootExtentCache.clear()
   stopRoadPilot()
   stopReferences()
+  stopSeasonal()
+  seasonalDataset=undefined
+  if(seasonalClockTimer!==undefined)window.clearInterval(seasonalClockTimer)
   spawnAnchorRequest?.abort()
   referenceCache.clear()
   buildingCache.clear()
@@ -3239,6 +3412,10 @@ onBeforeUnmount(() => {
 .poi-shape-round { border-radius:50%; }
 .poi-shape-square { border-radius:4px; }
 .poi-shape-event { border-radius:7px; border-style:double; }
+.field-map :deep(.seasonal-map-icon) { display:flex;align-items:center;justify-content:center;box-sizing:border-box;font-size:15px;line-height:1;border:2px solid #25372a;border-radius:6px;box-shadow:0 1px 3px #000b;text-align:center; }
+.field-map :deep(.seasonal-tree-icon) { background:#90c37e; }
+.field-map :deep(.seasonal-sleigh-icon) { background:#e8c99a; }
+.field-map :deep(.seasonal-map-icon:focus) { outline:2px solid #f5cb6b;outline-offset:2px; }
 .field-map :deep(.dayz-poi-icon) { background:none; border:none; }
 .field-map :deep(.poi-badge) { display:flex; width:100%; height:100%; box-sizing:border-box; align-items:center; justify-content:center; gap:3px; border:2px solid #172019; box-shadow:0 1px 3px #000b; color:#151b15; font-size:11px; font-weight:800; letter-spacing:-.02em; }
 .field-map :deep(.poi-badge.poi-shape-round) { border-radius:50%; }
@@ -3308,6 +3485,10 @@ onBeforeUnmount(() => {
 .tier-legend li { display: flex; align-items: center; gap: .25rem; font-size: .75rem; }
 .category-row small { margin-left: auto; color: #b8c0ab; }
 .object-results button { width: 100%; }
+.search-scope { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:.35rem; }
+.search-scope button { min-width:0; overflow-wrap:anywhere; }
+.quick-result-groups { display:grid; gap:.65rem; }
+.quick-result-groups h4 { font-size:.8rem; color:#d5ddbf; margin:0; overflow-wrap:anywhere; }
 @media (min-width: 880px) {
   .map-grid:not(.panel-closed) { grid-template-columns: minmax(0,1fr) minmax(260px,310px); }
   .marker-panel { max-height: calc(100dvh - 170px); min-height: 440px; overflow-y: auto; align-self: start; }

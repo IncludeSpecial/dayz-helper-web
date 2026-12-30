@@ -90,3 +90,17 @@ test('raster road pilot shares only for Chernarus, never part of ordinary preset
  assert.equal(isPublicMapLayerForTerrain('roads:raster-pilot','livonia'),false)
  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region:'livonia',layers:['roads:raster-pilot','ce:rail']})).searchParams),{...view,region:'livonia',layers:['ce:rail']})
 })
+test('Christmas 2026 presentation shares only with the checked regions and defaults off',()=>{
+ const flag='seasonal:christmas-2026'
+ assert.equal(chernarusNeutralCartographicLayers.includes(flag),false)
+ for (const region of ['sakhal','nasdara']) {
+  const seasonal={...view,region,layers:[flag]}
+  assert.ok(isPublicMapLayerForTerrain(flag,region))
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,seasonal)).searchParams),seasonal)
+ }
+ for (const region of ['chernarus','livonia']) {
+  assert.equal(isPublicMapLayerForTerrain(flag,region),false)
+  assert.deepEqual(parseSharedView(params({region,layers:`${flag},poi:water`})),{...view,region})
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region,layers:[flag,'poi:water']})).searchParams),{...view,region,layers:['poi:water']})
+ }
+})

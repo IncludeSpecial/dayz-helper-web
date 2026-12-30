@@ -1,0 +1,29 @@
+DayZ Helper — Christmas 2026 configured event positions / Настроенные позиции Рождества 2026
+
+Copyright © Bohemia Interactive a.s.; Arma and Dayz Public License Share Alike (ADPL-SA).
+https://www.bohemia.net/en/licenses/arma-and-dayz-public-license-share-alike-adpl-sa
+Non-commercial DayZ use, attribution and share-alike. The independent application code is not part of this derivative dataset.
+Source: official DayZ Central Economy revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+
+Seasonal announcement: https://dayz.com/article/general/christmas-event-2026
+Announced dates 14 December 2026 through 11 January 2027; exact end time not specified.
+
+Only the checked Sakhal and Nasdara subsets are derived here. Original inputs (SHA256):
+ChristmasOffline.sakhal/cfgeventspawns.xml 9e440ef6c910e24f86a5ddb3c6dbdd7fe4b6d27331f11aace4dfcc3b6f921ffe
+ChristmasOffline.sakhal/db/events.xml 8b5200a79b8470a28bff5c3f0f50e12aa25c8c2ca95c08fa805ff2a77e82cceb
+ChristmasOffline.nasdara/cfgeventspawns.xml 14c6a89758cb18f9e3fdb2acf1b5c18b237302602d734db9f18a2775bcca617b
+ChristmasOffline.nasdara/db/events.xml ace34df94c05b05d7678dc0e97f505f3cb62cd16fbd0edd87160577c01780d8b
+
+Changes: select only active StaticChristmasTree (uniform) and StaticSantaCrash (fixed)
+from events.xml; preserve X/Z position numbers and source order of corresponding
+cfgeventspawns.xml entries, deduplicate equivalent position pairs per event kind,
+exclude unrelated data (radius, angle, child definitions), validate world extents,
+serialize to JSON with source/license metadata. 25/38 positions on Sakhal and
+22/86 positions on Nasdara (tree/sleigh respectively), 171 total.
+
+Derived data: seasonal-christmas-2026.json
+SHA256 dfd0741bc752cca0f64815a099acdd76d101251e2fc6a6ee53db1034a7b65d10
+Reproduce with scripts/build-seasonal-events.py.
+These are possible configured bases, not actual or guaranteed spawn locations, not
+server telemetry or evidence of current loot availability. No new geography inferred.

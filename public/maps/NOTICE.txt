@@ -244,3 +244,29 @@ approximate raster interpretation, NOT complete roads, surveyed positions,
 verified navigability, higher-resolution geometry or new game asset data.
 An adjacent inland stripe failed enough contrast checks and was excluded.
 Reproduce with scripts/build-raster-road-pilot.py.
+
+Chernarus quick-search index: © Bohemia Interactive a.s.; ADPL-SA. Derived by filtering and deduplicating the published chernarus.json and chernarus-spawn-labels.json from CE revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f. 274 existing exact coordinates, local aliases only; no new geography. Generator: scripts/build-quick-search.mjs; details: docs/chernarus-quick-search.md.
+
+Christmas 2026 seasonal event positions (Sakhal and Nasdara only): © Bohemia Interactive a.s.; ADPL-SA. Possible configured CE coordinates from the published ChristmasOffline mission XMLs, not observed live spawns. See /maps/data/seasonal-christmas-2026-NOTICE.txt and docs/seasonal-christmas-2026.md for source hashes, dates and license.
+
+Chernarus expanded limited visible road-like raster bands / Расширение пилотной трассировки (v2)
+
+Same copyright © Bohemia Interactive a.s., source revision, original map PNG,
+source pixel size (7.5 m/px) and ADPL-SA attribution as v1 above. The original
+chernarus-raster-road-pilot.geojson remains unchanged for older cached clients;
+chernarus-raster-road-pilot-v2.geojson preserves its eight original features
+and adds 28 independent chains (36 total, 1,560 original pixel centers).
+Seven newly reviewed strips cover the east coast north/south of the pilot,
+a southeastern coastal curve, two south coast corridors and two northern
+inland arterial strips. Each strip was visually reviewed against the original
+unresampled map image; identical v1 local contrast/color/continuity thresholds
+are applied in row or column direction. Additionally exclude any road pixel
+whose four original 3.75 m water-mask cells include classified water (sea or
+fresh); validate exact reconstructed water-mask SHA256 before use. These checks
+are conservative, not proof of actual road type/width or route. Rejected pixels
+and short runs are discarded without connecting across gaps or between strips;
+no surveyed centreline, topology, current passability or HD source implied.
+Pixel chain lengths total about 12.80 km; not measured road length.
+Reproduce with scripts/build-raster-road-pilot-v2.py; use --proof-dir to inspect
+native pixel crops side-by-side with accepted pixel-center overlay. No XAM data,
+third-party extraction, inferred junctions, interpolated shape or new imagery.
