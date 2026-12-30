@@ -234,7 +234,7 @@
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  <TableRow v-for="({ item, originalIndex }) in pagedEntries" :key="originalIndex">
+                  <TableRow v-for="({ item, originalIndex }, index) in pagedEntries" :key="originalIndex">
                     <TableCell>
                       <input type="checkbox" :checked="selectedIndexes.has(originalIndex)" class="rounded border-input" @change="toggleSelect(originalIndex)" />
                     </TableCell>

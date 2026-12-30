@@ -10,8 +10,9 @@
             © {{ new Date().getFullYear() }} <span class="text-primary">DayZ Helper</span>
           </p>
           <p class="text-xs text-muted-foreground max-w-md">
-            Инструменты для выживания в DayZ. Всё в браузере, данные никуда не отправляются.
+            Игровые заметки и коды хранятся в вашем браузере. Внешняя карта загружается отдельно.
           </p>
+        <p class="text-xs text-muted-foreground max-w-md">Неофициальный проект, не связан с Bohemia Interactive. DayZ — товарный знак Bohemia Interactive a.s.</p>
         </div>
 
         <nav class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Навигация по сайту">

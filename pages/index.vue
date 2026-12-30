@@ -1,48 +1,47 @@
 <template>
   <div class="min-h-screen">
-    <!-- Hero -->
-    <section class="relative border-b border-border bg-card dark:border-primary/20 overflow-hidden">
-      <div class="absolute inset-0 bg-[linear-gradient(to_right,hsl(var(--primary)/0.04)_1px,transparent_1px),linear-gradient(to_bottom,hsl(var(--primary)/0.04)_1px,transparent_1px)] bg-[size:2rem_2rem] dark:opacity-60" aria-hidden="true" />
-      <div class="relative container mx-auto px-4 py-16 md:py-24 max-w-5xl text-center">
-        <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-foreground">
-          DayZ <span class="text-primary">Helper</span>
-        </h1>
-        <p class="mt-4 text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">
-          Пароли, рейд, карта и заметки — всё в браузере. Без серверов и регистрации.
-        </p>
-        <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
-          <Button as-child size="lg" class="font-semibold min-w-[180px]">
-            <NuxtLink to="/generator" class="inline-flex items-center justify-center gap-2">
-              <KeyRound class="w-5 h-5" aria-hidden="true" />
-              Генератор паролей
-            </NuxtLink>
-          </Button>
-          <Button as-child size="lg" variant="outline" class="font-medium">
-            <NuxtLink to="/raid">Калькулятор рейда</NuxtLink>
-          </Button>
-          <Button as-child size="lg" variant="outline" class="font-medium">
-            <NuxtLink to="/map">Карта</NuxtLink>
-          </Button>
+    <section class="field-hero relative overflow-hidden border-b border-border bg-card">
+      <div class="relative mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[1.25fr_0.75fr] lg:items-end lg:py-20">
+        <div>
+          <div class="mb-5 flex flex-wrap items-center gap-2 font-mono text-xs font-semibold tracking-widest">
+            <span class="rounded border border-primary/40 bg-primary/10 px-2.5 py-1 text-primary">DAYZ {{ dayzVersion.major }}</span>
+            <span class="text-muted-foreground">ПОЛЕВОЙ КОМПЛЕКТ</span>
+          </div>
+          <h1 class="text-5xl font-black uppercase leading-[0.94] tracking-tight sm:text-6xl lg:text-7xl">
+            DayZ <span class="text-primary">Helper</span>
+          </h1>
+          <p class="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+            Открой карту местности, подготовь комплект и сохрани заметки для следующего выхода. Без аккаунта.
+          </p>
+          <div class="mt-7 flex flex-wrap gap-3">
+            <Button as-child size="lg" class="min-h-11 gap-2 font-semibold">
+              <NuxtLink to="/map"><MapPin class="h-5 w-5" aria-hidden="true" /> Открыть карту</NuxtLink>
+            </Button>
+            <Button as-child size="lg" variant="outline" class="min-h-11">
+              <a href="#tools-heading">Все инструменты <ArrowRight class="ml-2 h-4 w-4" aria-hidden="true" /></a>
+            </Button>
+          </div>
         </div>
-        <p class="mt-6 text-sm text-muted-foreground">
-          <NuxtLink to="/history" class="hover:text-primary transition-colors underline-offset-4 hover:underline">История</NuxtLink>
-          <span class="mx-2">·</span>
-          <NuxtLink to="/notes" class="hover:text-primary transition-colors underline-offset-4 hover:underline">Заметки</NuxtLink>
-          <span class="mx-2">·</span>
-          <NuxtLink to="/timer" class="hover:text-primary transition-colors underline-offset-4 hover:underline">Таймер</NuxtLink>
-        </p>
+        <aside class="rounded-lg border border-border bg-background/80 p-4 sm:p-5" aria-label="Быстрый доступ">
+          <p class="mb-2 font-mono text-xs font-semibold tracking-widest text-muted-foreground">БЫСТРЫЙ ДОСТУП</p>
+          <NuxtLink v-for="tool in shortcuts" :key="tool.link" :to="tool.link" class="flex min-h-11 items-center gap-3 rounded px-2 text-sm font-medium hover:bg-muted">
+            <component :is="tool.icon" class="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span class="flex-1">{{ tool.title }}</span>
+            <ArrowRight class="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          </NuxtLink>
+        </aside>
       </div>
     </section>
 
     <!-- Инструменты — основной блок -->
-    <section class="container mx-auto px-4 py-12 md:py-16 max-w-5xl" aria-labelledby="tools-heading">
-      <h2 id="tools-heading" class="sr-only">Инструменты</h2>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12" aria-labelledby="tools-heading">
+      <h2 id="tools-heading" tabindex="-1" class="mb-4 scroll-mt-24 text-2xl font-bold">Инструменты</h2>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <NuxtLink
           v-for="tool in tools"
           :key="tool.link"
           :to="tool.link"
-          class="group flex flex-col rounded-xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-glow dark:border-primary/15 dark:hover:border-primary/35 dark:hover:shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="group flex flex-col rounded-lg border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-glow dark:border-primary/15 dark:hover:border-primary/35 dark:hover:shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span class="flex h-11 w-11 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors" aria-hidden="true">
             <component :is="tool.icon" class="w-5 h-5" />
@@ -68,7 +67,7 @@
             </span>
             <div>
               <h3 class="font-semibold text-foreground">Всё в браузере</h3>
-              <p class="text-sm text-muted-foreground mt-0.5">Данные не уходят на сервер. Пароли и заметки хранятся только у вас.</p>
+              <p class="text-sm text-muted-foreground mt-0.5">Пароли и заметки сохраняются в этом браузере. Карта загружается с внешнего сайта.</p>
             </div>
           </div>
           <div class="flex gap-4">
@@ -92,13 +91,13 @@
         </div>
         <div class="mt-10 flex flex-wrap items-center justify-center gap-6 text-sm text-muted-foreground">
           <span class="inline-flex items-center gap-1.5">
-            <span class="font-mono font-semibold text-primary">8</span> инструментов
+            <span class="font-mono font-semibold text-primary">{{ tools.length }}</span> инструментов
           </span>
           <span class="inline-flex items-center gap-1.5">
             <span class="font-mono font-semibold text-primary">CSV · JSON · TXT</span> экспорт
           </span>
           <span class="inline-flex items-center gap-1.5">
-            <span class="font-mono font-semibold text-primary">100%</span> локально
+            <span class="font-mono font-semibold text-primary">Без аккаунта</span>
           </span>
         </div>
       </div>
@@ -135,6 +134,7 @@
 <script setup lang="ts">
 import {
   ArrowRight,
+  BookOpen,
   Clock,
   Crosshair,
   History,
@@ -146,30 +146,34 @@ import {
   StickyNote,
   Timer
 } from 'lucide-vue-next'
+import { dayzVersion } from '~/utils/dayz-version'
 
 useSeoMeta({
   title: 'DayZ Helper — инструменты для выживания',
   ogTitle: 'DayZ Helper — инструменты для выживания',
   description: 'Генератор паролей, калькулятор рейда и интерактивная карта для DayZ. Быстро, удобно, приватно.',
   ogDescription: 'Генератор паролей, калькулятор рейда и интерактивная карта для DayZ. Быстро, удобно, приватно.',
-  ogImage: '/favicon.ico',
+  ogImage: '/icon-512.png',
   twitterCard: 'summary'
 })
 
 const tools = [
   { title: 'Генератор паролей', description: 'Цифровые пароли и экспорт в CSV/JSON/TXT.', link: '/generator', icon: KeyRound },
-  { title: 'Калькулятор рейда', description: 'Выстрелы под тип стены и оружие.', link: '/raid', icon: Crosshair },
-  { title: 'Карта', description: 'Интерактивная карта DayZ.', link: '/map', icon: MapPin },
+  { title: 'Калькулятор рейда', description: 'Ориентировочная оценка игровых ресурсов; данные требуют сверки с текущей версией.', link: '/raid', icon: Crosshair },
+  { title: 'Карта', description: 'Четыре региона, включая Насдару.', link: '/map', icon: MapPin },
   { title: 'История паролей', description: 'Просмотр и экспорт за 7–30 дней.', link: '/history', icon: History },
   { title: 'Заметки', description: 'Координаты, коды, IP — в браузере.', link: '/notes', icon: StickyNote },
   { title: 'Таймер', description: 'Обратный отсчёт и секундомер.', link: '/timer', icon: Timer },
-  { title: 'Чек-лист', description: 'Списки на рейд и базу.', link: '/checklist', icon: ListChecks }
+  { title: 'Чек-лист', description: 'Списки для вылазок и базы.', link: '/checklist', icon: ListChecks },
+  { title: 'Полевой справочник', description: 'Насдара, Badlands и актуальная версия игры.', link: '/wiki', icon: BookOpen }
 ]
 
+const shortcuts = tools.filter(tool => ['/generator', '/notes', '/checklist'].includes(tool.link))
+
 const faq = [
-  { q: 'Хранятся ли данные на сервере?', a: 'Нет. Всё сохраняется только в вашем браузере (localStorage).' },
+  { q: 'Хранятся ли данные на сервере?', a: 'Коды, заметки и списки хранятся в этом браузере. Перед очисткой данных браузера экспортируйте то, что хотите сохранить.' },
   { q: 'Есть мобильная версия?', a: 'Да, сайт адаптирован под телефоны и планшеты.' },
   { q: 'Можно поделиться результатами?', a: 'Да — экспортируйте в CSV/JSON/TXT и отправьте файл.' },
-  { q: 'Будут ли новые инструменты?', a: 'В планах — трекер серверов и расширенная справка.' }
+  { q: 'Будут ли новые инструменты?', a: 'Да. Отдельный справочник уже доступен; новые функции будем добавлять постепенно.' }
 ]
 </script>
