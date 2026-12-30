@@ -1,5 +1,5 @@
 <template>
-  <header class="sticky top-0 z-50 w-full border-b border-border bg-card/98 backdrop-blur-md dark:bg-card/95 dark:border-primary/20">
+  <header class="field-site-header sticky top-0 z-50 w-full">
     <!-- Акцентная линия -->
     <div class="h-0.5 w-full bg-primary/60" aria-hidden="true" />
 
@@ -7,7 +7,7 @@
       <!-- Логотип -->
       <NuxtLink
         to="/"
-        class="flex items-center gap-2 shrink-0 min-h-[44px] rounded-md -ml-1 pl-1 pr-2 text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        class="field-site-brand flex items-center gap-1.5 shrink-0 min-h-[44px] rounded-md -ml-1 pl-1 pr-2 text-foreground hover:text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         aria-label="DayZ Helper — главная"
       >
         <span class="font-bold text-lg tracking-tight">DayZ</span>

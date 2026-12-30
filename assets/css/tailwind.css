@@ -174,3 +174,58 @@
     transition-duration: .01ms !important;
   }
 }
+
+/* Field manual visual system. Images are decorative, all interface text is real HTML. */
+:root {
+  --field-rust: #bb925b;
+  --field-ink: #171815;
+  --radius: .2rem;
+}
+.dark { --background: 55 8% 8%; --card: 55 8% 12%; --border: 54 9% 25%; --primary: 66 27% 68%; }
+.survival-hero { position: relative; overflow: hidden; isolation: isolate; color: #eeeae2; background: #242722; border-bottom: 1px solid #47473c; }
+.survival-hero__image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position: 70% center; z-index:-2; }
+.survival-hero__veil { position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg, rgba(17,19,15,.98) 0%, rgba(17,19,15,.91) 29%, rgba(17,19,15,.55) 60%, rgba(17,19,15,.14) 100%),linear-gradient(0deg,#11140fb5,transparent 45%); }
+.survival-hero__content { min-height: 480px; display:flex; flex-direction:column; justify-content:center; position:relative; padding-top:4rem;padding-bottom:4rem; }
+.field-eyebrow { display:flex; flex-wrap:wrap; align-items:center; gap:9px; font-size:.66rem; font-weight:700; letter-spacing:.12em; color:#d5c9b0; }
+.field-signal { width:.5rem;height:.5rem; border-radius:50%; flex-shrink:0; display:inline-block; background:#a1b071; box-shadow:0 0 0 3px #8d9d6033; }
+.field-version { border:1px solid #c8b07b85; padding:4px 7px; color:#ebd5a5; }
+.survival-title { font-family: Impact, 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif !important; font-weight:900; letter-spacing:-.07em!important; line-height:.82; font-size:clamp(4.5rem,10vw,8.5rem); color:#e7e2d5; }
+.survival-title>span:first-child { display:block; font-size:.56em; letter-spacing:.015em; color:#b5bb93; margin-top:.14em; }
+.field-action { display:inline-flex; min-height:46px; gap:.6rem; align-items:center; justify-content:center; padding:.7rem 1rem; text-decoration:none; font-weight:700; font-size:.875rem; border:1px solid; transition:background .15s, color .15s; }
+.field-action--primary { background:#bdc59a;color:#181d12;border-color:#bdc59a; }
+.field-action--primary:hover { background:#d8e0b8; }
+.field-action--outline { background:#191c17b5;color:#f1eee5;border-color:#c5b7948c; }
+.field-action--outline:hover { background:#4d5242; }
+.field-coordinates { position:absolute; bottom:1rem; right:2rem; color:#ddd1b3; font:600 10px ui-monospace,monospace; letter-spacing:.14em; }
+.field-coordinates span {color:#b89a5f;}
+.field-statusbar { border-bottom:1px solid hsl(var(--border));background:hsl(var(--card)); }
+.field-kicker { color:hsl(var(--primary)); font:700 .72rem ui-monospace,monospace; letter-spacing:.13em; }
+.field-card { overflow:hidden; min-width:0; background:hsl(var(--card)); border:1px solid hsl(var(--border)); box-shadow:0 8px 18px #13150e13; }
+ .field-card__image { aspect-ratio: 2.45; position:relative; overflow:hidden; background:#35392c; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+ .field-card__tile { min-width:0; background-color:#35392c; background-size:100% 100%, cover; background-position:center; background-repeat:no-repeat; }
+.field-card__tile--map { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-map.webp'); }
+.field-card__tile--generator { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-generator.webp'); }
+.field-card__tile--raid { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-raid.webp'); }
+.field-card__tile--notes { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-notes.webp'); }
+.field-card__tile--timer { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-timer.webp'); }
+.field-card__tile--checklist { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-checklist.webp'); }
+.field-card__tile--history { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-history.webp'); }
+.field-card__tile--wiki { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-wiki.webp'); }
+.field-card__image span { position:absolute; bottom:.75rem; left:1rem; border-left:3px solid #c6ae7d; padding:.25rem .5rem; background:#181a16c7;color:#e5ddc9; font:700 .68rem ui-monospace,monospace; letter-spacing:.08em; }
+.field-card__body { padding:1.15rem; }
+.field-card__heading { font-size:1.35rem; margin-bottom:.35rem; font-weight:800; letter-spacing:-.02em!important; }
+.field-tool-link { min-height:68px; display:flex; align-items:center; gap:.8rem; padding:.75rem .5rem; border-top:1px solid hsl(var(--border)); transition:background .2s; text-decoration:none; }
+.field-tool-link:hover { background:hsl(var(--muted)); }
+.field-faq { border-top:1px solid hsl(var(--border)); }
+.field-faq:last-of-type {border-bottom:1px solid hsl(var(--border));}
+.field-page-header { border-left:3px solid hsl(var(--primary)); padding-left:1rem; background:linear-gradient(90deg,hsl(var(--card)), transparent 88%); }
+.field-page-header h1 { font-weight:800; letter-spacing:-.035em!important; }
+.field-site-header { background:hsl(var(--card));border-bottom:1px solid hsl(var(--border)); }
+.field-site-brand { font-family:Impact,'Arial Narrow',system-ui,sans-serif; text-transform:uppercase; }
+@media(max-width:640px) {
+  .survival-hero__content { min-height: 460px; padding-top:3rem;padding-bottom:3.5rem; justify-content:flex-end; }
+  .survival-hero__image { object-position:91% center; }
+  .survival-hero__veil { background:linear-gradient(0deg,#11140ff2 10%,#11140fbb 56%,#11140f25 100%),linear-gradient(90deg,#11140f85, transparent); }
+  .field-coordinates { right:1rem;bottom:.6rem; }
+  .field-card__image { aspect-ratio: 2.2; }
+}
