@@ -22,8 +22,8 @@
       </div>
       <button type="button" class="field-secondary" @click="fitMap">Вся область</button>
       <button type="button" class="field-secondary" @click="shareView">Ссылка на карту</button>
-      <button v-if="canFullscreen" type="button" class="field-secondary" @click="toggleFullscreen">
-        {{ fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран' }}
+      <button type="button" class="field-secondary" @click="toggleFullscreen">
+        {{ immersive ? 'Свернуть карту' : 'На весь экран' }}
       </button>
     </div>
     <div class="resolution-note" role="status">
@@ -39,7 +39,9 @@
         <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы рельефа…</span>
       </template>
       <template v-else>
-        Векторная схема CE: точки объектов и координатная сетка без растягивания спутника. Это не план зданий или дорог.
+        <span>Схема CE · подложка {{ schematicContext ? activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
+        <button type="button" :aria-pressed="schematicContext" @click="schematicContext=!schematicContext">{{ schematicContext ? 'Скрыть подложку' : 'Показать подложку' }}</button>
+        <span v-if="schematicContext && overlayStatus==='error'">Подложка недоступна. <button type="button" @click="retrySchematicContext">Повторить</button></span>
       </template>
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
@@ -55,8 +57,9 @@
     </div>
 
     <div class="map-grid" :class="{ 'panel-closed': !panelOpen }">
-      <div ref="mapFrame" class="map-frame">
+      <div ref="mapFrame" class="map-frame" :class="{'expanded-map':expandedMap}">
         <div class="map-tools">
+          <button type="button" class="map-expand-inline field-secondary" @click="toggleFullscreen">{{ immersive ? 'Свернуть' : 'Развернуть' }}</button>
           <button type="button" class="field-secondary" :aria-expanded="panelOpen" aria-controls="map-panel" @click="togglePanel">{{ panelOpen ? 'Скрыть панель' : 'Слои и метки' }}</button>
           <div class="tool-group" role="group" aria-label="Инструменты карты">
             <button type="button" :aria-pressed="tool === 'select'" @click="changeTool('select')">Точка</button>
@@ -82,7 +85,7 @@
           </details>
         </div>
         <div class="map-stage" :class="{ 'schematic-map': mapMode === 'schematic' }">
-          <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
+
           <div ref="mapElement" class="native-map" :aria-label="(mapMode === 'schematic' ? 'Схема: ' : 'Карта: ') + terrain.label" tabindex="0"></div>
           <div v-if="mapMode === 'relief' && reliefStatus !== 'ready' && tileStatus !== 'ready'" class="map-message">
             <p v-if="reliefStatus === 'loading'" role="status">Загружаем рельеф Ливонии…</p>
@@ -191,7 +194,7 @@
               <p v-if="clusterViewStatus === 'loading'" role="status" class="field-note">Загружаем видимую область…</p>
               <p v-else-if="clusterViewStatus === 'error'" role="status" class="field-note">Не удалось загрузить часть слоя. <button type="button" @click="retryClusters">Повторить</button></p>
               <p v-else-if="enabledClusters.length" role="status" class="field-note">{{ clusterViewMode === 'summary' ? 'Группы 256×256 м. Приблизьте для детализации.' : 'Точки в пределах видимых ячеек; растительность сгруппирована по 64×64 м.' }}</p>
-              <p class="field-note">Официальные точки размещения из Central Economy. Это не сплошной контур леса и не сеть дорог: показаны точки и проверенные короткие фрагменты, без соединения между ними. Плодовые деревья не гарантируют наличие плодов.</p>
+              <p class="field-note">Официальные точки размещения из Central Economy. Это не сплошной контур леса и не сеть дорог: показаны точки, проверенные прямые фрагменты и контуры отдельных кривых дорожных моделей при приближении, без соединения между ними. Плодовые деревья не гарантируют наличие плодов.</p>
             </template>
             <p v-else-if="clusterStatus === 'ready'" class="field-note">Для этого региона нет данных размещения.</p>
           </div>
@@ -207,6 +210,27 @@
             <p v-else-if="buildingEnabled && buildingStatus === 'loading'" class="field-note" role="status">Загружаем исторические габариты…</p>
             <p v-else-if="buildingEnabled && buildingStatus === 'error'" class="field-note" role="status">Данные недоступны для этого региона. <button type="button" @click="retryBuildingBounds">Повторить</button></p>
             <p v-else-if="buildingEnabled && buildingStatus === 'ready'" class="field-note" role="status">{{ buildingVisible }} габаритов в области просмотра из {{ buildingData.length }} проверенных для региона.</p>
+          </div>
+          <div class="natural-panel" aria-label="Справочные точки разработчиков">
+            <h3>Справочные точки</h3>
+            <label v-for="entry in referenceLegend" :key="entry.id" class="category-row">
+              <input v-model="enabledReferences" type="checkbox" :value="entry.id" />
+              <span class="category-dot" :style="{backgroundColor:entry.color}" aria-hidden="true"></span>
+              {{ entry.label }}
+            </label>
+            <p class="field-note">Опубликованные разработчиками ориентиры консоли разработчиков (DPL) и центры подземных триггеров CE (ADPL-SA). Не официальные центры городов, не входы, не маршруты и не полный каталог. Не подтверждают проходимость. <a href="/maps/references/NOTICE.txt" target="_blank" rel="noopener noreferrer">Источники и лицензии</a>.</p>
+            <p v-if="referenceStatus==='loading'" class="field-note" role="status">Загружаем выбранные справочные точки…</p>
+            <p v-else-if="referenceStatus==='error'" class="field-note" role="status">Справочные точки недоступны. <button type="button" @click="loadReferences">Повторить</button></p>
+            <template v-if="enabledReferences.length && referenceStatus==='ready'">
+              <p class="field-note">{{ referencePoints.length }} точек доступно в выбранных слоях региона.</p>
+              <label>Поиск по справочным точкам
+                <input v-model.trim="referenceQuery" type="search" placeholder="Название ориентира / триггера" />
+              </label>
+              <ul v-if="referenceQuery.length>=2" class="object-results">
+                <li v-for="point in referenceResults" :key="point.kind+point.id"><button type="button" class="marker-focus" @click="focusReference(point)"><strong>{{ point.label }}</strong><span>{{ referenceLegend.find(entry=>entry.id===point.kind)?.label }} · X {{ point.x }} · Z {{ point.z }}</span></button></li>
+                <li v-if="!referenceResults.length" class="field-note">Справочные точки не найдены.</li>
+              </ul>
+            </template>
           </div>
           <h3>Слои объектов</h3>
           <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
@@ -350,6 +374,24 @@
             </ul>
             <p v-else class="field-note">Сохранённых маршрутов пока нет.</p>
           </div>
+          <div class="marker-transfer">
+            <h3>Резервная копия маршрутов</h3>
+            <p class="field-note">Отдельный JSON-файл сохранённых маршрутов этого региона. Черновик, метки и подложка карты не входят в файл. Обработка локальная.</p>
+            <div class="layer-actions">
+              <button type="button" :disabled="!routeWorkspace.routes.length" @click="exportRoutes">Экспорт маршрутов</button>
+              <button type="button" @click="routeFileInput?.click()">Импорт маршрутов</button>
+              <input ref="routeFileInput" type="file" accept=".json,application/json" hidden aria-label="Импорт сохранённых маршрутов JSON" @change="previewRouteImport" />
+            </div>
+            <div v-if="routeImportPlan" class="route-import-preview">
+              <p>Проверено: {{ routeImport?.routes.length }} · Новых: {{ routeImportPlan.additions.length }} · Дубликатов: {{ routeImportPlan.duplicates }}</p>
+              <p v-if="routeImportPlan.overLimit" class="field-note">Превышен предел 50 маршрутов. Сначала удалите ненужные сохранённые маршруты.</p>
+              <div class="layer-actions">
+                <button type="button" class="field-primary" :disabled="routeImportPlan.overLimit || !routeImportPlan.additions.length" @click="applyRouteImport">Добавить маршруты</button>
+                <button type="button" @click="routeImport = null">Отменить импорт</button>
+              </div>
+            </div>
+            <p v-if="routeTransferStatus" class="field-note" role="status">{{ routeTransferStatus }}</p>
+          </div>
         </section>
         <div v-show="panelTab === 'markers'" class="personal-panel">
         <form @submit.prevent="addMarker" class="marker-form">
@@ -436,9 +478,10 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch 
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails } from '~/utils/map-clusters'
+import { parseReferenceManifest, parseReferencePoints, type ReferenceManifest, type ReferenceKind, type ReferencePoint } from '~/utils/map-references'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
-import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, type SavedRoute } from '~/utils/map-routes'
+import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute } from '~/utils/map-routes'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
@@ -450,10 +493,18 @@ const personal = ref(blankMap())
 const mapFrame = ref<HTMLDivElement | null>(null)
 const canFullscreen = ref(false)
 const fullscreen = ref(false)
+const expandedMap = ref(false)
+const immersive = computed(()=>fullscreen.value || expandedMap.value)
+const schematicContext = ref(true)
 const mapElement = ref<HTMLDivElement | null>(null)
 const markerLabel = ref('')
 const editingMarker = ref<string | null>(null)
 const routeWorkspace = ref(blankRoutes())
+const routeFileInput = ref<HTMLInputElement | null>(null)
+const routeImport = ref<{region: string; routes: RouteBackup[]} | null>(null)
+const routeTransferStatus = ref('')
+let routeImportRequest = 0
+const routeImportPlan = computed(() => routeImport.value?.region === terrainId.value ? planRouteImport(routeWorkspace.value.routes,routeImport.value.routes) : null)
 const routeDraft = computed(() => routeWorkspace.value.draft)
 const routeX = ref(0)
 const routeZ = ref(0)
@@ -1072,7 +1123,12 @@ function drawClusters() {
   for (const shard of clusterDetails) {
     if (active.has('vegetation')) for (const row of shard.vegetation) vegetation(row.x,row.z,64,row.count)
     for (const point of shard.points) if (active.has(point.kind)) {
-      if (point.segment) {
+      if (point.footprint) {
+        const ring=point.footprint[0]
+        const xs=ring.map(p=>p[0]), zs=ring.map(p=>p[1])
+        if (Math.max(...xs)<box.minX || Math.min(...xs)>box.maxX || Math.max(...zs)<box.minZ || Math.min(...zs)>box.maxZ) continue
+        L.polygon(ring.map(([x,z])=>[z,x]),{renderer:clusterRenderer,pane:'clusterPane',color:colors.path,weight:1,fillColor:colors.path,fillOpacity:.65,opacity:.85,interactive:false}).addTo(clusterLayer!)
+      } else if (point.segment) {
         const [from, to] = point.segment
         if (Math.max(from[0],to[0]) < box.minX || Math.min(from[0],to[0]) > box.maxX ||
           Math.max(from[1],to[1]) < box.minZ || Math.min(from[1],to[1]) > box.maxZ) continue
@@ -1087,6 +1143,78 @@ watch(enabledClusters, () => {
   else refreshClusters()
 }, { deep: true })
 
+const referenceLegend: {id:ReferenceKind;label:string;color:string}[] = [
+  {id:'reference',label:'Ориентиры разработчиков (не центры городов)',color:'#9de3d5'},
+  {id:'underground',label:'Центры внешних триггеров (не входы/маршруты)',color:'#d8a8e7'},
+]
+const enabledReferences=ref<ReferenceKind[]>([])
+const referenceStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+const referencePoints=shallowRef<ReferencePoint[]>([])
+const referenceQuery=ref('')
+const referenceResults=computed(()=>referenceQuery.value.length<2?[]:referencePoints.value.filter(p=>p.label.toLocaleLowerCase('ru-RU').includes(referenceQuery.value.toLocaleLowerCase('ru-RU'))).slice(0,40))
+let referenceManifest:ReferenceManifest|undefined
+let referenceRequest:AbortController|undefined
+const referenceCache=new Map<string,ReferencePoint[]>()
+let referenceLayer:L.LayerGroup|undefined
+let referenceRenderer:L.Canvas|undefined
+function stopReferences() {
+  referenceRequest?.abort(); referenceRequest=undefined
+  referencePoints.value=[]; referenceStatus.value='idle'
+  referenceLayer?.clearLayers()
+}
+async function loadReferences() {
+  stopReferences()
+  if (!map || !enabledReferences.value.length) return
+  const region=terrainId.value,size=terrain.value.size,kinds=[...enabledReferences.value],controller=new AbortController()
+  referenceRequest=controller; referenceStatus.value='loading'
+  try {
+    if (!referenceManifest) {
+      const response=await fetch('/maps/references/manifest.json',{signal:controller.signal})
+      if (!response.ok) throw new Error('Reference manifest unavailable')
+      referenceManifest=parseReferenceManifest(await response.json(),dayzTerrains.map(t=>t.id))
+    }
+    const jobs=kinds.map(async kind=>{
+      const key=region+':'+kind, cached=referenceCache.get(key)
+      if (cached) return cached
+      const path=referenceManifest?.regions[region]?.[kind]
+      if (!path) return []
+      const response=await fetch(path,{signal:controller.signal})
+      if (!response.ok) throw new Error('Reference layer unavailable')
+      const points=parseReferencePoints(await response.json(),region,kind,size)
+      referenceCache.set(key,points)
+      return points
+    })
+    const points=(await Promise.all(jobs)).flat()
+    if (referenceRequest!==controller || controller.signal.aborted || terrainId.value!==region) return
+    referencePoints.value=points; referenceStatus.value='ready'; drawReferences()
+  } catch {
+    if (referenceRequest===controller && !controller.signal.aborted) referenceStatus.value='error'
+  }
+}
+function referencePopup(point:ReferencePoint) {
+  const box=document.createElement('div')
+  const title=document.createElement('strong');title.textContent=point.label;box.append(title)
+  const detail=document.createElement('p');detail.textContent=(point.kind==='reference'?'Ориентир разработчиков (DPL). Не центр города.':'Центр подземного триггера (ADPL-SA). Не вход и не гарантия доступа.')+' X '+point.x+' · Z '+point.z+' · Y '+point.y;box.append(detail)
+  return box
+}
+function drawReferences() {
+  if (!map || !referenceLayer || !referenceRenderer) return
+  referenceLayer.clearLayers()
+  const view=map.getBounds()
+  for (const point of referencePoints.value.filter(p=>view.contains([p.z,p.x])).slice(0,1000)) {
+    const color=referenceLegend.find(entry=>entry.id===point.kind)!.color
+    const marker=L.circleMarker([point.z,point.x],{renderer:referenceRenderer,pane:'referencePane',radius:6,color,weight:2,fillColor:'#242d24',fillOpacity:.9,interactive:tool.value==='select'})
+    marker.bindPopup(()=>referencePopup(point)).addTo(referenceLayer)
+  }
+}
+function focusReference(point:ReferencePoint) {
+  if (!map) return
+  map.setView([point.z,point.x],mapMode.value==='schematic'?0:satelliteMaxZoom.value,{animate:false})
+  setCoordinates(Math.round(point.x),Math.round(point.z))
+  L.popup().setLatLng([point.z,point.x]).setContent(referencePopup(point)).openOn(map)
+  if (window.innerWidth<880) panelOpen.value=false
+}
+watch(enabledReferences,loadReferences,{deep:true})
 const objectQuery = ref('')
 const visibleCount = ref(0)
 const renderedCount = ref(0)
@@ -1136,7 +1264,8 @@ function enableSparse() { applyPreset(layerPresets[0].ids) }
 
 async function togglePanel() {
   panelOpen.value = !panelOpen.value
-  if (panelOpen.value && window.innerWidth < 880 && !fullscreen.value) {
+  if (panelOpen.value && immersive.value) await toggleFullscreen()
+  if (panelOpen.value && window.innerWidth < 880 && !immersive.value) {
     await nextTick()
     panelElement.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }
@@ -1179,6 +1308,46 @@ async function shareView() {
     await navigator.clipboard.writeText(sharedUrl.value)
     notice.value = 'Ссылка скопирована. Личные метки не включены.'
   } catch { notice.value = 'Скопируйте ссылку из поля. Личные метки не включены.' }
+}
+
+function exportRoutes() {
+  const content = encodeRouteFile(terrainId.value, routeWorkspace.value.routes)
+  const url = URL.createObjectURL(new Blob([content], {type:'application/json'}))
+  const anchor=document.createElement('a')
+  anchor.href=url; anchor.download='dayz-helper-'+terrainId.value+'-routes.json'; anchor.click()
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+  routeTransferStatus.value='Резервная копия сохранённых маршрутов подготовлена.'
+}
+async function previewRouteImport(event: Event) {
+  const input=event.target as HTMLInputElement
+  const file=input.files?.[0]
+  input.value=''
+  if (!file) return
+  const requestId=++routeImportRequest, region=terrainId.value, size=terrain.value.size
+  routeImport.value=null; routeTransferStatus.value=''
+  try {
+    if (file.size>routeFileLimit) throw new Error('Файл маршрутов превышает 1 МБ.')
+    const routes=decodeRouteFile(await file.text(),region,size)
+    if (requestId!==routeImportRequest || terrainId.value!==region) return
+    routeImport.value={region,routes}
+    routeTransferStatus.value='Проверьте количество перед добавлением. Существующие маршруты и черновик не изменятся.'
+  } catch (error) {
+    if (requestId!==routeImportRequest || terrainId.value!==region) return
+    routeTransferStatus.value=error instanceof Error?error.message:'Не удалось прочитать файл маршрутов.'
+  }
+}
+function applyRouteImport() {
+  if (!routeImport.value || routeImport.value.region!==terrainId.value) return
+  try {
+    const before=routeWorkspace.value.routes.length
+    routeWorkspace.value.routes=mergeRouteImport(routeWorkspace.value.routes,routeImport.value.routes,()=>crypto.randomUUID())
+    const added=routeWorkspace.value.routes.length-before
+    routeImport.value=null
+    persistRoutes()
+    routeTransferStatus.value='Добавлено маршрутов: '+added+'. Черновик и метки не изменены.'
+  } catch(error) {
+    routeTransferStatus.value=error instanceof Error?error.message:'Не удалось добавить маршруты.'
+  }
 }
 
 function exportMarkers() {
@@ -1623,7 +1792,7 @@ function drawSchematicGrid() {
   const metres = 110 / Math.pow(2, map.getZoom())
   const candidates = [25, 50, 100, 250, 500, 1000, 2500, 5000]
   const step = candidates.find(value => value >= metres) ?? 10000
-  const style = { pane: 'gridPane', color: '#667357', opacity: .46, weight: 1, interactive: false }
+  const style = { pane: 'gridPane', color: '#889078', opacity: schematicContext.value ? .24 : .46, weight: 1, interactive: false }
   for (let x = Math.ceil(west / step) * step; x <= east; x += step) L.polyline([[south, x], [north, x]], style).addTo(gridLayer)
   for (let z = Math.ceil(south / step) * step; z <= north; z += step) L.polyline([[z, west], [z, east]], style).addTo(gridLayer)
   L.rectangle(bounds(), { ...style, fill: false, opacity: .9 }).addTo(gridLayer)
@@ -1731,10 +1900,12 @@ function refreshMapView() {
   syncTiles()
   refreshClusters()
   refreshBuildingBounds()
+  drawReferences()
   if (vectorMode.value && !fullDataReady.value) {
     if (mapZoom.value < -3) ensureFullData()
     else loadViewport()
   }
+  if (mapMode.value === 'schematic' && schematicContext.value && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   if (mapMode.value === 'satellite' && tileStatus.value === 'error' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   drawSchematicGrid()
   drawObjects()
@@ -1744,7 +1915,7 @@ function loadDetail() {
   if (!map || detailStatus.value === 'loading' || detailStatus.value === 'ready') return
   detailStatus.value = 'loading'
   const layer = L.imageOverlay('/maps/detail/' + terrainId.value + '.webp', bounds(), {
-    pane: 'tilePane', opacity: 0, alt: 'Карта высокой чёткости: ' + terrain.value.label
+    pane: 'tilePane', className:'terrain-basemap', opacity: 0, alt: 'Официальная подложка: ' + terrain.value.label
   })
   detailLayer = layer
   layer.on('load', () => {
@@ -1754,12 +1925,12 @@ function loadDetail() {
     imageLayer?.remove()
     imageLayer = layer
     detailLayer = undefined
-    layer.setOpacity(mapMode.value === 'satellite' ? 1 : 0)
+    layer.setOpacity(basemapOpacity())
     if (mapMode.value === 'satellite') {
       map?.setMaxZoom(satelliteMaxZoom.value)
       if (pendingDetailZoom !== null) map?.setZoom(Math.min(pendingDetailZoom, satelliteMaxZoom.value), { animate: false })
     }
-    pendingDetailZoom = null
+    if (mapMode.value === 'satellite') pendingDetailZoom = null
     refreshMapView()
   }).on('error', () => {
     if (detailLayer !== layer) return
@@ -1824,9 +1995,8 @@ function setMapMode(value: typeof mapMode.value) {
   if (value !== 'schematic' && map.getZoom() > max) pendingDetailZoom = map.getZoom()
   map.setView(map.getCenter(), Math.min(map.getZoom(), max), { animate: false })
   map.setMaxZoom(max)
-  imageLayer?.setOpacity(value === 'satellite' ? 1 : 0)
+  imageLayer?.setOpacity(basemapOpacity())
   drawRelief()
-  if (value === 'schematic') map.setZoom(Math.max(-1, map.getZoom()), { animate: false })
   syncingTiles = false
   refreshMapView()
 }
@@ -1874,7 +2044,7 @@ function persistRoutes() {
   try { localStorage.setItem('dayz-map-routes-v1:' + terrainId.value, JSON.stringify(routeWorkspace.value)) }
   catch { notice.value = 'Не удалось сохранить маршруты в браузере.' }
 }
-function openRoutePanel() { panelTab.value = 'routes'; panelOpen.value = true; if (window.innerWidth < 880) nextTick(() => panelElement.value?.scrollIntoView({ block: 'start' })) }
+async function openRoutePanel() { panelTab.value = 'routes'; panelOpen.value = true; if (immersive.value) await toggleFullscreen(); if (window.innerWidth < 880) nextTick(() => panelElement.value?.scrollIntoView({ block: 'start' })) }
 function changeTool(value: typeof tool.value) {
   tool.value = value
   drawMeasure()
@@ -1982,6 +2152,9 @@ function load() {
   displayCoordinates.value = { x: 0, z: 0 }
   try { routeWorkspace.value = parseRoutes(localStorage.getItem('dayz-map-routes-v1:' + terrainId.value), terrain.value.size) }
   catch { routeWorkspace.value = blankRoutes() }
+  routeImportRequest++
+  routeImport.value = null
+  routeTransferStatus.value = ''
   editingMarker.value = null
   routeEditIndex.value = null
   routeX.value = 0; routeZ.value = 0
@@ -1994,17 +2167,39 @@ function fitMap() {
 }
 
 async function toggleFullscreen() {
-  try {
-    if (fullscreen.value) await document.exitFullscreen()
-    else await mapFrame.value?.requestFullscreen()
-  } catch {
-    notice.value = 'Не удалось переключить полноэкранный режим.'
+  if (expandedMap.value) { expandedMap.value=false; await nextTick(); map?.invalidateSize(); return }
+  if (fullscreen.value) {
+    try { await document.exitFullscreen() } catch { /* leave native mode unchanged */ }
+    return
   }
+  // iOS Safari does not consistently support fullscreen for arbitrary
+  // elements. A fixed viewport map works without that browser API.
+  panelOpen.value=false
+  if (canFullscreen.value && window.innerWidth >= 880) {
+    try { await mapFrame.value?.requestFullscreen(); return } catch { /* use CSS viewport */ }
+  }
+  expandedMap.value=true
+  await nextTick(); map?.invalidateSize()
 }
-
 function onFullscreenChange() {
   fullscreen.value = document.fullscreenElement === mapFrame.value
+  nextTick(()=>map?.invalidateSize())
 }
+function onMapEscape(event:KeyboardEvent) {
+  if (event.key==='Escape' && expandedMap.value) toggleFullscreen()
+}
+function basemapOpacity() {
+  return mapMode.value==='satellite'?1:(mapMode.value==='schematic' && schematicContext.value ? .78 : 0)
+}
+function retrySchematicContext() {
+  if (!map || mapMode.value!=='schematic' || detailStatus.value==='loading') return
+  detailStatus.value='idle'
+  loadDetail()
+}
+watch(schematicContext,()=>{
+  imageLayer?.setOpacity(basemapOpacity())
+  refreshMapView()
+})
 
 function drawBasemap() {
   if (!map) return
@@ -2017,11 +2212,11 @@ function drawBasemap() {
   detailStatus.value = 'idle'
   overlayStatus.value = 'loading'
   map.setMaxZoom(mapMode.value === 'schematic' ? 2 : satelliteMaxZoom.value)
-  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', alt: 'Карта: ' + terrain.value.label, opacity: mapMode.value === 'satellite' ? 1 : 0 })
+  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', className:'terrain-basemap', alt: 'Карта: ' + terrain.value.label, opacity: basemapOpacity() })
   imageLayer = layer
   layer
     .on('load', () => { if (imageLayer === layer) { overlayStatus.value = 'ready'; refreshMapView() } })
-    .on('error', () => { if (imageLayer === layer) { overlayStatus.value = 'error'; if (tileStatus.value === 'error') loadDetail() } })
+    .on('error', () => { if (imageLayer === layer) { overlayStatus.value = 'error'; if (tileStatus.value === 'error' || (mapMode.value==='schematic' && schematicContext.value)) loadDetail() } })
     .addTo(map)
   map.setMaxBounds(bounds().pad(0.35))
   drawRelief()
@@ -2102,6 +2297,9 @@ watch(terrainId, () => {
   stopClusters()
   stopEstimated()
   stopBuildingBounds()
+  stopReferences()
+  enabledReferences.value=[]
+  referenceQuery.value=''
   resetItems()
   if (panelTab.value === 'loot' && panelOpen.value) loadItems()
   if (mapMode.value === 'relief' && terrainId.value !== 'livonia') mapMode.value = 'satellite'
@@ -2116,6 +2314,7 @@ watch(objectQuery, value => { if (value.length >= 2 && !fullDataReady.value) ens
 watch([filteredMarkers, fromId, toId], drawMarkers)
 watch(() => routeDraft.value.name, persistRoutes)
 watch(tool, drawObjects)
+watch(tool,drawReferences)
 watch(enabledCategories, () => {
   if (dataStatus.value !== 'ready') return
   try { localStorage.setItem('dayz-map-layers:' + terrainId.value, JSON.stringify(enabledCategories.value)) } catch { /* optional preferences */ }
@@ -2131,6 +2330,7 @@ onMounted(() => {
   load()
   panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('keydown',onMapEscape)
 })
 
 watch(mapElement, element => {
@@ -2158,6 +2358,9 @@ watch(mapElement, element => {
   buildingLayer = L.layerGroup().addTo(map)
   map.createPane('objectsPane').style.zIndex = '390'
   map.createPane('poiPane').style.zIndex = '395'
+  map.createPane('referencePane').style.zIndex='397'
+  referenceRenderer=L.canvas({pane:'referencePane',padding:.1})
+  referenceLayer=L.layerGroup().addTo(map)
   objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
   gridLayer = L.layerGroup().addTo(map)
   objectsLayer = L.layerGroup().addTo(map)
@@ -2211,11 +2414,14 @@ onBeforeUnmount(() => {
   stopClusters()
   stopEstimated()
   stopBuildingBounds()
+  stopReferences()
+  referenceCache.clear()
   buildingCache.clear()
   summaryCache.clear()
   detailCache.clear()
   if (tileManifestTimer !== undefined) window.clearTimeout(tileManifestTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  document.removeEventListener('keydown',onMapEscape)
   observer?.disconnect()
   if (objectDrawFrame !== undefined) cancelAnimationFrame(objectDrawFrame)
   objectDrawFrame = undefined
@@ -2251,6 +2457,13 @@ onBeforeUnmount(() => {
 .field-map button:hover { border-color: #f5cb6b; }
 .field-map :is(input, select, button):focus-visible { outline: 2px solid #f5cb6b; outline-offset: 3px; }
 .field-map .field-primary { background: #c3cc91; color: #171d17; font-weight: 700; }
+.map-frame.expanded-map { position:fixed; inset:0; z-index:9999; background:#171d17; display:flex; flex-direction:column; border:0; border-radius:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.map-frame.expanded-map .map-stage { flex:1; min-height:0; }
+.map-frame.expanded-map .native-map { height:100%; min-height:0; }
+.map-frame.expanded-map .map-caption { max-height:72px; overflow:auto; }
+.map-frame.expanded-map .map-legend { display:none; }
+.map-expand-inline { display:none; }
+.map-frame.expanded-map .map-expand-inline, .map-frame:fullscreen .map-expand-inline { display:block; }
 .map-frame:fullscreen { display: flex; flex-direction: column; border: 0; border-radius: 0; }
 .map-frame:fullscreen .map-stage { flex: 1; min-height: 0; }
 .map-frame:fullscreen .native-map { height: 100%; min-height: 0; }
@@ -2292,6 +2505,7 @@ onBeforeUnmount(() => {
 .map-mode button { flex: 1; }
 .resolution-note { color: #b8c0ab; font-size: .82rem; padding: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
 .field-map .resolution-note button { min-height: 36px; border-color: #9c9b6b; color: #f5cb6b; }
+.field-map .resolution-note button[aria-pressed=true] { color:#172019; }
 
 .map-legend { margin-top:.4rem; border-top:1px solid #49533f; padding-top:.35rem; }
 .map-legend summary { cursor:pointer; padding:.25rem 0; color:#d5dfc4; }
@@ -2312,6 +2526,7 @@ onBeforeUnmount(() => {
 .field-map :deep(.poi-cluster strong) { font-variant-numeric:tabular-nums; white-space:nowrap; }
 .field-map :deep(.dayz-poi-icon:focus .poi-badge) { outline:2px solid #f5cb6b; outline-offset:2px; }
 .map-stage.schematic-map .native-map { background: #19221c; }
+.map-stage.schematic-map :deep(.terrain-basemap) { filter:brightness(.76) saturate(.83); }
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
 
@@ -2360,8 +2575,23 @@ onBeforeUnmount(() => {
   .marker-panel { max-height: calc(100dvh - 170px); min-height: 440px; overflow-y: auto; align-self: start; }
 }
 @media (max-width: 879px) {
-  .field-map { padding: .6rem; }
-  .native-map { height: max(380px, 60dvh); }
+  .field-map { padding: .45rem; }
+  .field-heading h1 { font-size:1.15rem; }
+  .field-heading .eyebrow, .field-heading .status-chip, .field-alert { display:none; }
+  .field-controls { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.3rem; margin-top:.4rem; }
+  .field-controls > label { grid-column:1/-1; display:flex; align-items:center; gap:.45rem; }
+  .field-controls > label select { flex:1; }
+  .field-controls .map-mode { grid-column:1/-1; flex-wrap:nowrap; }
+  .field-map .field-controls button { font-size:.75rem; padding:.25rem .25rem; min-height:44px; }
+  .field-map .resolution-note { font-size:.72rem; gap:.3rem; padding-top:.35rem; }
+  .field-map .resolution-note:has(button[aria-pressed]) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  .field-map .resolution-note button { font-size:.72rem; padding:.25rem .4rem; }
+  .map-grid { margin-top:.45rem; }
+  .map-tools { padding:.3rem; gap:.3rem; }
+  .map-tools .tool-group { flex:1 1 auto; min-width:0; }
+  .field-map .map-tools button { font-size:.78rem; min-height:44px; padding:.25rem .4rem; }
+  .map-frame.expanded-map .map-expand-inline { display:block; }
+  .native-map { height: max(380px, 64dvh); }
   .marker-panel { grid-row: 2; }
 }
 

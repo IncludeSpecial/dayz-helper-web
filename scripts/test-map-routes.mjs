@@ -22,3 +22,25 @@ test('restores named routes and independent draft while rejecting invalid and ov
  assert.equal(routePointValid({x:15360,z:0},15360),true)
  assert.equal(parseRoutes(JSON.stringify({routes:[],draft}),15360).draft.id,null)
 })
+import { encodeRouteFile, decodeRouteFile, planRouteImport, mergeRouteImport, routeFileLimit } from '../utils/map-routes.ts'
+test('versioned backup validates region and bounds atomically, strips IDs and preserves draft',()=>{
+ const points=[{x:0,z:100},{x:500,z:200}]
+ const existing=[{id:'current',name:'A',points}]
+ const incoming=[...existing,{id:'current',name:'B',points},{id:'extra',name:'B',points}]
+ const raw=encodeRouteFile('chernarus',incoming)
+ const decoded=decodeRouteFile(raw,'chernarus',15360)
+ assert.ok(!raw.includes('current'))
+ assert.throws(()=>decodeRouteFile(raw,'livonia',12800),/другого региона/)
+ assert.throws(()=>decodeRouteFile(raw,'chernarus',99),/координатами/)
+ assert.throws(()=>decodeRouteFile(' '.repeat(routeFileLimit+1),'chernarus',15360),/1 МБ/)
+ assert.throws(()=>decodeRouteFile(raw.replace('"version":1','"version":2'),'chernarus',15360),/версии 1/)
+ assert.deepEqual(planRouteImport(existing,decoded),{additions:[{name:'B',points}],duplicates:2,overLimit:false})
+ let ids=['current','fresh']
+ const merged=mergeRouteImport(existing,decoded,()=>ids.shift())
+ assert.deepEqual(merged,[existing[0],{id:'fresh',name:'B',points}])
+ assert.equal(existing.length,1)
+ assert.throws(()=>mergeRouteImport(existing,decoded,()=>'current'),/идентификатор/)
+ const full=Array.from({length:50},(_,i)=>({id:String(i),name:'Route'+i,points}))
+ assert.equal(planRouteImport(full,decoded).overLimit,true)
+ assert.throws(()=>mergeRouteImport(full,decoded,()=>'x'),/предел/)
+})

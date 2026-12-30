@@ -5,11 +5,12 @@ import ts from 'typescript'
 const source=await readFile(new URL('../utils/tool-catalog.ts',import.meta.url),'utf8')
 const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const {toolCatalog, searchTools, normalizeToolIds, addRecent}=await import('data:text/javascript;base64,'+Buffer.from(compiled).toString('base64'))
-test('all 9 distinct tools discoverable with sensible aliases',()=>{
- assert.equal(toolCatalog.length,9)
- assert.equal(new Set(toolCatalog.map(t=>t.path)).size,9)
+test('all 10 distinct tools discoverable with sensible aliases',()=>{
+ assert.equal(toolCatalog.length,10)
+ assert.equal(new Set(toolCatalog.map(t=>t.path)).size,10)
  assert.equal(searchTools('  морЗЕ  ')[0].path,'/radio')
  assert.equal(searchTools('секундомер')[0].path,'/timer')
+ assert.equal(searchTools('крафт')[0].path,'/craft')
  assert.equal(searchTools('отсчет')[0].path,'/timer')
  assert.equal(searchTools('x z')[0].path,'/map')
  assert.deepEqual(searchTools('notfound-no-such'),[])

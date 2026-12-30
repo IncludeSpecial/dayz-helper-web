@@ -25,7 +25,12 @@ export default defineNuxtConfig({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}', '**/_payload.json', 'images/dayz-*.webp'],
+      // All application pages are prerendered. Match shared map/raid links to
+      // their own cached HTML (the client still reads their original query).
+      // Do not respond to an arbitrary tool navigation with the home HTML.
       navigateFallback: '/',
+      navigateFallbackAllowlist: [/^\/(?:\?.*)?$/],
+      ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^(region|mode|x|z|zoom|single|multi)$/],
       globIgnores: ['**/maps/**'],
       cleanupOutdatedCaches: true,
       runtimeCaching: [
@@ -94,6 +99,7 @@ export default defineNuxtConfig({
     '/map': { prerender: true },
     '/timer': { prerender: true },
     '/radio': { prerender: true },
+    '/craft': { prerender: true },
     '/generator': { prerender: true },
     '/history': { prerender: true },
     '/notes': { prerender: true },

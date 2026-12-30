@@ -33,3 +33,49 @@ export function moveRoutePoint(points: RoutePoint[], index: number, direction: -
   ;[copy[index], copy[target]] = [copy[target], copy[index]]
   return copy
 }
+
+export type RouteBackup = Pick<SavedRoute,'name'|'points'>
+export const routeFileLimit = 1024 * 1024
+export function encodeRouteFile(region: string, routes: SavedRoute[]): string {
+  return JSON.stringify({format:'dayz-helper-routes',version:1,region,routes:routes.map(({name,points})=>({name,points:points.map(({x,z})=>({x,z}))}))})
+}
+export function decodeRouteFile(raw: string, region: string, size: number): RouteBackup[] {
+  if (new TextEncoder().encode(raw).byteLength > routeFileLimit) throw new Error('Файл маршрутов превышает 1 МБ.')
+  let parsed
+  try { parsed = JSON.parse(raw) } catch { throw new Error('Файл маршрутов не является корректным JSON.') }
+  if (!parsed || parsed.format !== 'dayz-helper-routes' || parsed.version !== 1 || !Array.isArray(parsed.routes) || parsed.routes.length > maxSavedRoutes) throw new Error('Нужен файл маршрутов DayZ Helper версии 1 (до 50 маршрутов).')
+  if (parsed.region !== region) throw new Error('Файл маршрутов для другого региона. Выберите соответствующую карту.')
+  return parsed.routes.map((route: unknown) => {
+    const item = route as RouteBackup | null
+    if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80 || !Array.isArray(item.points) || item.points.length < 2 || item.points.length > maxRoutePoints || !item.points.every(p=>routePointValid(p,size))) throw new Error('В файле есть маршрут с неверным названием или координатами (2–200 точек).')
+    return {name:item.name.trim(),points:item.points.map(({x,z})=>({x,z}))}
+  })
+}
+export function planRouteImport(existing: SavedRoute[], incoming: RouteBackup[]) {
+  const key = (route: RouteBackup) => JSON.stringify([route.name.trim(),route.points.map(p=>[p.x,p.z])])
+  const keys = new Set(existing.map(key))
+  const additions: RouteBackup[] = []
+  for (const route of incoming) {
+    const k = key(route)
+    if (keys.has(k)) continue
+    keys.add(k)
+    additions.push(route)
+  }
+  return {additions,duplicates:incoming.length-additions.length,overLimit:existing.length+additions.length>maxSavedRoutes}
+}
+export function mergeRouteImport(existing: SavedRoute[], incoming: RouteBackup[], nextId: ()=>string): SavedRoute[] {
+  const plan=planRouteImport(existing,incoming)
+  if (plan.overLimit) throw new Error('Импорт превысит предел в 50 сохранённых маршрутов. Список не изменён.')
+  const ids=new Set(existing.map(r=>r.id))
+  const added=plan.additions.map(route=>{
+    let id=''
+    for (let attempt=0;attempt<10;attempt++) {
+      const proposed=nextId()
+      if (proposed && !ids.has(proposed)) {id=proposed;break}
+    }
+    if (!id) throw new Error('Не удалось создать уникальный идентификатор маршрута. Список не изменён.')
+    ids.add(id)
+    return {id,name:route.name,points:route.points.map(p=>({...p}))}
+  })
+  return [...existing,...added]
+}

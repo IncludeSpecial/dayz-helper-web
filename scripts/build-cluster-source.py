@@ -112,10 +112,126 @@ def straight_centerline(raw: bytes):
     return (((mins[0]+maxs[0])/2,zs[0]),((mins[-1]+maxs[-1])/2,zs[-1]))
 
 
+def signed_area(points):
+    return sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(points,points[1:]+points[:1]))/2
+
+
+def edges_cross(a,b,c,d):
+    """Treat touching or overlapping non-shared edges as invalid too."""
+    def orientation(p,q,r):
+        return (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])
+    def within(p,q,r):
+        return all(min(p[i],q[i])-1e-8 <= r[i] <= max(p[i],q[i])+1e-8 for i in (0,1))
+    v=(orientation(a,b,c),orientation(a,b,d),orientation(c,d,a),orientation(c,d,b))
+    if v[0]*v[1] < -1e-16 and v[2]*v[3] < -1e-16:
+        return True
+    return any(abs(o)<=1e-8 and within(p,q,r) for o,p,q,r in
+               [(v[0],a,b,c),(v[1],a,b,d),(v[2],c,d,a),(v[3],c,d,b)])
+
+
+def curved_footprint(raw: bytes):
+    """Recover exterior edges of a single, flat, editable MLOD first-resolution
+    mesh. Face connectivity, simple exterior and planar topology must all agree.
+    Keep actual boundary vertices; no interpolation, convex hull, or inferred joins.
+    """
+    if len(raw)<104 or raw[:4]!=b"MLOD" or raw[12:16]!=b"P3DM":
+        return None
+    _,_,point_count,normal_count,face_count,_ = struct.unpack_from("<6I",raw,16)
+    if not (6<=point_count<=128 and 1<=normal_count<=1024 and 2<=face_count<=256):
+        return None
+    offset=40+point_count*16+normal_count*12
+    if offset>len(raw):
+        return None
+    points=[struct.unpack_from("<3fI",raw,40+i*16)[:3] for i in range(point_count)]
+    if not all(math.isfinite(v) for p in points for v in p):
+        return None
+    if max(p[1] for p in points)-min(p[1] for p in points)>.05:
+        return None
+    xy=[(x,z) for x,_,z in points]
+    if len(set(xy))!=point_count or any(math.hypot(*p)>40 for p in xy):
+        return None
+    uses=collections.defaultdict(list)
+    visited=set();areas=[]
+    try:
+        for i in range(face_count):
+            count=struct.unpack_from("<I",raw,offset)[0]
+            if count not in (3,4) or offset+72>len(raw):
+                return None
+            corners=[struct.unpack_from("<IIff",raw,offset+4+j*16) for j in range(count)]
+            ids=[p[0] for p in corners]
+            if len(set(ids))!=count or any(p[0]>=point_count or p[1]>=normal_count or
+                    not all(math.isfinite(v) for v in p[2:]) for p in corners):
+                return None
+            offset+=72
+            # P3DM texture and material are zero-terminated strings following flags.
+            for _ in range(2):
+                offset=raw.index(b"\0",offset,min(len(raw),offset+4096))+1
+            visited.update(ids)
+            area=signed_area([xy[k] for k in ids])
+            if abs(area)<1e-6 or (areas and area*areas[0]<=0):
+                return None
+            areas.append(area)
+            for u,v in zip(ids,ids[1:]+ids[:1]):
+                uses[tuple(sorted((u,v)))].append((u,v))
+        if raw[offset:offset+4]!=b"TAGG" or len(visited)!=point_count:
+            return None
+        # Confirm actual visual resolution LOD 0, not geometry/memory or
+        # other specialised LOD. All accepted licensed samples have 0.0.
+        offset+=4
+        for _ in range(1024):
+            if raw[offset] not in (0,1):
+                return None
+            offset+=1
+            end=raw.index(b"\0",offset,min(len(raw),offset+4096))
+            tag=raw[offset:end]
+            length,=struct.unpack_from("<I",raw,end+1)
+            offset=end+5+length
+            if offset>len(raw):
+                return None
+            if tag==b"#EndOfFile#":
+                if length!=0 or struct.unpack_from("<f",raw,offset)[0]!=0.0:
+                    return None
+                break
+        else:
+            return None
+    except (ValueError,IndexError,struct.error):
+        return None
+    # Interior edges must occur twice, opposite direction. No edge may have
+    # three incident faces; Euler characteristic 1 for a disk without holes.
+    if point_count-len(uses)+face_count!=1 or any(len(v)>2 or
+            (len(v)==2 and v[0]!=v[1][::-1]) for v in uses.values()):
+        return None
+    # No projected edges may cross or touch without sharing a real indexed vertex.
+    all_edges=list(uses)
+    for i,(a,b) in enumerate(all_edges):
+        for c,d in all_edges[i+1:]:
+            if len({a,b,c,d})==4 and edges_cross(xy[a],xy[b],xy[c],xy[d]):
+                return None
+    boundary=[v[0] for v in uses.values() if len(v)==1]
+    successors=dict(boundary)
+    if not (6<=len(boundary)<=64) or len(successors)!=len(boundary) or set(successors)!=set(successors.values()):
+        return None
+    start=min(successors);ring=[start]
+    while successors[ring[-1]]!=start:
+        nxt=successors[ring[-1]]
+        if nxt in ring or len(ring)>=len(boundary):
+            return None
+        ring.append(nxt)
+    if len(ring)!=len(boundary):
+        return None
+    result=[xy[i] for i in ring]
+    if abs(signed_area(result)-sum(areas))>max(.0001,abs(sum(areas))*1e-6):
+        return None
+    return (result+[result[0]], {"vertexCount":point_count,"faceCount":face_count,
+            "boundaryVertexCount":len(result),"areaM2":round(abs(sum(areas)),6),"resolution":0.0})
+
+
 def model_geometry(repo: Path | None, region_dir: str, shape: str, name: str, cache: dict):
-    # Only three documented straight-part model names. Source paths and actual model meshes must match.
+    # Accept only named straight samples and numbered bend models, with exact regional source path.
     basename = shape.rsplit("/", 1)[-1]
-    if not re.search(r"_(6|12|25)\.p3d$", basename, re.IGNORECASE):
+    straight = bool(re.search(r"_(6|12|25)\.p3d$", basename, re.IGNORECASE))
+    curved = bool(re.search(r"_\d+ \d+\.p3d$", basename, re.IGNORECASE))
+    if not (straight or curved):
         return None
     if repo is None:
         return None
@@ -129,9 +245,17 @@ def model_geometry(repo: Path | None, region_dir: str, shape: str, name: str, ca
     except subprocess.CalledProcessError:
         cache[path] = None
         return None
-    line = straight_centerline(raw)
-    result = (line, {"path": path, "sha256": hashlib.sha256(raw).hexdigest(),
-                     "localEndpoints": line}) if line else None
+    if straight:
+        line = straight_centerline(raw)
+        result = (line, {"path": path, "sha256": hashlib.sha256(raw).hexdigest(),
+                         "localEndpoints": line}) if line else None
+    else:
+        proof=curved_footprint(raw)
+        result=None
+        if proof:
+            ring,topology=proof
+            result=(ring, {"path":path,"sha256":hashlib.sha256(raw).hexdigest(),
+                           "gitBlobSha1":blob_sha1(raw),"localFootprint":[ring],"topology":topology})
     cache[path] = result
     return result
 
@@ -165,6 +289,8 @@ def process_region(region, args, expected, prototypes, model_cache):
     raw_count = 0
     segment_count = 0
     segment_models = {}
+    footprint_count = 0
+    footprint_models = {}
     sources = region_xml_names(folder,last)
     for rel in sources[1:]:
         for e in ET.fromstring(read_verified(args.source_dir, rel, expected)).findall("group"):
@@ -209,10 +335,18 @@ def process_region(region, args, expected, prototypes, model_cache):
                     line, model = geom
                     endpoints = transform_segment(line,x,z,angle)
                     if all(0<=coord<=size for p in endpoints for coord in p):
-                        point["segment"] = endpoints
-                        model_sources[model["path"]] = model
-                        segment_models[name] = model['path']
-                        segment_count += 1
+                        if "localFootprint" in model:
+                            # Round only final world coordinates; one closed independent ring.
+                            if len(set(map(tuple,endpoints[:-1])))==len(endpoints)-1:
+                                point["footprint"]=[endpoints]
+                                footprint_models[name]=model["path"]
+                                footprint_count+=1
+                                model_sources[model["path"]]=model
+                        else:
+                            point["segment"] = endpoints
+                            model_sources[model["path"]] = model
+                            segment_models[name] = model['path']
+                            segment_count += 1
             detail_points[cell].append(point)
     cells={}
     shards={}
@@ -225,10 +359,10 @@ def process_region(region, args, expected, prototypes, model_cache):
         shards[key]={"revision":REVISION,"region":region,"cellX":cx,"cellZ":cz,"points":points,"vegetation":vegetation}
     summary_obj={"revision":REVISION,"region":region,"gridSize":SUMMARY_SIZE,"cells":[{"x":x,"z":z,**{kind:c[kind] for kind in KINDS}} for (x,z),c in sorted(summary.items())]}
     metadata={"worldSize":size,"cellSize":CELL_SIZE,"summaryUrl":f"/maps/clusters/{region}/summary.json","cells":cells,
-              "counts":{k:counts[k] for k in KINDS},"rawCount":raw_count,"excluded":dict(excluded),"segmentCount":segment_count,
+              "counts":{k:counts[k] for k in KINDS},"rawCount":raw_count,"excluded":dict(excluded),"segmentCount":segment_count,"footprintCount":footprint_count,
               "sourceFiles":[{"path":p,"gitBlobSha1":expected[p]} for p in sources]}
     if model_sources:
-        metadata.update({"roadModelRevision":MISC_REVISION,"roadModels":[model_sources[p] for p in sorted(model_sources)],"segmentModels":segment_models})
+        metadata.update({"roadModelRevision":MISC_REVISION,"roadModels":[model_sources[p] for p in sorted(model_sources)],"segmentModels":segment_models,"footprintModels":footprint_models})
     assert raw_count == sum(counts.values()) + sum(excluded.values())
     assert sum(c["count"] for c in cells.values()) == sum(counts.values())
     pack={"schema":SCHEMA,"revision":REVISION,"region":region,"metadata":metadata,"summary":summary_obj,"shards":shards}
@@ -236,7 +370,7 @@ def process_region(region, args, expected, prototypes, model_cache):
     out=args.output_dir/f"{region}.json.gz"
     out.write_bytes(gzip.compress(raw,compresslevel=9,mtime=0))
     print(region, metadata["counts"], "total",sum(counts.values()),"excluded",dict(excluded),"segments",segment_count,
-          "shards",len(shards),"packed bytes",out.stat().st_size)
+          "footprints",footprint_count,"shards",len(shards),"packed bytes",out.stat().st_size)
     return hashlib.sha256(out.read_bytes()).hexdigest()
 
 

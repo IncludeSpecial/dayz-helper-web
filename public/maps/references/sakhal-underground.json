@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "region": "sakhal",
+  "kind": "underground",
+  "points": [
+    {
+      "id": "underground-15",
+      "label": "warheadstorage-big-entrance2-out",
+      "x": 2585.062988,
+      "y": 20.0,
+      "z": 5982.861816
+    },
+    {
+      "id": "underground-17",
+      "label": "warheadstorage-big-entrance1-out",
+      "x": 2571.16,
+      "y": 20.0,
+      "z": 5940.15
+    },
+    {
+      "id": "underground-23",
+      "label": "warheadstorage-facility-entrance-outside",
+      "x": 2594.37,
+      "y": 22.11,
+      "z": 5963.87
+    }
+  ]
+}
