@@ -80,9 +80,9 @@
             </ol>
           </details>
         </div>
-        <div class="map-stage">
+        <div class="map-stage" :class="{ 'schematic-map': mapMode === 'schematic' }">
           <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
-          <div ref="mapElement" class="native-map" :class="{ 'schematic-map': mapMode === 'schematic' }" :aria-label="(mapMode === 'schematic' ? 'Схема: ' : 'Карта: ') + terrain.label" tabindex="0"></div>
+          <div ref="mapElement" class="native-map" :aria-label="(mapMode === 'schematic' ? 'Схема: ' : 'Карта: ') + terrain.label" tabindex="0"></div>
           <div v-if="mapMode === 'relief' && reliefStatus !== 'ready' && tileStatus !== 'ready'" class="map-message">
             <p v-if="reliefStatus === 'loading'" role="status">Загружаем рельеф Ливонии…</p>
             <template v-else>
@@ -1418,7 +1418,7 @@ onBeforeUnmount(() => {
 .map-mode button { flex: 1; }
 .resolution-note { color: #b8c0ab; font-size: .82rem; padding: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
 .field-map .resolution-note button { min-height: 36px; border-color: #9c9b6b; color: #f5cb6b; }
-.native-map.schematic-map { background: #19221c; }
+.map-stage.schematic-map .native-map { background: #19221c; }
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
 
