@@ -1,0 +1,8 @@
+DayZ Helper map pictograms
+
+Icon source: Mapbox Maki
+https://github.com/mapbox/maki/tree/28e2a3602e4bde033a1dd388e86e9c117b425e34/icons
+Pinned source commit: 28e2a3602e4bde033a1dd388e86e9c117b425e34
+The included SVG files are unmodified Maki pictograms, released under CC0 1.0 Universal.
+See LICENSE-CC0.txt or https://creativecommons.org/publicdomain/zero/1.0/
+The colored badge backgrounds, grouping behavior and category mapping are independent DayZ Helper UI.

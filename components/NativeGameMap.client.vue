@@ -105,6 +105,15 @@
           <span>X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }} · X → восток, Z → север</span>
           <button type="button" class="copy-coords" @click="copyCoordinates">Копировать X/Z</button>
           <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
+          <details v-if="activeLegend.length" class="map-legend">
+            <summary>Легенда активных слоёв · числа на карте обозначают группы объектов</summary>
+            <ul>
+              <li v-for="category in activeLegend.slice(0, 10)" :key="category.id">
+                <span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>{{ category.label }}
+              </li>
+            </ul>
+            <p v-if="activeLegend.length > 10" class="field-note">Остальные категории можно посмотреть в панели «Слои».</p>
+          </details>
         </div>
       </div>
       <aside ref="panelElement" v-show="panelOpen" id="map-panel" class="marker-panel">
@@ -168,12 +177,12 @@
               <li v-for="category in data.categories" :key="category.id">
                 <label class="category-row">
                   <input v-model="enabledCategories" type="checkbox" :value="category.id" />
-                  <span class="category-dot" :style="{ backgroundColor: category.color }" aria-hidden="true"></span>
+                  <span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>
                   <span>{{ category.label }}</span><small>{{ category.count.toLocaleString('ru-RU') }}</small>
                 </label>
               </li>
             </ul>
-            <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов на экране. {{ hiddenDense ? 'Приблизьте карту для плотных слоёв. ' : '' }}{{ clipped ? 'Показано не более 1500 объектов; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
+            <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов в области просмотра · {{ renderedCount.toLocaleString('ru-RU') }} значков, из них групп {{ clusterCount }}. {{ clusterCount ? 'Нажимайте группы или приближайте карту для отдельных объектов. ' : '' }}{{ clipped ? 'Показано не более 500 значков; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
           </template>
         </section>
         <section v-if="panelTab === 'loot'" class="layer-panel loot-panel" aria-label="Справочник лута">
@@ -207,7 +216,7 @@
               <p class="field-note">Nominal и Min — значения конфигурации экономики, а не количество предметов в здании или в текущий момент.</p>
               <h4>Потенциальные категории лута</h4>
               <ul v-if="candidateCategoryNames.length" class="candidate-categories">
-                <li v-for="category in candidateCategoryNames" :key="category.id"><span class="category-dot" :style="{ backgroundColor: category.color }" aria-hidden="true"></span>{{ category.label }}</li>
+                <li v-for="category in candidateCategoryNames" :key="category.id"><span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>{{ category.label }}</li>
               </ul>
               <p v-else-if="selectedItem.nominal === 0" class="field-note">Nominal = 0: в этой конфигурации нет стандартного целевого запаса CE. Это не исключает другие механизмы получения предмета.</p>
               <p v-else class="field-note">Нет подтверждённых соответствий Usage с доступными слоями карты. Нельзя достоверно определить места появления.</p>
@@ -309,6 +318,7 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { dayzTerrains } from '~/utils/dayz-version'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
+import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, encodeMarkerFile, decodeMarkerFile, markerFileLimit, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
@@ -607,9 +617,14 @@ watch([availableNatural, enabledNatural], drawNatural, { deep: true })
 
 const objectQuery = ref('')
 const visibleCount = ref(0)
-const hiddenDense = ref(false)
+const renderedCount = ref(0)
+const clusterCount = ref(0)
 const clipped = ref(false)
 const categoryById = computed(() => new Map(data.value.categories.map(category => [category.id, category])))
+const activeLegend = computed(() => {
+  const ids = new Set(lootFilterActive.value && selectedItem.value ? selectedItem.value.candidateCategories : enabledCategories.value)
+  return data.value.categories.filter(category => ids.has(category.id))
+})
 const objectResults = computed(() => {
   const q = objectQuery.value.trim().toLocaleLowerCase('ru-RU')
   if (q.length < 2) return []
@@ -624,6 +639,7 @@ let objectsLayer: L.LayerGroup | undefined
 let selectionLayer: L.LayerGroup | undefined
 let measureLayer: L.LayerGroup | undefined
 let objectsRenderer: L.Canvas | undefined
+let objectDrawFrame: number | undefined
 let request: AbortController | undefined
 let activeRequest = 0
 
@@ -826,42 +842,152 @@ function popupText(point: MapPoint) {
   return wrapper
 }
 
+type PoiGroup = { points: MapPoint[]; sumX: number; sumZ: number; counts: Map<string, number> }
+
+function createPoiBadge(category: MapCategory | undefined, count = 0, mixed = false) {
+  const badge = document.createElement('span')
+  badge.className = 'poi-badge ' + (count ? 'poi-cluster' : 'poi-single') + ' poi-shape-' + (mixed ? 'event' : poiShape(category?.id ?? ''))
+  badge.style.backgroundColor = mixed ? '#d2d6ad' : validPoiColor(category?.color ?? '#d1d6c6')
+  if (!mixed) {
+    const pictogram = document.createElement('img')
+    pictogram.src = poiIcon(category?.id ?? '')
+    pictogram.alt = ''
+    pictogram.setAttribute('aria-hidden', 'true')
+    badge.append(pictogram)
+  }
+  if (count) {
+    const number = document.createElement('strong')
+    number.textContent = count > 999 ? '999+' : String(count)
+    badge.append(number)
+  }
+  return badge
+}
+
+function clusterPopup(group: PoiGroup, center: L.LatLng) {
+  const wrapper = document.createElement('div')
+  const heading = document.createElement('strong')
+  heading.textContent = 'Объектов в группе: ' + group.points.length.toLocaleString('ru-RU')
+  wrapper.append(heading)
+  const list = document.createElement('ul')
+  for (const [id, count] of [...group.counts].sort((a, b) => b[1] - a[1])) {
+    const row = document.createElement('li')
+    row.textContent = (categoryById.value.get(id)?.label ?? id) + ': ' + count.toLocaleString('ru-RU')
+    list.append(row)
+  }
+  wrapper.append(list)
+  if (mapMode.value !== 'schematic') {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'popup-action'
+    button.textContent = 'Открыть подробную схему здесь'
+    button.addEventListener('click', () => {
+      map?.closePopup()
+      setMapMode('schematic')
+      map?.setView(center, Math.max(-1, map.getZoom()), { animate: false })
+    })
+    wrapper.append(button)
+  }
+  const unique = new Set<string>()
+  for (const point of group.points) {
+    if (unique.has(point.label) || unique.size >= 8) continue
+    unique.add(point.label)
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'popup-action'
+    button.textContent = point.label
+    button.addEventListener('click', () => focusObject(point))
+    wrapper.append(button)
+  }
+  return wrapper
+}
+
 function drawObjects() {
+  // Coalesce multiple Leaflet move/zoom notifications into a single viewport render.
+  if (!map || objectDrawFrame !== undefined) return
+  objectDrawFrame = requestAnimationFrame(() => { objectDrawFrame = undefined; renderObjects() })
+}
+
+function renderObjects() {
   objectsLayer?.clearLayers()
   visibleCount.value = 0
-  hiddenDense.value = false
+  renderedCount.value = 0
+  clusterCount.value = 0
   clipped.value = false
   if (!map || !objectsLayer || !objectsRenderer) return
   const view = map.getBounds().pad(0.08)
   const zoom = map.getZoom()
-  const selected = new Set(lootFilterActive.value && selectedItem.value ? selectedItem.value.candidateCategories : enabledCategories.value)
+  const selected = new Set(activeLegend.value.map(category => category.id))
   const labelCells = new Set<string>()
   const refined = lootFilterActive.value && refinedLootActive.value ? refinedCandidateIndexes.value : null
+  const groups = new Map<string, PoiGroup>()
+  const cellSize = zoom >= -1 ? 34 : zoom >= -3 ? 46 : 62
+  const meanScale = Math.pow(2, zoom)
+  const canvas = objectsRenderer
+  let circles = 0
+  let visible = 0
+  let clusters = 0
   for (const [index, point] of data.value.points.entries()) {
     if (refined && !refined.has(index)) continue
     if (!selected.has(point.category) || !inside(point.x, point.z)) continue
     const category = categoryById.value.get(point.category)
-    if (!category) continue
-    if (category.count > 800 && zoom < -3) { hiddenDense.value = true; continue }
-    if (!view.contains([point.z, point.x])) continue
-    if (visibleCount.value >= 1500) { clipped.value = true; break }
-    const options = { renderer: objectsRenderer, pane: 'objectsPane', fillColor: category.color, weight: 1.25 }
-    const feature = point.radius && point.radius > 0
-      ? L.circle([point.z, point.x], { ...options, radius: point.radius, fillOpacity: 0.24, color: category.color })
-      : L.circleMarker([point.z, point.x], { ...options, radius: 5, fillOpacity: 0.9, color: '#151b15' })
-    feature.bindPopup(() => popupText(point)).addTo(objectsLayer)
-    if (mapMode.value === 'schematic' && zoom >= -1 && labelCells.size < 60 && !point.radius) {
-      const px = map.latLngToContainerPoint([point.z, point.x])
-      const cell = Math.floor(px.x / 155) + ':' + Math.floor(px.y / 40)
-      if (!labelCells.has(cell)) {
-        labelCells.add(cell)
-        const label = document.createElement('span')
-        label.textContent = point.label
-        feature.bindTooltip(label, { permanent: true, direction: 'right', offset: [4, 0], className: 'object-text-label', opacity: .94 })
+    if (!category || !view.contains([point.z, point.x])) continue
+    visible++
+    const key = Math.floor(point.x * meanScale / cellSize) + ':' + Math.floor(point.z * meanScale / cellSize)
+    const group = groups.get(key) ?? { points: [], sumX: 0, sumZ: 0, counts: new Map<string, number>() }
+    group.points.push(point)
+    group.sumX += point.x
+    group.sumZ += point.z
+    group.counts.set(point.category, (group.counts.get(point.category) ?? 0) + 1)
+    groups.set(key, group)
+    // Keep verified radius areas visible where sparse, without creating thousands of large polygons.
+    if (point.radius && point.radius > 0 && circles < 120 && (category.count <= 100 || zoom >= -2)) {
+      L.circle([point.z, point.x], { renderer: canvas, pane: 'objectsPane', radius: point.radius, fillColor: validPoiColor(category.color), fillOpacity: 0.13, color: validPoiColor(category.color), weight: 1.2, interactive: false }).addTo(objectsLayer)
+      circles++
+    }
+  }
+  visibleCount.value = visible
+  clipped.value = groups.size > 500
+  // Highest-density groups first when the device viewport contains more than our DOM cap.
+  const sorted = [...groups.values()].sort((a, b) => b.points.length - a.points.length).slice(0, 500)
+  for (const group of sorted) {
+    const count = group.points.length
+    const point = group.points[0]
+    const center = L.latLng(group.sumZ / count, group.sumX / count)
+    const category = categoryById.value.get(point.category)
+    const multi = count > 1
+    const badge = createPoiBadge(category, multi ? count : 0, group.counts.size > 1)
+    const size = multi ? (group.counts.size > 1 ? 31 : 48) : 25
+    const height = multi ? 31 : 25
+    const icon = L.divIcon({ html: badge, className: 'dayz-poi-icon', iconSize: [size, height], iconAnchor: [size / 2, height / 2], popupAnchor: [0, -height / 2] })
+    const marker = L.marker(center, {
+      pane: 'poiPane', icon, interactive: tool.value === 'select', keyboard: multi && tool.value === 'select',
+      title: multi ? 'Группа объектов: ' + count : point.label, riseOnHover: true,
+    }).addTo(objectsLayer)
+    if (multi) {
+      clusters++
+      if (tool.value === 'select') marker.on('click', () => {
+        if (!map) return
+        const current = map.getZoom()
+        if (current < map.getMaxZoom() - 0.001) {
+          map.setView(center, Math.min(map.getMaxZoom(), current + 1.25), { animate: false })
+        } else L.popup().setLatLng(center).setContent(clusterPopup(group, center)).openOn(map)
+      })
+    } else {
+      if (tool.value === 'select') marker.on('click', () => { if (map) L.popup().setLatLng(center).setContent(popupText(point)).openOn(map) })
+      if (zoom >= -1 && labelCells.size < 60 && !point.radius) {
+        const px = map.latLngToContainerPoint([point.z, point.x])
+        const cell = Math.floor(px.x / 155) + ':' + Math.floor(px.y / 40)
+        if (!labelCells.has(cell)) {
+          labelCells.add(cell)
+          const label = document.createElement('span')
+          label.textContent = point.label
+          marker.bindTooltip(label, { permanent: true, direction: 'right', offset: [10, 0], className: 'object-text-label', opacity: .94 })
+        }
       }
     }
-    visibleCount.value++
   }
+  renderedCount.value = sorted.length
+  clusterCount.value = clusters
 }
 
 function drawSchematicGrid() {
@@ -1269,6 +1395,7 @@ watch(terrainId, () => {
   loadData()
 })
 watch([filteredMarkers, fromId, toId], drawMarkers)
+watch(tool, drawObjects)
 watch(enabledCategories, () => {
   if (dataStatus.value !== 'ready') return
   try { localStorage.setItem('dayz-map-layers:' + terrainId.value, JSON.stringify(enabledCategories.value)) } catch { /* optional preferences */ }
@@ -1300,6 +1427,7 @@ watch(mapElement, element => {
   map.createPane('naturalPane').style.zIndex = '330'
   map.createPane('tiersPane').style.zIndex = '350'
   map.createPane('objectsPane').style.zIndex = '390'
+  map.createPane('poiPane').style.zIndex = '395'
   objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
   gridLayer = L.layerGroup().addTo(map)
   objectsLayer = L.layerGroup().addTo(map)
@@ -1345,6 +1473,8 @@ onBeforeUnmount(() => {
   if (tileManifestTimer !== undefined) window.clearTimeout(tileManifestTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
+  if (objectDrawFrame !== undefined) cancelAnimationFrame(objectDrawFrame)
+  objectDrawFrame = undefined
   map?.remove()
   map = undefined
   imageLayer = undefined
@@ -1418,6 +1548,25 @@ onBeforeUnmount(() => {
 .map-mode button { flex: 1; }
 .resolution-note { color: #b8c0ab; font-size: .82rem; padding: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
 .field-map .resolution-note button { min-height: 36px; border-color: #9c9b6b; color: #f5cb6b; }
+
+.map-legend { margin-top:.4rem; border-top:1px solid #49533f; padding-top:.35rem; }
+.map-legend summary { cursor:pointer; padding:.25rem 0; color:#d5dfc4; }
+.map-legend ul { display:flex; flex-wrap:wrap; gap:.3rem .6rem; padding:.35rem 0; }
+.map-legend li { display:flex; gap:.3rem; align-items:center; }
+.poi-legend-icon { display:inline-flex; width:24px; height:24px; flex:0 0 24px; align-items:center; justify-content:center; border:1px solid #151b15; }
+.poi-legend-icon img { width:16px; height:16px; }
+.poi-shape-round { border-radius:50%; }
+.poi-shape-square { border-radius:4px; }
+.poi-shape-event { border-radius:7px; border-style:double; }
+.field-map :deep(.dayz-poi-icon) { background:none; border:none; }
+.field-map :deep(.poi-badge) { display:flex; width:100%; height:100%; box-sizing:border-box; align-items:center; justify-content:center; gap:3px; border:2px solid #172019; box-shadow:0 1px 3px #000b; color:#151b15; font-size:11px; font-weight:800; letter-spacing:-.02em; }
+.field-map :deep(.poi-badge.poi-shape-round) { border-radius:50%; }
+.field-map :deep(.poi-badge.poi-shape-square) { border-radius:5px; }
+.field-map :deep(.poi-badge.poi-shape-event) { border-radius:8px; border-style:double; }
+.field-map :deep(.poi-badge.poi-cluster) { border-radius:999px; }
+.field-map :deep(.poi-badge img) { width:15px; height:15px; max-width:15px !important; flex-shrink:0; }
+.field-map :deep(.poi-cluster strong) { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.field-map :deep(.dayz-poi-icon:focus .poi-badge) { outline:2px solid #f5cb6b; outline-offset:2px; }
 .map-stage.schematic-map .native-map { background: #19221c; }
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
