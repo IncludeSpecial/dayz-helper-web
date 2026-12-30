@@ -15,12 +15,12 @@
       </NuxtLink>
 
       <!-- Десктоп: навигация -->
-      <nav class="hidden md:flex items-center gap-0.5" aria-label="Навигация">
+      <nav class="hidden lg:flex items-center gap-0.5" aria-label="Навигация">
         <NuxtLink
           v-for="item in navItems"
           :key="item.path"
           :to="item.path"
-          class="relative px-3 py-2 rounded-md text-sm font-medium min-h-[40px] flex items-center transition-colors"
+          class="relative px-2.5 py-2 rounded-md text-sm font-medium min-h-[40px] flex items-center transition-colors"
           :class="isActive(item.path) ? 'text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
           :aria-current="isActive(item.path) ? 'page' : undefined"
         >
@@ -33,8 +33,9 @@
       <div class="flex items-center gap-1 shrink-0">
         <ThemeToggle />
         <button
+          ref="menuToggle"
           type="button"
-          class="md:hidden p-2.5 rounded-md hover:bg-muted min-h-[44px] min-w-[44px] flex items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="lg:hidden p-2.5 rounded-md hover:bg-muted min-h-[44px] min-w-[44px] flex items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :aria-expanded="menuOpen"
           aria-controls="mobile-menu"
           :aria-label="menuOpen ? 'Закрыть меню' : 'Открыть меню'"
@@ -50,7 +51,7 @@
     <Transition name="fade">
       <div
         v-if="menuOpen"
-        class="md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] top-14"
+        class="lg:hidden absolute inset-x-0 top-full z-40 h-[calc(100dvh-3.625rem)] bg-black/50"
         aria-hidden="true"
         @click="menuOpen = false"
       />
@@ -61,7 +62,7 @@
       <nav
         v-if="menuOpen"
         id="mobile-menu"
-        class="md:hidden fixed left-0 right-0 z-50 top-14 bottom-0 overflow-y-auto border-t border-border bg-card"
+        class="lg:hidden absolute left-0 right-0 top-full z-50 max-h-[calc(100dvh-3.625rem)] overflow-y-auto border-b border-border bg-card shadow-lg"
         aria-label="Меню"
       >
         <ul class="py-4 px-4 space-y-0.5" role="list">
@@ -83,16 +84,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Menu, X } from 'lucide-vue-next'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
 const menuOpen = ref(false)
+const menuToggle = ref<HTMLButtonElement | null>(null)
 const route = useRoute()
+watch(() => route.path, () => { menuOpen.value = false })
 const isActive = (path: string) => route.path === path
 
 function handleEscape(e: KeyboardEvent) {
-  if (e.key === 'Escape') menuOpen.value = false
+  if (e.key === 'Escape' && menuOpen.value) {
+    menuOpen.value = false
+    menuToggle.value?.focus()
+  }
 }
 
 onMounted(() => document.addEventListener('keydown', handleEscape))
