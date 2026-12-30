@@ -3,15 +3,15 @@
     <div class="field-heading">
       <div>
         <p class="eyebrow">DayZ Helper / Field Kit</p>
-        <h2 id="field-map-title">Личная карта</h2>
+        <h1 id="field-map-title">Интерактивная карта</h1>
       </div>
-      <span class="status-chip">Карта DayZ</span>
+      <span class="status-chip">4 региона · DayZ</span>
     </div>
-    <p class="field-alert">Выберите регион. Карта откроется автоматически, а личные метки останутся в вашем браузере.</p>
+    <p class="field-alert">Выберите регион, слои и инструменты. Метки хранятся в вашем браузере.</p>
 
     <div class="field-controls">
       <label>Регион
-        <select v-model="terrainId">
+        <select v-model="terrainId" aria-label="Регион">
           <option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option>
         </select>
       </label>
@@ -22,8 +22,22 @@
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
 
-    <div class="map-grid">
+    <div class="map-grid" :class="{ 'panel-closed': !panelOpen }">
       <div ref="mapFrame" class="map-frame">
+        <div class="map-tools">
+          <button type="button" class="field-secondary" :aria-expanded="panelOpen" aria-controls="map-panel" @click="panelOpen = !panelOpen">{{ panelOpen ? 'Скрыть панель' : 'Слои и метки' }}</button>
+          <div class="tool-group" role="group" aria-label="Инструменты карты">
+            <button type="button" :aria-pressed="tool === 'select'" @click="changeTool('select')">Точка</button>
+            <button type="button" :aria-pressed="tool === 'route'" @click="changeTool('route')">Маршрут</button>
+            <button type="button" :aria-pressed="tool === 'circle'" @click="changeTool('circle')">Радиус</button>
+          </div>
+          <button v-if="tool !== 'select'" type="button" class="field-secondary" @click="undoMeasure" :disabled="!measurePoints.length">Назад</button>
+          <button v-if="tool !== 'select'" type="button" class="field-secondary" @click="clearMeasure" :disabled="!measurePoints.length">Очистить</button>
+        </div>
+        <div v-if="tool !== 'select'" class="measure-toolbar" role="status">
+          {{ tool === 'route' ? 'Нажимайте точки маршрута' : 'Нажмите центр, затем край круга' }}
+          <strong>{{ tool === 'circle' ? 'Радиус: ' : 'Дистанция: ' }}{{ formatMetres(measureTotal) }}</strong>
+        </div>
         <div class="map-stage">
           <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
           <div ref="mapElement" class="native-map" :aria-label="'Карта: ' + terrain.label" tabindex="0"></div>
@@ -37,11 +51,62 @@
           </div>
         </div>
         <div class="map-caption">
-          X → восток · Z → север · Нажмите на карту для выбора координат
+          <span>X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }} · X → восток, Z → север</span>
+          <button type="button" class="copy-coords" @click="copyCoordinates">Копировать X/Z</button>
           <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
         </div>
       </div>
-      <aside class="marker-panel">
+      <aside v-show="panelOpen" id="map-panel" class="marker-panel">
+        <div class="panel-tabs" role="group" aria-label="Раздел панели">
+          <button type="button" :aria-pressed="panelTab === 'layers'" @click="panelTab = 'layers'">Слои</button>
+          <button type="button" :aria-pressed="panelTab === 'markers'" @click="panelTab = 'markers'">Метки</button>
+        </div>
+        <form @submit.prevent="goToCoordinates" class="marker-form">
+          <h3>Перейти по координатам</h3>
+          <label>X / Z (м)
+            <input v-model.trim="coordinateInput" placeholder="Например, 6400, 11250" />
+          </label>
+          <button type="submit" class="field-secondary">Перейти</button>
+        </form>
+        <section v-show="panelTab === 'layers'" class="layer-panel">
+          <h3>Слои объектов</h3>
+          <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
+          <p v-else-if="dataStatus === 'error'" class="field-note" role="status">Объекты временно недоступны. Подложка и метки работают. <button type="button" @click="loadData">Повторить</button></p>
+          <template v-else>
+            <label>Поиск по объектам
+              <input v-model.trim="objectQuery" type="search" placeholder="Название или тип объекта" />
+            </label>
+            <p v-if="objectQuery && objectQuery.length < 2" class="field-note">Введите не менее двух символов.</p>
+            <ul v-if="objectQuery.length >= 2" class="object-results">
+              <li v-for="(point, index) in objectResults" :key="index">
+                <button type="button" class="marker-focus" @click="focusObject(point)">
+                  <strong>{{ point.label }}</strong>
+                  <span>{{ categoryById.get(point.category)?.label }} · X {{ Math.round(point.x) }} · Z {{ Math.round(point.z) }}</span>
+                </button>
+              </li>
+              <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
+            </ul>
+            <label v-if="data.tierOverlay" class="category-row">
+              <input v-model="tiersEnabled" type="checkbox" />
+              Зоны лута (Tier)
+            </label>
+            <ul v-if="data.tierOverlay && tiersEnabled" class="tier-legend">
+              <li v-for="tier in data.tierOverlay.legend" :key="tier.label"><span class="category-dot" :style="{ backgroundColor: tier.color }" aria-hidden="true"></span>{{ tier.label }}</li>
+            </ul>
+            <div class="layer-actions"><button type="button" @click="enableSparse">Основные</button><button type="button" @click="enabledCategories = []">Скрыть все</button></div>
+            <ul class="category-list">
+              <li v-for="category in data.categories" :key="category.id">
+                <label class="category-row">
+                  <input v-model="enabledCategories" type="checkbox" :value="category.id" />
+                  <span class="category-dot" :style="{ backgroundColor: category.color }" aria-hidden="true"></span>
+                  <span>{{ category.label }}</span><small>{{ category.count.toLocaleString('ru-RU') }}</small>
+                </label>
+              </li>
+            </ul>
+            <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов на экране. {{ hiddenDense ? 'Приблизьте карту для плотных слоёв. ' : '' }}{{ clipped ? 'Показано не более 1500 объектов; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
+          </template>
+        </section>
+        <div v-show="panelTab === 'markers'" class="personal-panel">
         <form @submit.prevent="addMarker" class="marker-form">
           <h3>Новая метка</h3>
           <label>Название
@@ -104,13 +169,14 @@
           </label>
           <output class="distance" aria-live="polite">{{ distance === null ? '—' : distance.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' м' }}</output>
         </div>
+        </div>
       </aside>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { dayzTerrains } from '~/utils/dayz-version'
@@ -142,12 +208,195 @@ const filteredMarkers = computed(() => {
   const q = search.value.trim().toLocaleLowerCase('ru-RU')
   return personal.value.markers.filter(mark => mark.label.toLocaleLowerCase('ru-RU').includes(q))
 })
+type MapPoint = { x: number; z: number; category: string; label: string; detail?: string; radius?: number }
+type MapCategory = { id: string; label: string; color: string; count: number }
+type MapData = { revision: string; points: MapPoint[]; categories: MapCategory[]; tierOverlay?: { url: string; legend: Array<{ label: string; color: string }> } }
+const emptyData = (): MapData => ({ revision: '', points: [], categories: [] })
+const data = shallowRef<MapData>(emptyData())
+const dataStatus = ref<'loading' | 'ready' | 'error'>('loading')
+const panelOpen = ref(true)
+const panelTab = ref<'layers' | 'markers'>('layers')
+const enabledCategories = ref<string[]>([])
+const tiersEnabled = ref(false)
+let tierLayer: L.ImageOverlay | undefined
+const objectQuery = ref('')
+const visibleCount = ref(0)
+const hiddenDense = ref(false)
+const clipped = ref(false)
+const categoryById = computed(() => new Map(data.value.categories.map(category => [category.id, category])))
+const objectResults = computed(() => {
+  const q = objectQuery.value.trim().toLocaleLowerCase('ru-RU')
+  if (q.length < 2) return []
+  return data.value.points.filter(point => [point.label, point.detail, categoryById.value.get(point.category)?.label].some(text => text?.toLocaleLowerCase('ru-RU').includes(q))).slice(0, 35)
+})
+const coordinateInput = ref('')
+const displayCoordinates = ref({ x: 0, z: 0 })
+const tool = ref<'select' | 'route' | 'circle'>('select')
+const measurePoints = ref<L.LatLng[]>([])
+const measureTotal = computed(() => measurePoints.value.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.lng - measurePoints.value[index].lng, point.lat - measurePoints.value[index].lat), 0))
+let objectsLayer: L.LayerGroup | undefined
+let selectionLayer: L.LayerGroup | undefined
+let measureLayer: L.LayerGroup | undefined
+let objectsRenderer: L.Canvas | undefined
+let request: AbortController | undefined
+let activeRequest = 0
+
 const fromMarker = computed(() => personal.value.markers.find(mark => mark.id === fromId.value))
 const toMarker = computed(() => personal.value.markers.find(mark => mark.id === toId.value))
 const distance = computed(() => fromMarker.value && toMarker.value ? markerDistance(fromMarker.value, toMarker.value) : null)
 const bounds = () => L.latLngBounds([0, 0], [terrain.value.size, terrain.value.size])
 const storageKey = () => 'dayz-native-map-v2:' + terrainId.value
 const inside = (x: number, y: number) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= terrain.value.size && y <= terrain.value.size
+
+function formatMetres(value: number) {
+  return value >= 1000 ? (value / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км' : Math.round(value).toLocaleString('ru-RU') + ' м'
+}
+
+function enableSparse() {
+  enabledCategories.value = data.value.categories.filter(category => ['water', 'medic', 'police', 'firefighter', 'contamination'].includes(category.id) && category.count > 0).map(category => category.id)
+}
+
+async function loadData() {
+  request?.abort()
+  request = new AbortController()
+  const id = ++activeRequest
+  dataStatus.value = 'loading'
+  tiersEnabled.value = false
+  drawTiers()
+  data.value = emptyData()
+  enabledCategories.value = []
+  objectQuery.value = ''
+  selectionLayer?.clearLayers()
+  drawObjects()
+  try {
+    const response = await fetch('/maps/data/' + terrainId.value + '.json', { signal: request.signal })
+    if (!response.ok) throw new Error('Data unavailable')
+    const result = await response.json() as MapData
+    if (!Array.isArray(result.points) || !Array.isArray(result.categories)) throw new Error('Invalid map data')
+    if (id !== activeRequest) return
+    data.value = result
+    let saved: string[] | null = null
+    try {
+      const raw = localStorage.getItem('dayz-map-layers:' + terrainId.value)
+      if (raw) {
+        const list = JSON.parse(raw)
+        if (Array.isArray(list)) saved = list.filter(item => typeof item === 'string' && categoryById.value.has(item))
+      }
+    } catch { /* Local preferences optional */ }
+    if (saved) enabledCategories.value = saved
+    else enableSparse()
+    dataStatus.value = 'ready'
+    drawObjects()
+  } catch {
+    if (id === activeRequest) dataStatus.value = 'error'
+  }
+}
+
+function drawTiers() {
+  tierLayer?.remove()
+  tierLayer = undefined
+  if (!map || !tiersEnabled.value || !data.value.tierOverlay) return
+  const url = data.value.tierOverlay.url
+  if (!/^\/maps\/data\/[a-z]+-tiers\.webp$/.test(url)) return
+  const layer = L.imageOverlay(url, bounds(), { pane: 'tiersPane', opacity: .46, interactive: false })
+  tierLayer = layer
+  layer.on('error', () => {
+    if (tierLayer !== layer) return
+    notice.value = 'Не удалось загрузить зоны лута.'
+    tiersEnabled.value = false
+  }).addTo(map)
+}
+watch(tiersEnabled, drawTiers)
+
+function popupText(point: MapPoint) {
+  const wrapper = document.createElement('div')
+  const heading = document.createElement('strong')
+  heading.textContent = point.label
+  wrapper.append(heading)
+  const detail = document.createElement('div')
+  detail.textContent = (point.detail ? point.detail + ' · ' : '') + 'X ' + Math.round(point.x) + ' · Z ' + Math.round(point.z)
+  wrapper.append(detail)
+  return wrapper
+}
+
+function drawObjects() {
+  objectsLayer?.clearLayers()
+  visibleCount.value = 0
+  hiddenDense.value = false
+  clipped.value = false
+  if (!map || !objectsLayer || !objectsRenderer) return
+  const view = map.getBounds().pad(0.08)
+  const zoom = map.getZoom()
+  const selected = new Set(enabledCategories.value)
+  for (const point of data.value.points) {
+    if (!selected.has(point.category) || !inside(point.x, point.z)) continue
+    const category = categoryById.value.get(point.category)
+    if (!category) continue
+    if (category.count > 800 && zoom < -3) { hiddenDense.value = true; continue }
+    if (!view.contains([point.z, point.x])) continue
+    if (visibleCount.value >= 1500) { clipped.value = true; break }
+    const options = { renderer: objectsRenderer, pane: 'objectsPane', fillColor: category.color, weight: 1.25 }
+    const feature = point.radius && point.radius > 0
+      ? L.circle([point.z, point.x], { ...options, radius: point.radius, fillOpacity: 0.24, color: category.color })
+      : L.circleMarker([point.z, point.x], { ...options, radius: 5, fillOpacity: 0.9, color: '#151b15' })
+    feature.bindPopup(() => popupText(point)).addTo(objectsLayer)
+    visibleCount.value++
+  }
+}
+
+function focusObject(point: MapPoint) {
+  if (!map || !selectionLayer || !inside(point.x, point.z)) return
+  if (!enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
+  selectionLayer.clearLayers()
+  map.setView([point.z, point.x], Math.max(-2, map.getZoom()), { animate: false })
+  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point)).openPopup()
+  setCoordinates(Math.round(point.x), Math.round(point.z))
+  if (window.innerWidth < 880) panelOpen.value = false
+}
+
+function setCoordinates(x: number, z: number) {
+  displayCoordinates.value = { x, z }
+  markerX.value = x
+  markerZ.value = z
+}
+
+function goToCoordinates() {
+  const values = coordinateInput.value.split(/[\s,;]+/).filter(Boolean).map(Number)
+  if (values.length !== 2 || !inside(values[0], values[1])) {
+    notice.value = 'Введите две координаты X и Z в пределах текущей карты.'
+    return
+  }
+  const [x, z] = values
+  setCoordinates(x, z)
+  map?.setView([z, x], -2, { animate: false })
+  selectionLayer?.clearLayers()
+  if (selectionLayer) L.circleMarker([z, x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer)
+  notice.value = 'Координаты найдены.'
+  if (window.innerWidth < 880) panelOpen.value = false
+}
+
+async function copyCoordinates() {
+  try {
+    await navigator.clipboard.writeText(displayCoordinates.value.x + ' ' + displayCoordinates.value.z)
+    notice.value = 'Координаты скопированы.'
+  } catch { notice.value = 'Копирование недоступно. Координаты указаны под картой.' }
+}
+
+function changeTool(value: typeof tool.value) {
+  if (tool.value !== value) clearMeasure()
+  tool.value = value
+}
+function clearMeasure() { measurePoints.value = []; drawMeasure() }
+function undoMeasure() { measurePoints.value = measurePoints.value.slice(0, -1); drawMeasure() }
+function drawMeasure() {
+  measureLayer?.clearLayers()
+  if (!measureLayer) return
+  const points = measurePoints.value
+  for (const point of points) L.circleMarker(point, { radius: 5, color: '#111', fillColor: '#f5cb6b', fillOpacity: 1, interactive: false }).addTo(measureLayer)
+  if (points.length < 2) return
+  L.polyline(points, { color: '#f5cb6b', weight: 3, dashArray: '6 5', interactive: false }).addTo(measureLayer)
+  if (tool.value === 'circle') L.circle(points[0], { radius: measureTotal.value, color: '#f5cb6b', fillColor: '#f5cb6b', fillOpacity: 0.12, interactive: false }).addTo(measureLayer)
+}
 
 function save() {
   try {
@@ -172,6 +421,9 @@ function load() {
   fromId.value = ''
   toId.value = ''
   search.value = ''
+  coordinateInput.value = ''
+  displayCoordinates.value = { x: 0, z: 0 }
+  clearMeasure()
 }
 
 function fitMap() {
@@ -195,7 +447,7 @@ function drawBasemap() {
   if (!map) return
   imageLayer?.remove()
   overlayStatus.value = 'loading'
-  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { alt: 'Карта: ' + terrain.value.label })
+  const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', alt: 'Карта: ' + terrain.value.label })
   imageLayer = layer
   layer
     .on('load', () => { if (imageLayer === layer) overlayStatus.value = 'ready' })
@@ -265,11 +517,18 @@ watch(terrainId, () => {
   load()
   drawBasemap()
   drawMarkers()
+  loadData()
 })
 watch([filteredMarkers, fromId, toId], drawMarkers)
+watch(enabledCategories, () => {
+  if (dataStatus.value !== 'ready') return
+  try { localStorage.setItem('dayz-map-layers:' + terrainId.value, JSON.stringify(enabledCategories.value)) } catch { /* optional preferences */ }
+  drawObjects()
+}, { deep: true })
 
 onMounted(() => {
   load()
+  panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
 })
 
@@ -285,30 +544,48 @@ watch(mapElement, element => {
     zoomDelta: 0.5,
     attributionControl: false,
   })
+  map.createPane('tiersPane').style.zIndex = '350'
+  map.createPane('objectsPane').style.zIndex = '390'
+  objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
+  objectsLayer = L.layerGroup().addTo(map)
+  selectionLayer = L.layerGroup().addTo(map)
+  measureLayer = L.layerGroup().addTo(map)
   markerLayer = L.layerGroup().addTo(map)
+  map.on('moveend zoomend', drawObjects)
   L.control.scale({ imperial: false, maxWidth: 140 }).addTo(map)
   map.on('click', event => {
     const x = Math.round(event.latlng.lng)
     const y = Math.round(event.latlng.lat)
     if (overlayStatus.value === 'ready' && inside(x, y)) {
-      markerX.value = x
-      markerZ.value = y
+      setCoordinates(x, y)
+      if (tool.value !== 'select') {
+        if (tool.value === 'circle' && measurePoints.value.length >= 2) measurePoints.value = []
+        measurePoints.value = [...measurePoints.value, L.latLng(y, x)]
+        drawMeasure()
+      }
     }
   })
   drawBasemap()
   drawMarkers()
+  loadData()
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => map?.invalidateSize())
     observer.observe(element)
   }
 }, { flush: 'post' })
 onBeforeUnmount(() => {
+  activeRequest++
+  request?.abort()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
   map?.remove()
   map = undefined
   imageLayer = undefined
   markerLayer = undefined
+  objectsLayer = undefined
+  measureLayer = undefined
+  selectionLayer = undefined
+  objectsRenderer = undefined
 })
 </script>
 
@@ -316,9 +593,9 @@ onBeforeUnmount(() => {
 .field-map { background: #171d17; border: 1px solid #49533f; border-radius: 1rem; padding: 1rem; color: #e8eadf; }
 .field-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
 .eyebrow { color: #bdc39d; font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; }
-.field-heading h2 { font-size: 1.65rem; font-weight: 700; }
+.field-heading h1 { font-size: 1.65rem; font-weight: 700; }
 .status-chip { border: 1px solid #818b68; color: #d3ddad; border-radius: 999px; padding: .35rem .7rem; font-size: .8rem; }
-.field-alert { margin: 1rem 0; border-left: 3px solid #f5cb6b; background: #262a20; padding: .75rem; line-height: 1.55; }
+.field-alert { margin: .35rem 0 .65rem; color: #b8c0ab; font-size: .85rem; line-height: 1.4; }
 .field-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; align-items: end; }
 .field-map label { display: grid; gap: .3rem; font-size: .85rem; color: #d1d6c6; }
 .field-map input, .field-map select, .field-map button { min-height: 44px; border: 1px solid #626c51; border-radius: .45rem; color: #f0f3e7; background: #272e23; padding: .45rem .65rem; font-size: .9rem; }
@@ -339,7 +616,7 @@ onBeforeUnmount(() => {
 .field-notice { margin: .7rem 0; color: #f5cb6b; }
 .map-grid { margin-top: 1rem; display: grid; gap: .85rem; grid-template-columns: minmax(0,1fr); }
 .map-frame { border: 1px solid #49533f; border-radius: .6rem; overflow: hidden; min-width: 0; }
-.native-map { background: #262f22; min-height: 330px; height: min(60vh, 620px); z-index: 0; }
+.native-map { background: #262f22; min-height: 330px; height: max(440px, calc(100dvh - 310px)); z-index: 0; }
 .native-map:focus-visible { outline: 2px solid #f5cb6b; outline-offset: -2px; }
 .map-caption { color: #ced7bb; background: #20271d; padding: .55rem .65rem; font-size: .75rem; }
 .marker-panel { background: #20271d; border: 1px solid #49533f; border-radius: .6rem; display: grid; gap: 1rem; padding: .8rem; align-content: start; min-width: 0; }
@@ -355,5 +632,32 @@ onBeforeUnmount(() => {
 .marker-focus span { font-size: .75rem; color: #b8c0ab; }
 .distance { color: #f5cb6b; font-size: 1.3rem; font-weight: 700; }
 .field-map :deep(.leaflet-container a) { color: #1b261a; }
-@media (min-width: 880px) { .map-grid { grid-template-columns: minmax(0,1fr) minmax(220px,290px); } }
+
+.map-grid.panel-closed { grid-template-columns: minmax(0,1fr); }
+.map-tools, .tool-group, .panel-tabs, .layer-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.map-tools { padding: .5rem; border-bottom: 1px solid #49533f; }
+.tool-group button, .panel-tabs button { flex: 1; }
+.field-map button[aria-pressed="true"] { background: #c3cc91; color: #172019; border-color: #c3cc91; font-weight: 700; }
+.field-map button:disabled { opacity: .5; cursor: not-allowed; }
+.measure-toolbar { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; padding: .5rem; color: #f5cb6b; font-size: .82rem; }
+.field-map .copy-coords { min-height: 32px; padding: .25rem .5rem; margin-left: .5rem; font-size: .75rem; }
+.layer-panel, .personal-panel { display: grid; gap: .7rem; }
+.category-list, .object-results { display: grid; gap: .25rem; padding: .2rem; max-height: 43vh; overflow-y: auto; }
+.field-map .category-row { display: flex; align-items: center; gap: .55rem; min-height: 44px; cursor: pointer; border-bottom: 1px solid #49533f; }
+.field-map .category-row input { width: 18px; min-height: 18px; height: 18px; accent-color: #c3cc91; flex: 0 0 18px; }
+.category-dot { flex: 0 0 12px; height: 12px; border-radius: 50%; border: 1px solid #c3cc91; }
+.tier-legend { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tier-legend li { display: flex; align-items: center; gap: .25rem; font-size: .75rem; }
+.category-row small { margin-left: auto; color: #b8c0ab; }
+.object-results button { width: 100%; }
+@media (min-width: 880px) {
+  .map-grid:not(.panel-closed) { grid-template-columns: minmax(0,1fr) minmax(260px,310px); }
+  .marker-panel { max-height: calc(100dvh - 170px); min-height: 440px; overflow-y: auto; align-self: start; }
+}
+@media (max-width: 879px) {
+  .field-map { padding: .6rem; }
+  .native-map { height: max(380px, 60dvh); }
+  .marker-panel { grid-row: 2; }
+}
+
 </style>

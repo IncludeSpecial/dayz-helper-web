@@ -28,6 +28,8 @@ npm run build
 npm run preview
 ```
 
+Интерактивные слои (потенциальные спавны, объекты по категориям CE, территории животных и зоны Tier) генерируются командой `python3 scripts/build-map-data.py` из той же закреплённой ревизии Bohemia. Требуются Pillow и curl; `--source-dir` позволяет использовать кэш исходных файлов. Слои не отражают фактический лут или игроков на сервере.
+
 Подложки уже входят в проект. Чтобы пересобрать их из закреплённой ревизии Bohemia Interactive, выполните `python3 scripts/build-basemaps.py` (нужны Pillow и curl).
 
 Nuxt 3, Vue 3, TypeScript, Tailwind CSS, shadcn-vue. Проверьте проект локально перед публикацией. Проект не аффилирован с Bohemia Interactive.

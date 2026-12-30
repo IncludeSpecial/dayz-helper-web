@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Build licensed DayZ Central Economy map data and tier overlays.
+Requires Python 3, Pillow (WebP), curl. Optional --source-dir caches pinned source files.
+"""
+import argparse
+from collections import Counter
+import json
+import math
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+from PIL import Image, ImageChops
+
+REV = "7d5a0298ed1382d36e1d95c86f4b88b981961a5f"
+SOURCE = f"https://raw.githubusercontent.com/BohemiaInteractive/DayZ-Central-Economy/{REV}"
+REGIONS = {"chernarus": ("chernarusplus", "ChernarusPlus", 15360), "livonia": ("enoch", "Enoch", 12800), "sakhal": ("sakhal", "Sakhal", 15360), "nasdara": ("nasdara", "Nasdara", 16384)}
+CATEGORIES = {
+    "water": ("Водяные колонки (CE)", "#62cfe7"),
+    "medic": ("Медицина", "#fa6e74"), "police": ("Полиция", "#8ba6e9"), "military": ("Военные", "#d4bd73"), "firefighter": ("Пожарные", "#ed8c5c"),
+    "hunting": ("Охотничьи", "#b8d28b"), "industrial": ("Промышленность", "#9d9aab"), "farm": ("Фермы", "#bb9f67"), "town": ("Городские", "#b1c6b5"), "village": ("Деревенские", "#9dc5a5"),
+    "coast": ("Прибрежные", "#6dbec8"), "office": ("Офисы", "#b3a5e0"), "school": ("Школы", "#d9bce3"), "prison": ("Тюрьмы", "#a9a9cb"),
+    "historical": ("Исторические", "#cdbda7"), "underground": ("Подземные", "#cfb3f0"), "special": ("Особые места", "#f0d7b3"), "wreck": ("Остовы (CE)", "#b2ada6"),
+    "vehicles": ("Транспорт: возможный спавн", "#7ee1ba"), "events": ("События: возможный спавн", "#f4b877"), "contamination": ("Заражённые области", "#baed70"), "contamination-event": ("Возможное заражение", "#9fd45c"),
+    "fresh": ("Спавн: новый персонаж", "#fbde83"), "hop": ("Спавн: смена сервера", "#e7c8a9"), "travel": ("Спавн: переход между картами", "#ecd1ef"),
+    "animal-predator": ("Хищники: территории", "#ff8e9b"), "animal-game": ("Дикие животные: территории", "#dfb57d"), "animal-domestic": ("Домашние животные: территории", "#d6cdb2"), "animal-ambient": ("Мелкие животные: территории", "#c9e6aa"),
+}
+USAGE = {"Medic":"medic","Police":"police","Military":"military","MilitaryEast":"military","MilitaryWest":"military","Firefighter":"firefighter","Hunting":"hunting","Industrial":"industrial","Farm":"farm","Town":"town","Village":"village","Coast":"coast","Office":"office","School":"school","Prison":"prison","Historical":"historical","Underground":"underground","Lunapark":"special","Special":"special","ContaminatedArea":"special"}
+ANIMALS = {
+    "Bear": ("Медведь","animal-predator"), "Wolf": ("Волк","animal-predator"), "Dog": ("Собака","animal-predator"),
+    "Deer": ("Олень","animal-game"), "RoeDeer": ("Косуля","animal-game"), "Reindeer": ("Северный олень","animal-game"), "WildBoar": ("Кабан","animal-game"), "Mouflon": ("Муфлон","animal-game"),
+    "Cow": ("Корова","animal-domestic"), "Goat": ("Коза","animal-domestic"), "Sheep": ("Овца","animal-domestic"), "Pig": ("Свинья","animal-domestic"),
+    "AmbientHen": ("Курица","animal-ambient"), "AmbientHare": ("Заяц","animal-ambient"), "AmbientFox": ("Лисица","animal-ambient"), "AmbientLizard": ("Ящерица","animal-ambient"),
+}
+TIERS = [("Tier1","#77aeca"),("Tier2","#f0d16a"),("Tier3","#f09450"),("Tier4","#e36472"),("Unique","#cf8bf4")]
+EVENT_LABELS = {"VehicleCivilianSedan":"Седан", "VehicleSedan02":"Седан 02", "VehicleHatchback02":"Хэтчбек 02", "VehicleOffroadHatchback":"Внедорожный хэтчбек", "VehicleOffroad02":"Внедорожник", "VehicleTruck01":"Грузовик", "VehicleBoat":"Лодка", "VehicleMilitaryBoat":"Военная лодка", "VehicleMotorbike":"Мотоцикл", "StaticHeliCrash":"Крушение вертолёта", "StaticHeliCrashBig":"Крушение большого вертолёта", "StaticMilitaryConvoy":"Военный конвой", "StaticTrain":"Поезд", "StaticPoliceSituation":"Полицейское событие", "StaticContaminatedArea":"Динамическое заражение", "StaticContainerLocked":"Запертый контейнер", "StaticWaterTruck":"Водовоз", "StaticAmbulance":"Скорая помощь", "StaticPoliceCar":"Полицейская машина", "StaticBoatFishing":"Рыбацкая лодка", "StaticBoatMilitary":"Военная лодка", "StaticScientist":"Учёный", "StaticAirplaneCrate":"Ящик самолёта"}
+
+def read_tga(path):
+    b = path.read_bytes()
+    # Official CE 8-bit RLE grayscale TGA, top-left origin. Some consumers reject runs crossing row boundaries.
+    ident,cmap,kind,_,_,_,_,_,w,h,depth,desc = struct.unpack('<BBBHHBHHHHBB',b[:18])
+    if (ident,cmap,kind,w,h,depth,desc) != (0,0,11,4096,4096,8,32): raise ValueError(f"Unexpected TGA header: {path}")
+    out=bytearray(); p=18
+    while len(out)<w*h:
+        code=b[p];p+=1;n=(code&127)+1
+        if code&128: out.extend([b[p]]*n);p+=1
+        else: out.extend(b[p:p+n]);p+=n
+    if len(out)!=w*h or p!=len(b): raise ValueError(f"Invalid RLE: {path}")
+    im=Image.frombytes("L",(w,h),bytes(out))
+    if sum(im.histogram()[1:255]): raise ValueError(f"Nonbinary tier mask: {path}")
+    return im
+
+def build(source_dir, out):
+    out.mkdir(parents=True,exist_ok=True)
+    for region,(world,ce,size) in REGIONS.items():
+        def fetch(file,optional=False,tier=False):
+            if tier:
+                p=source_dir/"layers"/ce/file
+                url=f"{SOURCE}/CETool/{ce}/layers/valueFlg_{file}"
+            else:
+                p=source_dir/world/file
+                url=f"{SOURCE}/dayzOffline.{world}/{file}"
+            if not p.exists():
+                p.parent.mkdir(parents=True,exist_ok=True)
+                result=subprocess.run(["curl","-fLSs","--retry","1","-o",str(p),url])
+                if result.returncode:
+                    p.unlink(missing_ok=True)
+                    if optional: return None
+                    raise RuntimeError(url)
+            return p
+        def xml(file): return ET.parse(fetch(file))
+        points=[];seen=set()
+        def add(category,x,z,label,detail=None,radius=None):
+            x,z=round(float(x),1),round(float(z),1)
+            if not (math.isfinite(x) and math.isfinite(z) and 0<=x<=size and 0<=z<=size): return
+            key=(category,x,z,label)
+            if key in seen:return
+            seen.add(key)
+            p={"x":x,"z":z,"category":category,"label":label}
+            if detail:p["detail"]=detail
+            if radius and float(radius)>0:p["radius"]=round(float(radius),1)
+            points.append(p)
+        prototypes={g.get("name"):g for g in xml("mapgroupproto.xml").findall("group")}
+        for g in xml("mapgrouppos.xml").findall("group"):
+            name=g.get("name");pos=g.get("pos","").split()
+            if len(pos)!=3 or name not in prototypes:continue
+            cat={USAGE[u.get("name")] for u in prototypes[name].findall("usage") if u.get("name") in USAGE}
+            if name in {"Land_Misc_Well_Pump_Blue","Land_Misc_Well_Pump_Yellow"}: add("water",pos[0],pos[2],"Водяная колонка",name)
+            if name.startswith("Land_Wreck_"):add("wreck",pos[0],pos[2],name)
+            for c in sorted(cat):add(c,pos[0],pos[2],name)
+        active={e.get("name") for e in xml("db/events.xml").findall("event") if e.findtext("active")=="1"}
+        for e in xml("cfgeventspawns.xml").findall("event"):
+            name=e.get("name","")
+            if name not in active or not name.startswith(("Vehicle","Static")):continue
+            cat="vehicles" if name.startswith("Vehicle") else "contamination-event" if name=="StaticContaminatedArea" else "events"
+            for pos in e.findall("pos"):
+                if pos.get("x") and pos.get("z"):add(cat,pos.get("x"),pos.get("z"),EVENT_LABELS.get(name,name),name)
+        for group in xml("cfgplayerspawnpoints.xml").getroot():
+            if group.tag not in {"fresh","hop","travel"}:continue
+            for pos in group.findall(".//pos"):
+                if pos.get("x") and pos.get("z"):add(group.tag,pos.get("x"),pos.get("z"),CATEGORIES[group.tag][0],"Базовая точка генерации")
+        effect=fetch("cfgEffectArea.json",optional=True)
+        if effect:
+            for a in json.loads(effect.read_text()).get("Areas",[]):
+                d=a.get("Data",{});pos=d.get("Pos",[])
+                if a.get("Type")=="ContaminatedArea_Static" and len(pos)==3:add("contamination",pos[0],pos[2],a.get("AreaName","Заражённая область"),"Статическая зона",d.get("Radius"))
+        for t in xml("cfgenvironment.xml").findall(".//territory"):
+            name=t.get("name")
+            if name not in ANIMALS or t.get("type") not in {"Herd","Ambient"}:continue
+            label,category=ANIMALS[name]
+            for f in t.findall("file"):
+                ref=f.get("usable","")
+                if not ref.endswith("_territories"):continue
+                for zone in xml("env/"+ref+".xml").findall(".//zone"):
+                    if zone.get("x") and zone.get("z"):add(category,zone.get("x"),zone.get("z"),label,zone.get("name"),zone.get("r"))
+        overlay=Image.new("RGBA",(4096,4096),(0,0,0,0)); legend=[]
+        for tier,color in TIERS:
+            mask=read_tga(fetch(tier+".tga",tier=True))
+            if mask.getbbox():
+                overlay.paste(color+"ff",(0,0),mask)
+                legend.append({"label":tier,"color":color})
+        image_path=out/f"{region}-tiers.webp"
+        overlay.save(image_path,lossless=True,method=6)
+        counts=Counter(p["category"] for p in points)
+        categories=[{"id":k,"label":v[0],"color":v[1],"count":counts[k]} for k,v in CATEGORIES.items() if counts[k]]
+        data={"revision":REV,"categories":categories,"points":points,"tierOverlay":{"url":f"/maps/data/{region}-tiers.webp","legend":legend}}
+        dest=out/(region+".json");dest.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":"))+"\n",encoding="utf-8")
+        print(region,len(points),len(categories),dest.stat().st_size,image_path.stat().st_size)
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--source-dir",type=Path)
+    parser.add_argument("--output",type=Path,default=Path(__file__).resolve().parents[1]/"public/maps/data")
+    args=parser.parse_args()
+    if args.source_dir:build(args.source_dir,args.output)
+    else:
+        with tempfile.TemporaryDirectory() as d:build(Path(d),args.output)
