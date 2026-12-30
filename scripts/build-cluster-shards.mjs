@@ -40,6 +40,45 @@ for (const region of regions) {
   }
   const models = new Map((meta.roadModels ?? []).map(model => [model.path,model]))
   let footprints = 0, straightFootprints = 0
+  let sampleCount = 0, samplePlacementCount = 0
+  const sampleCounts = {path:0,rail:0}
+  const sampleModels = meta.sampleModels
+  if (region==='chernarus') {
+    if (!sampleModels || Object.keys(sampleModels).length!==15 || meta.sampleGeometry!=='centred-longitudinal-axis-v1' || !Number.isInteger(meta.sampleCount) ||
+        !Number.isInteger(meta.samplePlacementCount) || meta.sampleCount<1 || meta.samplePlacementCount<1)
+      throw new Error('Invalid Chernarus CE sample metadata')
+    for(const kind of ['path','rail']){
+      const evidence=meta.sampleAxisEvidence?.[kind]
+      if(!evidence||!Number.isInteger(evidence.neighborCount)||evidence.neighborCount<100||
+         !Number.isFinite(evidence.directMedianDegrees)||evidence.directMedianDegrees<0||evidence.directMedianDegrees>=15||
+         !Number.isFinite(evidence.perpendicularMedianDegrees)||evidence.perpendicularMedianDegrees<=75||
+         Math.abs(evidence.directMedianDegrees+evidence.perpendicularMedianDegrees-90)>.002||
+         !Number.isFinite(evidence.within20Fraction)||evidence.within20Fraction<.5||evidence.within20Fraction>1)
+        throw new Error('Invalid Chernarus CE sample axis evidence')
+    }
+    for (const [name,model] of Object.entries(sampleModels)) {
+      const expectedKind=/^Path[DR](?:10|30|Curve)$/.test(name)?'path':/^Rail[1-9]$/.test(name)?'rail':null
+      const local=model?.localPositions
+      if (!expectedKind || model.kind!==expectedKind || model.trajectory!=='TrajectoryStones' || model.container!=='road' ||
+          typeof model.shape!=='string' || (expectedKind==='path'?!/^dz\/structures\/roads\/parts\/path_(dirt|rock)_(10|30|curve)\.p3d$/.test(model.shape):!/^dz\/structures\/rail\/tracks\/rail_tracke?_(25|40|[lr]25_(5|10)|[lr]30_20)\.p3d$/.test(model.shape)) ||
+          !Array.isArray(local) || local.length<3 || local.length>9 ||
+          !local.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite)&&Math.abs(p[0])<=16&&p[1]>=0&&p[1]<=1.5&&Math.abs(p[2])<=1.2))
+        throw new Error('Invalid Chernarus CE local sample model')
+      const span=local.at(-1)[0]-local[0][0]
+      if (span<4||span>30||!Number.isFinite(model.localXSpanM)||Math.abs(span-model.localXSpanM)>.000001||
+          Math.max(...local.map(p=>p[1]))-Math.min(...local.map(p=>p[1]))>.01||
+          !Number.isFinite(model.maxAbsLocalZM)||Math.abs(Math.max(...local.map(p=>Math.abs(p[2])))-model.maxAbsLocalZM)>.000001)
+        throw new Error('Invalid Chernarus CE sample span')
+      const slopes=[]
+      for(let i=1;i<local.length;i++){
+        const dx=local[i][0]-local[i-1][0], slope=Math.abs(local[i][2]-local[i-1][2])/dx
+        if(dx<1||dx>10||slope>.4)throw new Error('Unordered Chernarus CE local samples')
+        slopes.push(slope)
+      }
+      if(!Number.isFinite(model.maxStepSlope)||Math.abs(Math.max(...slopes)-model.maxStepSlope)>.000001)throw new Error('Invalid Chernarus CE sample slope')
+    }
+  } else if (sampleModels || meta.sampleCount || meta.samplePlacementCount || meta.sampleGeometry || meta.sampleAxisEvidence) throw new Error('Unexpected non-Chernarus CE samples')
+
   if (!Number.isInteger(meta.straightFootprintCount) || meta.straightFootprintCount < 0 || meta.straightFootprintCount > meta.segmentCount) throw new Error('Invalid straight footprint count')
   if (!Number.isInteger(meta.footprintCount) || meta.footprintCount < 0) throw new Error('Invalid footprint count')
   const summaryBytes = json(pack.summary)
@@ -55,6 +94,22 @@ for (const region of regions) {
       !Array.isArray(shard.points) || !Array.isArray(shard.vegetation) ||
       cell.count!==shard.points.length+shard.vegetation.reduce((sum,v)=>sum+v.count,0)) throw new Error('Cluster shard metadata mismatch')
     for (const point of shard.points) {
+      if (region==='chernarus'&&(point.kind==='path'||point.kind==='rail')) {
+        const sample=sampleModels[point.name], local=sample?.localPositions
+        const world=point.sampleAxis
+        if (!sample || sample.kind!==point.kind || point.segment || point.footprint || point.straightFootprint || Object.hasOwn(point,'samples') ||
+            ![point.x,point.z,point.a].every(Number.isFinite) || !Array.isArray(world) || world.length!==2 ||
+            !world.every(pair=>Array.isArray(pair)&&pair.length===2&&pair.every(v=>Number.isFinite(v)&&v>=0&&v<=meta.worldSize)) ||
+            Math.hypot(world[0][0]-world[1][0],world[0][1]-world[1][1])<4)
+          throw new Error('Invalid Chernarus CE sample axis')
+        const a=point.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a),half=sample.localXSpanM/2
+        for(let i=0;i<2;i++){
+          const d=i===0?-half:half, [wx,wz]=world[i]
+          if(Math.hypot(wx-(point.x+d*c),wz-(point.z+d*s))>=.025||
+             Math.hypot(wx-point.x,wz-point.z)>16)throw new Error('Chernarus CE sample axis projection mismatch')
+        }
+        sampleCount+=local.length;sampleCounts[point.kind]+=local.length;samplePlacementCount++
+      } else if(Object.hasOwn(point,'sampleAxis')||Object.hasOwn(point,'samples'))throw new Error('Unexpected CE sample placement')
       if (Object.hasOwn(point,'straightFootprint')) {
         straightFootprints++
         const model = models.get(meta.segmentModels?.[point.name])
@@ -126,6 +181,9 @@ for (const region of regions) {
     cells[key] = {...cell,sha256:sha256(content)}
     generated++
   }
+  if (region==='chernarus'&&(sampleCount!==meta.sampleCount||samplePlacementCount!==meta.samplePlacementCount||
+      sampleCounts.path!==meta.sampleCounts?.path||sampleCounts.rail!==meta.sampleCounts?.rail||
+      samplePlacementCount!==meta.counts.path+meta.counts.rail))throw new Error('Chernarus CE sample count mismatch')
   if (footprints!==meta.footprintCount) throw new Error('Cluster footprint count mismatch')
   if (straightFootprints!==meta.straightFootprintCount) throw new Error('Cluster straight footprint count mismatch')
   regionManifest[region] = {...meta,summarySha256:sha256(summaryBytes),cells}

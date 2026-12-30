@@ -21,7 +21,7 @@
         <button type="button" :aria-pressed="mapMode === 'schematic'" @click="setMapMode('schematic')">Схема объектов</button>
       </div>
       <button type="button" class="field-secondary" @click="fitMap">Вся область</button>
-      <button type="button" class="field-secondary" @click="shareView">Ссылка на карту</button>
+      <button type="button" class="field-secondary" @click="shareView(false)">Ссылка на карту</button>
       <button type="button" class="field-secondary" @click="toggleFullscreen">
         {{ immersive ? 'Свернуть карту' : 'На весь экран' }}
       </button>
@@ -41,11 +41,12 @@
         <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
       </template>
       <template v-else>
-        <span>Схема CE · подложка {{ schematicContext ? (tileStatus === 'ready' ? 'тайлы · ' : 'растр · ') + activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
+        <span>{{ layerOverrideReason==='cartographic' ? 'Картография Черноруси (ориентировочные оси CE)' : 'Схема CE' }} · подложка {{ schematicContext ? (tileStatus === 'ready' ? 'тайлы · ' : 'растр · ') + activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
         <button type="button" :aria-pressed="schematicContext" @click="schematicContext=!schematicContext">{{ schematicContext ? 'Скрыть подложку' : 'Показать подложку' }}</button>
         <span v-if="schematicContext && tileStatus==='error'">Тайлы недоступны; {{ overlayStatus === 'ready' ? 'показан резервный растр.' : 'загрузка резервной подложки.' }} <button type="button" @click="retrySchematicContext">Повторить</button></span>
       </template>
     </div>
+    <div v-if="layerOverrideReason==='shared'" class="loot-filter-banner"><span>Временные слои из ссылки. Ваши настройки сохранены отдельно.</span><button type="button" @click="clearLayerOverride(true)">Мои слои</button></div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
     <div v-if="lootFilterActive && selectedItem" class="loot-filter-banner" role="status">
       <span>Временный фильтр местности: {{ selectedItem.id }}. {{ refinedLootActive ? 'Уточнён по контейнерам и Tier.' : 'По категориям Usage.' }} Не показывает реальные позиции предмета.</span>
@@ -55,6 +56,7 @@
       <label>Ссылка на текущий вид (без личных меток)
         <input :value="sharedUrl" readonly @focus="($event.target as HTMLInputElement).select()" />
       </label>
+      <button type="button" @click="shareView(true)">Ссылка со слоями</button>
       <button type="button" @click="sharedUrl = ''">Закрыть</button>
     </div>
 
@@ -111,6 +113,7 @@
           <span>X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }} · X → восток, Z → север</span>
           <button type="button" class="copy-coords" @click="copyCoordinates">Копировать X/Z</button>
           <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
+          <span v-if="terrainId==='chernarus' && enabledClusters.some(k=>k==='path'||k==='rail')" class="axis-caption">Пунктир CE — ориентировочные оси, не трассы.</span>
           <details v-if="estimatedEnabled && estimatedMeta" class="map-legend">
             <summary>Легенда оценки Y объектов (не высота земли)</summary>
             <div class="estimated-gradient" aria-hidden="true"></div>
@@ -124,7 +127,7 @@
           <details v-if="enabledClusters.length" class="map-legend">
             <summary>Легенда растительности и инфраструктуры CE</summary>
             <ul><li v-for="entry in clusterLegend.filter(item => enabledClusters.includes(item.id))" :key="entry.id"><span class="category-dot" :style="{ backgroundColor: entry.color }" aria-hidden="true"></span>{{ entry.label }}</li></ul>
-            <p class="field-note">{{ clusterViewMode === 'summary' ? 'Агрегированные ячейки, не границы покрытия.' : 'Точные центры размещения и ячейки растительности.' }} Дорожные фрагменты не образуют полную связанную сеть.</p>
+            <p class="field-note">{{ clusterViewMode === 'summary' ? 'Агрегированные ячейки, не границы покрытия.' : 'Точные центры размещения и ячейки растительности.' }} Дорожные фрагменты и ориентировочные оси образцов CE не образуют полную связанную сеть.</p>
           </details>
           <details v-if="activeLegend.length" class="map-legend">
             <summary>Легенда активных слоёв · числа на карте обозначают группы объектов</summary>
@@ -152,6 +155,16 @@
           <button type="submit" class="field-secondary">Перейти</button>
         </form>
         <section v-show="panelTab === 'layers'" class="layer-panel">
+          <div v-if="terrainId==='chernarus'" class="natural-panel cartography-panel">
+            <h3>Картография Черноруси</h3>
+            <div class="layer-actions">
+              <button type="button" :aria-pressed="layerOverrideReason==='cartographic'" @click="applyCartographicPreset">Картографический набор</button>
+              <button v-if="layerOverride!==null" type="button" @click="clearLayerOverride(true)">Мои слои</button>
+            </div>
+            <label class="category-row"><input v-model="spawnLabelsEnabled" type="checkbox" /> Именованные районы спавна CE</label>
+            <p v-if="spawnLabelsEnabled&&spawnAnchorStatus==='error'" class="field-note">Названия недоступны. <button type="button" @click="loadSpawnAnchors">Повторить названия</button></p>
+            <p class="field-note">Ориентиры и районы появления закреплены на реальных точках источников, не центры поселений. Тропы и рельсы: отдельные ориентировочные оси образцов CE, не точная геометрия и не связанная сеть.</p>
+          </div>
           <div class="natural-panel" aria-label="Природные слои">
             <h3>Природные слои</h3>
             <p v-if="naturalStatus === 'loading'" class="field-note" role="status">Загружаем перечень природных слоёв…</p>
@@ -207,6 +220,7 @@
               <p v-else-if="clusterViewStatus === 'error'" role="status" class="field-note">Не удалось загрузить часть слоя. <button type="button" @click="retryClusters">Повторить</button></p>
               <p v-else-if="enabledClusters.length" role="status" class="field-note">{{ clusterViewMode === 'summary' ? 'Группы 256×256 м. Приблизьте для детализации.' : clusterViewMode === 'tiles' ? 'Чёткие векторные тайлы видимой области — исходные фрагменты CE, без соединения.' : 'Точки в пределах видимых ячеек; растительность сгруппирована по 64×64 м.' }}</p>
               <p v-if="clusterTileFallback" class="field-note">Векторные тайлы недоступны; обычный слой CE используется как резерв. <button type="button" @click="retryClusters">Повторить тайлы CE</button></p>
+              <p v-if="terrainId==='chernarus'" class="field-note">Тропы и рельсы: короткие пунктирные ориентировочные оси образцов CE вокруг точных центров размещения. Не точные контуры, положение рельсов или дорожная сеть.</p>
               <p class="field-note">Официальные точки размещения из Central Economy. Это не сплошной контур леса и не сеть дорог: показаны точки, проверенные прямые фрагменты и контуры отдельных кривых дорожных моделей при приближении, без соединения между ними. Плодовые деревья не гарантируют наличие плодов.</p>
             </template>
             <p v-else-if="clusterStatus === 'ready'" class="field-note">Для этого региона нет данных размещения.</p>
@@ -490,6 +504,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
 import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
 import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails, type ClusterRegion } from '~/utils/map-clusters'
@@ -500,8 +515,28 @@ import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
-import { buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, encodeMarkerFile, decodeMarkerFile, markerFileLimit, type SharedMapView, type MapMode } from '~/utils/map-workspace'
+import { buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, encodeMarkerFile, decodeMarkerFile, markerFileLimit, chernarusCartographicLayers, normalizePublicMapLayers, type PublicMapLayer, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
+const layerOverride=ref<PublicMapLayer[]|null>(null)
+const layerOverrideReason=ref<'cartographic'|'shared'|null>(null)
+const cartographyDismissed=ref(false)
+function persistCartographicChoice(enabled:boolean) {
+ if(layerOverrideReason.value!=='cartographic')return
+ try{localStorage.setItem('dayz-map-cartography-v1',JSON.stringify({enabled,layers:layerOverride.value??[]}))}catch{/* optional */}
+}
+const overridden=(prefix:string)=>layerOverride.value?.filter(item=>item.startsWith(prefix)).map(item=>item.slice(prefix.length))??[]
+function overrideGroup(prefix:string,ids:string[]) {
+  if(layerOverride.value===null)return false
+  layerOverride.value=normalizePublicMapLayers([...layerOverride.value.filter(item=>!item.startsWith(prefix)),...ids.map(id=>prefix+id)])
+  persistCartographicChoice(true)
+  return true
+}
+function overrideFlag(id:PublicMapLayer,value:boolean) {
+  if(layerOverride.value===null)return false
+  layerOverride.value=normalizePublicMapLayers([...layerOverride.value.filter(item=>item!==id),...(value?[id]:[])])
+  persistCartographicChoice(true)
+  return true
+}
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
 const terrain = computed(() => dayzTerrains.find(item => item.id === terrainId.value) ?? dayzTerrains[0])
 const personal = ref(blankMap())
@@ -607,8 +642,16 @@ let fullPromise: Promise<boolean> | undefined
 let fullPromiseId = -1
 const panelOpen = ref(true)
 const panelTab = ref<'layers' | 'loot' | 'markers' | 'routes'>('layers')
-const enabledCategories = ref<string[]>([])
-const tiersEnabled = ref(false)
+const baseCategories=ref<string[]>([])
+const enabledCategories=computed<string[]>({
+ get:()=>layerOverride.value===null?baseCategories.value:overridden('poi:').filter(id=>data.value.categories.some(category=>category.id===id)),
+ set:ids=>{if(!overrideGroup('poi:',ids))baseCategories.value=ids}
+})
+const baseTier=ref(false)
+const tiersEnabled=computed({
+ get:()=>layerOverride.value===null?baseTier.value:layerOverride.value.includes('tier')&&!!data.value.tierOverlay,
+ set:value=>{if(!overrideFlag('tier',value))baseTier.value=value}
+})
 let tierLayer: L.ImageOverlay | undefined
 type ItemRecord = { id: string; category?: string; usages: string[]; values: string[]; nominal: number; min: number; tags: string[]; candidateCategories: string[] }
 type ItemData = { revision: string; items: ItemRecord[] }
@@ -771,8 +814,9 @@ const naturalLayers = new Map<string, L.ImageOverlay>()
 let naturalRequest: AbortController | undefined
 const availableNatural = computed(() => naturalManifest.value?.regions[terrainId.value] ?? [])
 const enabledNatural = computed<string[]>({
-  get: () => (naturalPreferences.value[terrainId.value] ?? []).filter(id => availableNatural.value.some(layer => layer.id === id)),
+  get: () => (layerOverride.value===null ? naturalPreferences.value[terrainId.value] ?? [] : overridden('natural:')).filter(id => availableNatural.value.some(layer => layer.id === id)),
   set: (ids) => {
+    if(overrideGroup('natural:',ids))return
     naturalPreferences.value = { ...naturalPreferences.value, [terrainId.value]: ids.filter(id => availableNatural.value.some(layer => layer.id === id)) }
     try { localStorage.setItem('dayz-map-natural-v1', JSON.stringify(naturalPreferences.value)) } catch { /* optional preferences */ }
   },
@@ -845,8 +889,9 @@ watch([availableNatural, enabledNatural], drawNatural, { deep: true })
 
 const buildingPreferences = ref<Record<string, boolean>>({})
 const buildingEnabled = computed({
-  get: () => !!buildingPreferences.value[terrainId.value],
+  get: () => layerOverride.value===null?!!buildingPreferences.value[terrainId.value]:layerOverride.value.includes('building-bounds'),
   set: (value: boolean) => {
+    if(overrideFlag('building-bounds',value))return
     buildingPreferences.value = { ...buildingPreferences.value, [terrainId.value]: value }
     try { localStorage.setItem('dayz-map-building-bounds-v1', JSON.stringify(buildingPreferences.value)) } catch { /* optional preferences */ }
   }
@@ -920,8 +965,9 @@ const estimatedStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
 const estimatedMeta = shallowRef<EstimatedMeta | null>(null)
 const estimatedPreferences = ref<Record<string, boolean>>({})
 const estimatedEnabled = computed({
-  get: () => terrainId.value !== 'livonia' && !!estimatedPreferences.value[terrainId.value],
+  get: () => terrainId.value !== 'livonia' && (layerOverride.value===null?!!estimatedPreferences.value[terrainId.value]:layerOverride.value.includes('estimated-y')),
   set: (value: boolean) => {
+    if(overrideFlag('estimated-y',value))return
     estimatedPreferences.value = { ...estimatedPreferences.value, [terrainId.value]: value }
     try { localStorage.setItem('dayz-map-estimated-y-v1', JSON.stringify(estimatedPreferences.value)) } catch { /* optional preferences */ }
   }
@@ -979,7 +1025,7 @@ const clusterLegend: Array<{ id: ClusterKind; label: string; color: string }> = 
   { id: 'vegetation', label: 'Деревья и кустарники (группы)', color: '#78bc57' },
   { id: 'fruit', label: 'Плодовые деревья', color: '#ffcb65' },
   { id: 'path', label: 'Дорожные точки и фрагменты', color: '#ebd6ae' },
-  { id: 'rail', label: 'Железнодорожные точки', color: '#b5a2ff' },
+  { id: 'rail', label: 'Железнодорожные точки', color: '#e0b0ee' },
 ]
 const clusterManifest = shallowRef<ClusterManifest | null>(null)
 const clusterRegion = computed(() => clusterManifest.value?.regions[terrainId.value])
@@ -988,8 +1034,9 @@ const clusterViewStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
 const clusterViewMode = ref<'summary'|'detail'|'tiles'>('summary')
 const clusterPreferences = ref<Record<string, ClusterKind[]>>({})
 const enabledClusters = computed<ClusterKind[]>({
-  get: () => clusterPreferences.value[terrainId.value] ?? [],
+  get: () => layerOverride.value===null?clusterPreferences.value[terrainId.value]??[]:overridden('ce:') as ClusterKind[],
   set: (ids) => {
+    if(overrideGroup('ce:',ids))return
     clusterPreferences.value = { ...clusterPreferences.value, [terrainId.value]: ids.filter(id => clusterLegend.some(entry => entry.id === id)) }
     try { localStorage.setItem('dayz-map-clusters-v1', JSON.stringify(clusterPreferences.value)) } catch { /* optional preferences */ }
   }
@@ -1002,7 +1049,30 @@ function restoreClusters() {
     }
   } catch { /* optional preferences */ }
 }
-const exactVegetationEnabled=ref(false)
+const baseExactVegetation=ref(false)
+const exactVegetationEnabled=computed({
+ get:()=>layerOverride.value===null?baseExactVegetation.value:layerOverride.value.includes('exact-vegetation'),
+ set:value=>{if(!overrideFlag('exact-vegetation',value))baseExactVegetation.value=value}
+})
+const spawnAnchorData=shallowRef<PlaceAnchor[]>([])
+const spawnAnchorStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+let spawnAnchorRequest:AbortController|undefined
+async function loadSpawnAnchors(){
+ if(terrainId.value!=='chernarus'||!spawnLabelsEnabled.value||spawnAnchorStatus.value==='loading'||spawnAnchorStatus.value==='ready')return
+ const request=new AbortController();spawnAnchorRequest=request;spawnAnchorStatus.value='loading'
+ try{
+  const response=await fetch('/maps/data/chernarus-spawn-labels.json',{signal:request.signal})
+  if(!response.ok)throw new Error('Spawn labels unavailable')
+  const result=parseSpawnAnchors(await response.json(),'chernarus',15360)
+  if(spawnAnchorRequest!==request||request.signal.aborted)return
+  spawnAnchorData.value=result;spawnAnchorStatus.value='ready';drawObjects()
+ }catch{if(spawnAnchorRequest===request&&!request.signal.aborted)spawnAnchorStatus.value='error'}
+}
+const baseSpawnLabels=ref(false)
+const spawnLabelsEnabled=computed({
+ get:()=>layerOverride.value===null?baseSpawnLabels.value:layerOverride.value.includes('labels:spawn'),
+ set:value=>{if(!overrideFlag('labels:spawn',value))baseSpawnLabels.value=value}
+})
 const exactVegetationZoom=computed(()=>mapMode.value==='schematic' && mapZoom.value>=-1.25)
 const vegetationStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
 const vegetationRegionCount=ref(0)
@@ -1122,7 +1192,7 @@ function startClusterTiles(spec:ClusterRegion,region:string,revision:string,key:
   clusterTileCache=cache
   const kinds=[...activeClusterKinds.value]
   const colors=Object.fromEntries(clusterLegend.map(entry=>[entry.id,entry.color]))
-  const layer=L.gridLayer({pane:'clusterPane',tileSize:256,noWrap:true,minZoom:-2,maxZoom:2,
+  const layer=L.gridLayer({pane:'clusterPane',tileSize:256,noWrap:true,minZoom:region==='chernarus'?-3:-2,maxZoom:2,
     bounds:bounds(),keepBuffer:1,updateWhenIdle:true})
   const dpr=Math.max(1,Math.min(window.devicePixelRatio || 1,3))
   layer.createTile=(coordinates: L.Coords, done: L.DoneCallback) => {
@@ -1137,7 +1207,7 @@ function startClusterTiles(spec:ClusterRegion,region:string,revision:string,key:
       if(controller.signal.aborted || clusterTileLayer!==layer)return
       const ctx=canvas.getContext('2d')
       if(!ctx)throw new Error('Canvas unavailable')
-      renderClusterTile(ctx,coordinates,shards,kinds,{worldSize:spec.worldSize,tileSize:256,dpr:canvas.width/256,colors})
+      renderClusterTile(ctx,coordinates,shards,kinds,{worldSize:spec.worldSize,tileSize:256,dpr:canvas.width/256,colors,compactPoints:region==='chernarus'})
       done(undefined,canvas)
     }).catch(error=>{
       if(controller.signal.aborted||clusterTileLayer!==layer)return
@@ -1204,7 +1274,7 @@ async function refreshClusters() {
   const box = clusterBox()
   const keys = visibleClusterKeys(spec, { minX: box.minX - 64, maxX: box.maxX + 64, minZ: box.minZ - 64, maxZ: box.maxZ + 64 })
   const detail = map.getZoom() >= -3.25 && keys.length <= 16
-  if(detail && mapMode.value==='schematic' && map.getZoom()>=-1.25 && clusterTileFailedRegion!==region) {
+  if(detail && mapMode.value==='schematic' && map.getZoom()>=(region==='chernarus'?-2.75:-1.25) && clusterTileFailedRegion!==region) {
     const key=revision+':'+region+':tiles:'+activeClusterKinds.value.slice().sort().join(',')
     startClusterTiles(spec,region,revision,key)
     return
@@ -1293,7 +1363,11 @@ function drawClusters() {
   for (const shard of clusterDetails) {
     if (active.has('vegetation')) for (const row of shard.vegetation) vegetation(row.x,row.z,64,row.count)
     for (const point of shard.points) if (active.has(point.kind)) {
-      if (point.footprint || point.straightFootprint) {
+      if(point.sampleAxis) {
+        const [from,to]=point.sampleAxis
+        if(Math.max(from[0],to[0])<box.minX||Math.min(from[0],to[0])>box.maxX||Math.max(from[1],to[1])<box.minZ||Math.min(from[1],to[1])>box.maxZ)continue
+        L.polyline([[from[1],from[0]],[to[1],to[0]]],{renderer:clusterRenderer,pane:'clusterPane',color:colors[point.kind],weight:map!.getZoom()<=-2 ? .9 : 1.3,dashArray:'2 2',opacity:.72,interactive:false}).addTo(clusterLayer!)
+      } else if (point.footprint || point.straightFootprint) {
         const ring=point.footprint?.[0] ?? point.straightFootprint!
         const xs=ring.map(p=>p[0]), zs=ring.map(p=>p[1])
         if (Math.max(...xs)<box.minX || Math.min(...xs)>box.maxX || Math.max(...zs)<box.minZ || Math.min(...zs)>box.maxZ) continue
@@ -1303,7 +1377,7 @@ function drawClusters() {
         if (Math.max(from[0],to[0]) < box.minX || Math.min(from[0],to[0]) > box.maxX ||
           Math.max(from[1],to[1]) < box.minZ || Math.min(from[1],to[1]) > box.maxZ) continue
         L.polyline([[from[1],from[0]], [to[1],to[0]]], { renderer: clusterRenderer, pane: 'clusterPane', color: colors.path, weight: 2, opacity: .8, interactive: false }).addTo(clusterLayer!)
-      } else dot(point.x,point.z,point.kind,point.kind==='fruit'?3:2.5)
+      } else dot(point.x,point.z,point.kind,terrainId.value==='chernarus'?1.2:point.kind==='fruit'?3:2.5)
     }
   }
 }
@@ -1317,7 +1391,11 @@ const referenceLegend: {id:ReferenceKind;label:string;color:string}[] = [
   {id:'reference',label:'Ориентиры разработчиков (не центры городов)',color:'#9de3d5'},
   {id:'underground',label:'Центры внешних триггеров (не входы/маршруты)',color:'#d8a8e7'},
 ]
-const enabledReferences=ref<ReferenceKind[]>([])
+const baseReferences=ref<ReferenceKind[]>([])
+const enabledReferences=computed<ReferenceKind[]>({
+ get:()=>layerOverride.value===null?baseReferences.value:overridden('ref:') as ReferenceKind[],
+ set:ids=>{if(!overrideGroup('ref:',ids))baseReferences.value=ids}
+})
 const referenceStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
 const referencePoints=shallowRef<ReferencePoint[]>([])
 const referenceQuery=ref('')
@@ -1326,11 +1404,13 @@ let referenceManifest:ReferenceManifest|undefined
 let referenceRequest:AbortController|undefined
 const referenceCache=new Map<string,ReferencePoint[]>()
 let referenceLayer:L.LayerGroup|undefined
+let contextLabelLayer:L.LayerGroup|undefined
 let referenceRenderer:L.Canvas|undefined
 function stopReferences() {
   referenceRequest?.abort(); referenceRequest=undefined
   referencePoints.value=[]; referenceStatus.value='idle'
   referenceLayer?.clearLayers()
+  drawObjects()
 }
 async function loadReferences() {
   stopReferences()
@@ -1356,7 +1436,7 @@ async function loadReferences() {
     })
     const points=(await Promise.all(jobs)).flat()
     if (referenceRequest!==controller || controller.signal.aborted || terrainId.value!==region) return
-    referencePoints.value=points; referenceStatus.value='ready'; drawReferences()
+    referencePoints.value=points; referenceStatus.value='ready'; drawReferences();drawObjects()
   } catch {
     if (referenceRequest===controller && !controller.signal.aborted) referenceStatus.value='error'
   }
@@ -1442,6 +1522,7 @@ async function togglePanel() {
 }
 
 function persistWorkspace() {
+  if(layerOverrideReason.value==='shared')return
   try { localStorage.setItem('dayz-map-workspace-v1', JSON.stringify({ region: terrainId.value, mode: mapMode.value })) } catch { /* optional preferences */ }
 }
 
@@ -1453,6 +1534,7 @@ function restoreWorkspace() {
     if (isMapMode(saved?.mode)) mapMode.value = saved.mode
   } catch { /* optional preferences */ }
   if (initialView) {
+    if(initialView.layers!==undefined){layerOverride.value=[...initialView.layers];layerOverrideReason.value='shared'}
     terrainId.value = initialView.region
     mapMode.value = initialView.mode
   }
@@ -1469,14 +1551,51 @@ function restoreSharedView() {
   setCoordinates(view.x, view.z)
 }
 
-async function shareView() {
+function applyCartographicPreset() {
+ if(terrainId.value!=='chernarus')return
+ layerOverride.value=normalizePublicMapLayers([...chernarusCartographicLayers,'poi:fuel'])
+ layerOverrideReason.value='cartographic'
+ cartographyDismissed.value=false
+ persistCartographicChoice(true)
+ if(mapMode.value!=='schematic')setMapMode('schematic')
+}
+function clearLayerOverride(dismiss=true) {
+ if(dismiss){cartographyDismissed.value=true;persistCartographicChoice(false)}
+ layerOverride.value=null;layerOverrideReason.value=null
+}
+function maybeCartographicDefault() {
+ if(terrainId.value!=='chernarus'||mapMode.value!=='schematic'||layerOverride.value!==null||cartographyDismissed.value)return
+ try{
+  const saved=JSON.parse(localStorage.getItem('dayz-map-cartography-v1')??'null')
+  if(saved?.enabled===false)return
+  if(saved?.enabled===true&&Array.isArray(saved.layers)){
+   layerOverride.value=normalizePublicMapLayers(saved.layers);layerOverrideReason.value='cartographic';return
+  }
+ }catch{/* optional preferences */}
+ if(clusterPreferences.value.chernarus!==undefined)return
+ // Existing users with customized layer choices retain them. The old
+ // default sparse categories are safe to enrich in a temporary preset.
+ try{
+  const saved=JSON.parse(localStorage.getItem('dayz-map-layers:chernarus')??'null')
+  if(Array.isArray(saved)&&JSON.stringify([...saved].sort())!==JSON.stringify([...layerPresets[0].ids].sort()))return
+ }catch{/* optional preferences */}
+ applyCartographicPreset()
+ if(naturalPreferences.value.chernarus!==undefined)overrideGroup('natural:',naturalPreferences.value.chernarus)
+}
+function collectPublicLayers() {
+ return normalizePublicMapLayers([
+  ...enabledCategories.value.map(id=>'poi:'+id),...enabledClusters.value.map(id=>'ce:'+id),...enabledNatural.value.map(id=>'natural:'+id),...enabledReferences.value.map(id=>'ref:'+id),
+  ...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[])
+ ])
+}
+async function shareView(includeLayers=false) {
   if (!map) return
   const center = map.getCenter()
   const size = terrain.value.size
-  sharedUrl.value = buildSharedViewUrl(window.location.href, { region: terrainId.value, mode: mapMode.value, x: Math.max(0, Math.min(center.lng, size)), z: Math.max(0, Math.min(center.lat, size)), zoom: map.getZoom() })
+  sharedUrl.value = buildSharedViewUrl(window.location.href, { region: terrainId.value, mode: mapMode.value, x: Math.max(0, Math.min(center.lng, size)), z: Math.max(0, Math.min(center.lat, size)), zoom: map.getZoom(), ...(includeLayers?{layers:collectPublicLayers()}:{}) })
   try {
     await navigator.clipboard.writeText(sharedUrl.value)
-    notice.value = 'Ссылка скопирована. Личные метки не включены.'
+    notice.value = includeLayers?'Ссылка со слоями скопирована. Личные метки не включены.':'Ссылка скопирована. Личные метки не включены.'
   } catch { notice.value = 'Скопируйте ссылку из поля. Личные метки не включены.' }
 }
 
@@ -1563,8 +1682,8 @@ async function importMarkers(event: Event) {
 function applyRegionMetadata(result: MapData, preserveChoices = false) {
   data.value = result
   if (preserveChoices) {
-    enabledCategories.value = enabledCategories.value.filter(id => categoryById.value.has(id))
-    if (!result.tierOverlay) tiersEnabled.value = false
+    baseCategories.value = baseCategories.value.filter(id => categoryById.value.has(id))
+    if (!result.tierOverlay) baseTier.value = false
   } else {
     let saved: string[] | null = null
     try {
@@ -1574,9 +1693,9 @@ function applyRegionMetadata(result: MapData, preserveChoices = false) {
         if (Array.isArray(list)) saved = list.filter(item => typeof item === 'string' && categoryById.value.has(item))
       }
     } catch { /* Local preferences optional */ }
-    if (saved) enabledCategories.value = saved
-    else enableSparse()
-    try { tiersEnabled.value = !!result.tierOverlay && localStorage.getItem('dayz-map-tiers:' + terrainId.value) === 'true' } catch { /* optional preferences */ }
+    if (saved) baseCategories.value = saved
+    else baseCategories.value = result.categories.filter(category=>layerPresets[0].ids.includes(category.id)&&category.count>0).map(category=>category.id)
+    try { baseTier.value = !!result.tierOverlay && localStorage.getItem('dayz-map-tiers:' + terrainId.value) === 'true' } catch { /* optional preferences */ }
   }
   dataStatus.value = 'ready'
   drawTiers()
@@ -1696,10 +1815,10 @@ async function loadData() {
   viewportError.value = false
   pointDataHash.value = ''
   resetCompatibility()
-  tiersEnabled.value = false
+  baseTier.value = false
   drawTiers()
   data.value = emptyData()
-  enabledCategories.value = []
+  baseCategories.value = []
   objectQuery.value = ''
   selectionLayer?.clearLayers()
   drawObjects()
@@ -1746,11 +1865,8 @@ function drawTiers() {
     tiersEnabled.value = false
   }).addTo(map)
 }
-watch(tiersEnabled, () => {
-  drawTiers()
-  if (dataStatus.value !== 'ready') return
-  try { localStorage.setItem('dayz-map-tiers:' + terrainId.value, String(tiersEnabled.value)) } catch { /* optional preferences */ }
-})
+watch(tiersEnabled, drawTiers)
+watch(baseTier,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-tiers:'+terrainId.value,String(baseTier.value))}catch{/* optional */}})
 
 function popupText(point: MapPoint) {
   const wrapper = document.createElement('div')
@@ -1869,6 +1985,7 @@ function drawObjects() {
 
 function renderObjects() {
   objectsLayer?.clearLayers()
+  contextLabelLayer?.clearLayers()
   visibleCount.value = 0
   renderedCount.value = 0
   clusterCount.value = 0
@@ -1878,6 +1995,7 @@ function renderObjects() {
   const zoom = map.getZoom()
   const selected = new Set(activeLegend.value.map(category => category.id))
   const labelCells = new Set<string>()
+  const occupied:ScreenRect[]=[]
   const refined = lootFilterActive.value && refinedLootActive.value ? refinedCandidateIndexes.value : null
   const groups = new Map<string, PoiGroup>()
   const cellSize = zoom >= -1 ? 34 : zoom >= -3 ? 46 : 62
@@ -1921,6 +2039,8 @@ function renderObjects() {
     const badge = createPoiBadge(category, multi ? count : 0, group.counts.size > 1)
     const size = multi ? (group.counts.size > 1 ? 31 : 48) : 25
     const height = multi ? 31 : 25
+    const pixel=map.latLngToContainerPoint(center)
+    occupied.push({left:pixel.x-size/2-3,top:pixel.y-height/2-3,right:pixel.x+size/2+3,bottom:pixel.y+height/2+3})
     const icon = L.divIcon({ html: badge, className: 'dayz-poi-icon', iconSize: [size, height], iconAnchor: [size / 2, height / 2], popupAnchor: [0, -height / 2] })
     const marker = L.marker(center, {
       pane: 'poiPane', icon, interactive: tool.value === 'select', keyboard: multi && tool.value === 'select',
@@ -1937,7 +2057,7 @@ function renderObjects() {
       })
     } else {
       if (tool.value === 'select') marker.on('click', () => { if (map) L.popup().setLatLng(center).setContent(popupText(point)).openOn(map) })
-      if (zoom >= -1 && labelCells.size < 60 && !point.radius) {
+      if (zoom >= -1 && labelCells.size < 60 && !point.radius && !(terrainId.value==='chernarus'&&mapMode.value==='schematic'&&(spawnLabelsEnabled.value||enabledReferences.value.includes('reference')))) {
         const px = map.latLngToContainerPoint([point.z, point.x])
         const cell = Math.floor(px.x / 155) + ':' + Math.floor(px.y / 40)
         if (!labelCells.has(cell)) {
@@ -1951,8 +2071,39 @@ function renderObjects() {
   }
   renderedCount.value = sorted.length
   clusterCount.value = clusters
+  drawContextLabels(occupied)
 }
 
+function drawContextLabels(occupied:ScreenRect[]) {
+  if(!map||!contextLabelLayer||terrainId.value!=='chernarus'||mapMode.value!=='schematic'||map.getZoom()<-4.25)return
+  const view=map.getBounds(),size=map.getSize()
+  occupied.push({left:0,top:0,right:56,bottom:112})
+ const visible=(x:number,z:number)=>view.contains([z,x])
+  const anchors:PlaceAnchor[]=spawnLabelsEnabled.value?spawnAnchorData.value.filter(point=>visible(point.x,point.z)):[]
+ const measure=document.createElement('canvas').getContext('2d')
+ if(measure)measure.font='650 11px '+getComputedStyle(map.getContainer()).fontFamily
+  if(enabledReferences.value.includes('reference'))for(const point of referencePoints.value)if(point.kind==='reference'&&visible(point.x,point.z))anchors.push({id:point.id,name:point.label,x:point.x,z:point.z,source:'reference'})
+  let shown=0
+  for(const anchor of anchors){
+    if(shown>=30)break
+    const px=map.latLngToContainerPoint([anchor.z,anchor.x])
+    const text=anchor.name+(anchor.source==='spawn'?' · район спавна':' · ориентир')
+    const width=Math.min(230,Math.max(96,Math.ceil((measure?.measureText(text).width??text.length*7)+22))),height=23
+    const rect=placeLabelRect(px.x,px.y,width,height,{width:size.x,height:size.y},occupied)
+    if(!rect)continue
+    occupied.push({left:rect.left-3,top:rect.top-3,right:rect.right+3,bottom:rect.bottom+3})
+    if(anchor.source==='spawn')L.circleMarker([anchor.z,anchor.x],{radius:2.5,color:'#e6ddb7',fillColor:'#273329',fillOpacity:1,weight:1,interactive:false}).addTo(contextLabelLayer)
+    const label=document.createElement('span');label.className='context-place-label '+(anchor.source==='spawn'?'context-spawn-label':'context-reference-label')
+    label.textContent=text;label.title=anchor.source==='spawn'?'Именованная группа появления CE, не центр поселения':'Ориентир разработчиков, не центр поселения'
+    const marker=L.marker([anchor.z,anchor.x],{pane:'contextLabelPane',icon:L.divIcon({html:label,className:'context-place-icon',iconSize:[width,height],iconAnchor:[px.x-rect.left,px.y-rect.top]}),interactive:tool.value==='select',keyboard:tool.value==='select',title:label.title}).addTo(contextLabelLayer)
+    if(tool.value==='select')marker.on('click',()=>{
+      if(anchor.point){if(map)L.popup().setLatLng([anchor.z,anchor.x]).setContent(popupText(anchor.point)).openOn(map);setCoordinates(Math.round(anchor.x),Math.round(anchor.z))}
+      else {const point=referencePoints.value.find(p=>p.id===anchor.id);if(point&&map)L.popup().setLatLng([anchor.z,anchor.x]).setContent(referencePopup(point)).openOn(map)}
+    })
+    shown++
+  }
+}
+watch(spawnLabelsEnabled,()=>{if(spawnLabelsEnabled.value)loadSpawnAnchors();drawObjects()})
 function drawSchematicGrid() {
   gridLayer?.clearLayers()
   if (mapMode.value !== 'schematic' || !map || !gridLayer) return
@@ -2166,6 +2317,8 @@ function setMapMode(value: typeof mapMode.value) {
   syncingTiles = true
   resetTiles()
   mapMode.value = value
+  if(value!=='schematic' && layerOverrideReason.value==='cartographic')clearLayerOverride(false)
+  if(value==='schematic')maybeCartographicDefault()
   pendingDetailZoom = null
   persistWorkspace()
   if (!map) { syncingTiles = false; return }
@@ -2480,6 +2633,8 @@ watch(terrainId, () => {
   if (!map) return
   notice.value = ''
   sharedUrl.value = ''
+  clearLayerOverride(false)
+  baseSpawnLabels.value=false
   stopClusters()
   stopVegetation();exactVegetationEnabled.value=false
   clusterTileFailedRegion='';clusterTileFallback.value=false
@@ -2493,6 +2648,7 @@ watch(terrainId, () => {
   if (mapMode.value === 'relief' && terrainId.value !== 'livonia') mapMode.value = 'satellite'
   persistWorkspace()
   load()
+  maybeCartographicDefault()
   drawBasemap()
   loadEstimated()
   drawMarkers()
@@ -2503,11 +2659,8 @@ watch([filteredMarkers, fromId, toId], drawMarkers)
 watch(() => routeDraft.value.name, persistRoutes)
 watch(tool, drawObjects)
 watch(tool,drawReferences)
-watch(enabledCategories, () => {
-  if (dataStatus.value !== 'ready') return
-  try { localStorage.setItem('dayz-map-layers:' + terrainId.value, JSON.stringify(enabledCategories.value)) } catch { /* optional preferences */ }
-  drawObjects()
-}, { deep: true })
+watch(enabledCategories,drawObjects,{deep:true})
+watch(baseCategories,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-layers:'+terrainId.value,JSON.stringify(baseCategories.value))}catch{/* optional */}},{deep:true})
 
 onMounted(() => {
   restoreWorkspace()
@@ -2515,6 +2668,7 @@ onMounted(() => {
   restoreClusters()
   restoreEstimated()
   restoreBuildingBounds()
+  maybeCartographicDefault()
   load()
   panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
@@ -2553,6 +2707,8 @@ watch(mapElement, element => {
   map.createPane('referencePane').style.zIndex='397'
   referenceRenderer=L.canvas({pane:'referencePane',padding:.1})
   referenceLayer=L.layerGroup().addTo(map)
+  map.createPane('contextLabelPane').style.zIndex='398'
+  contextLabelLayer=L.layerGroup().addTo(map)
   objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
   gridLayer = L.layerGroup().addTo(map)
   objectsLayer = L.layerGroup().addTo(map)
@@ -2576,6 +2732,8 @@ watch(mapElement, element => {
   loadTileManifest()
   loadNaturalManifest()
   if (enabledClusters.value.length) loadClusterManifest()
+  if(enabledReferences.value.length)loadReferences()
+  if(spawnLabelsEnabled.value)loadSpawnAnchors()
   loadEstimated()
   restoreSharedView()
   drawMeasure()
@@ -2608,6 +2766,7 @@ onBeforeUnmount(() => {
   stopEstimated()
   stopBuildingBounds()
   stopReferences()
+  spawnAnchorRequest?.abort()
   referenceCache.clear()
   buildingCache.clear()
   summaryCache.clear()
@@ -2720,6 +2879,9 @@ onBeforeUnmount(() => {
 .field-map :deep(.dayz-poi-icon:focus .poi-badge) { outline:2px solid #f5cb6b; outline-offset:2px; }
 .map-stage.schematic-map .native-map { background: #19221c; }
 .map-stage.schematic-map :deep(.terrain-raster-pane) { opacity:.78; filter:brightness(.76) saturate(.83); }
+.field-map :deep(.context-place-icon) { background:none;border:none; }
+.field-map :deep(.context-place-label) { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box;width:100%;height:100%;padding:3px 6px;border:1px solid #9fa987;border-radius:4px;background:#1a2b22e8;color:#f8efd5;font-size:11px;font-weight:650;line-height:15px;text-align:center;box-shadow:0 1px 3px #000b; }
+.field-map :deep(.context-reference-label) { border-color:#7bbeb1;color:#c1efe2; }
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
 
@@ -2738,7 +2900,7 @@ onBeforeUnmount(() => {
 .item-details dd { color:#e8eadf; }
 .candidate-categories { display:grid; gap:.25rem; font-size:.8rem; }
 .candidate-categories li { display:flex; align-items:center; gap:.45rem; }
-.share-box { display:flex; gap:.5rem; align-items:flex-end; padding:.45rem 0; }
+.share-box { display:flex; flex-wrap:wrap; gap:.5rem; align-items:flex-end; padding:.45rem 0; }
 .share-box label { flex:1; min-width:0; }
 .marker-transfer { border-top: 1px solid #49533f; padding-top:.7rem; }
 .route-edit-list { display:grid; gap:.3rem; max-height:18rem; overflow:auto; }

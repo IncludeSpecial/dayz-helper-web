@@ -3,7 +3,51 @@ import type { PersonalMarker } from './native-map'
 
 export type TerrainId = typeof dayzTerrains[number]['id']
 export type MapMode = 'satellite' | 'schematic' | 'relief'
-export type SharedMapView = { region: TerrainId; mode: MapMode; x: number; z: number; zoom: number }
+// Only these public presentation layers may travel in a share link. Search
+// terms, private markers/routes, loot filters, and storage are never serialized.
+export const publicCeLayers = ['ce:path', 'ce:rail', 'ce:fruit', 'ce:vegetation'] as const
+export const publicReferenceLayers = ['ref:reference', 'ref:underground'] as const
+export const publicNaturalLayers = ['natural:fresh-water', 'natural:sea', 'natural:water', 'natural:snow'] as const
+export const publicPoiIds = [
+  'water', 'fuel', 'water-infra', 'landmark', 'medic', 'police', 'military', 'firefighter', 'hunting',
+  'industrial', 'farm', 'town', 'village', 'coast', 'office', 'school', 'prison', 'underground', 'special',
+  'historical', 'wreck', 'vehicles', 'events', 'contamination', 'contamination-event', 'fresh', 'hop', 'travel',
+  'animal-predator', 'animal-game', 'animal-domestic', 'animal-ambient',
+] as const
+export type PublicMapLayer = typeof publicCeLayers[number] | typeof publicReferenceLayers[number] |
+  typeof publicNaturalLayers[number] | `poi:${typeof publicPoiIds[number]}` |
+  'exact-vegetation' | 'building-bounds' | 'estimated-y' | 'tier' | 'labels:spawn'
+const PUBLIC_MAP_LAYERS: readonly PublicMapLayer[] = [
+  ...publicCeLayers, 'exact-vegetation', 'building-bounds', 'estimated-y', 'tier', 'labels:spawn',
+  ...publicReferenceLayers, ...publicNaturalLayers, ...publicPoiIds.map(id => `poi:${id}` as const),
+]
+const layerSet = new Set<string>(PUBLIC_MAP_LAYERS)
+export function isPublicMapLayer(value: unknown): value is PublicMapLayer {
+  return typeof value === 'string' && layerSet.has(value)
+}
+export function normalizePublicMapLayers(values: readonly unknown[]): PublicMapLayer[] {
+  const valid = new Set(values.filter(isPublicMapLayer))
+  return PUBLIC_MAP_LAYERS.filter(id => valid.has(id))
+}
+// Curated opt-in Chernarus presentation, only published public data. It does
+// not imply complete roads, actual city centres or live potable-water state.
+export const chernarusCartographicLayers: readonly PublicMapLayer[] = [
+  'ce:path', 'ce:rail', 'ce:fruit', 'poi:water', 'poi:landmark', 'ref:reference', 'natural:fresh-water', 'natural:sea', 'labels:spawn',
+]
+export function parsePublicMapLayers(params: URLSearchParams): PublicMapLayer[] | undefined {
+  const values = params.getAll('layers')
+  // No field = legacy link. Empty field = explicit display of no public layers.
+  // Reject ambiguous repeats (rather than merging) and any unknown token.
+  if (values.length !== 1) return undefined
+  const raw = values[0]
+  if (raw === '') return []
+  if (raw.length > 1024) return undefined
+  const tokens = raw.split(',')
+  if (tokens.length > PUBLIC_MAP_LAYERS.length || !tokens.every(isPublicMapLayer) || new Set(tokens).size !== tokens.length) return undefined
+  return normalizePublicMapLayers(tokens)
+}
+
+export type SharedMapView = { region: TerrainId; mode: MapMode; x: number; z: number; zoom: number; layers?: readonly PublicMapLayer[] }
 
 export const isTerrainId = (value: unknown): value is TerrainId => dayzTerrains.some(item => item.id === value)
 export const isMapMode = (value: unknown): value is MapMode => value === 'satellite' || value === 'schematic' || value === 'relief'
@@ -16,7 +60,8 @@ export function parseSharedView(params: URLSearchParams): SharedMapView | null {
   const [x, z, zoom] = values.map(Number)
   const size = dayzTerrains.find(item => item.id === region)!.size
   if (![x, z, zoom].every(Number.isFinite) || x < 0 || z < 0 || x > size || z > size || zoom < -12 || zoom > 2) return null
-  return { region, mode, x, z, zoom }
+  const layers = parsePublicMapLayers(params)
+  return layers === undefined ? { region, mode, x, z, zoom } : { region, mode, x, z, zoom, layers }
 }
 
 export function buildSharedViewUrl(base: string, view: SharedMapView): string {
@@ -28,6 +73,7 @@ export function buildSharedViewUrl(base: string, view: SharedMapView): string {
   url.searchParams.set('x', String(Math.round(view.x * 10) / 10))
   url.searchParams.set('z', String(Math.round(view.z * 10) / 10))
   url.searchParams.set('zoom', String(Math.round(view.zoom * 4) / 4))
+  if (view.layers !== undefined) url.searchParams.set('layers', normalizePublicMapLayers(view.layers).join(','))
   return url.toString()
 }
 

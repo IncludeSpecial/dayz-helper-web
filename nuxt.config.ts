@@ -30,7 +30,7 @@ export default defineNuxtConfig({
       // Do not respond to an arbitrary tool navigation with the home HTML.
       navigateFallback: '/',
       navigateFallbackAllowlist: [/^\/(?:\?.*)?$/],
-      ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^(region|mode|x|z|zoom|single|multi)$/],
+      ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^(region|mode|x|z|zoom|layers|single|multi)$/],
       globIgnores: ['**/maps/**'],
       cleanupOutdatedCaches: true,
       runtimeCaching: [

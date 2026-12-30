@@ -20,3 +20,29 @@ Changes and limits:
 - World coordinates and cluster placement context: https://community.bistudio.com/wiki/DayZ:Central_Economy_setup_for_custom_terrains
 
 DayZ Helper is an unofficial noncommercial community tool, not affiliated with or authorized by Bohemia Interactive a.s.
+
+Chernarus only — orientational axes of configured CE stone sample spans,
+not exact road/rail meshes or transformed world sample positions. Source:
+pinned ADPL-SA DayZ-Central-Economy revision stated above,
+dayzOffline.chernarusplus/mapclusterproto.xml (TrajectoryStones, direct
+container named road, exact six PathD/PathR and nine Rail class names);
+placements from the official mapgroupcluster.xml and mapgroupcluster01–04.xml.
+Exact Git blob hashes and original local positions are in the manifest.
+After strict narrow, monotone longitudinal checks, the measured local-X
+sample span is centered on the exact CE placement origin with undirected
+bearing a, using cos(a), sin(a). This axial convention was corroborated
+against nearby same-kind origins (6–60 m): path median residual 7.04° over
+8,743 anchors vs 82.96° for the perpendicular convention; rail 3.16° over
+2,646 vs 86.84°. Local sample handedness/direction is not independently
+known, so no exact projected sample points are claimed. Endpoint rounding
+0.01 m; no full road model, widths, joining or extension.
+8,744 path and 2,652 rail pieces yield 11,396 independent schematic axes;
+the original local CE definitions contain 29,489 associated path samples
+and 15,846 associated rail samples (45,335 positions total). The original
+sample count is NOT the number of mapped world sample positions.
+These are default CE anchors and derived sample extents, not a road
+network, verified live stones or exact rail/road surfaces. Rebuild only
+this region with:
+python scripts/build-cluster-source.py --source-dir <verified-source-dir> --region chernarus
+(The other regional prototype XMLs and existing hash-verified packs are
+required to preserve the original cluster classification logic and sources.)

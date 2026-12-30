@@ -27,7 +27,7 @@ export function tileClusterKeys(region: ClusterRegion, coords: TileCoords, tileS
   return visibleClusterKeys(region, { minX: box.minX - margin, maxX: box.maxX + margin, minZ: box.minZ - margin, maxZ: box.maxZ + margin })
 }
 
-export type TileRenderOptions = { worldSize: number; tileSize?: number; dpr?: number; colors?: Partial<Record<ClusterKind, string>>; vegetationPoints?: readonly { x: number; z: number }[] }
+export type TileRenderOptions = { worldSize: number; tileSize?: number; dpr?: number; colors?: Partial<Record<ClusterKind, string>>; vegetationPoints?: readonly { x: number; z: number }[]; compactPoints?: boolean }
 
 export function renderClusterTile(ctx: CanvasRenderingContext2D, coords: TileCoords, details: readonly ClusterDetails[], kinds: readonly ClusterKind[], options: TileRenderOptions) {
   const size = options.tileSize ?? 256
@@ -78,7 +78,15 @@ export function renderClusterTile(ctx: CanvasRenderingContext2D, coords: TileCoo
       ctx.fillStyle=colors[kind]; ctx.strokeStyle=colors[kind]
       for (const shard of details) for (const point of shard.points) {
         if (point.kind!==kind) continue
-        if (point.footprint || point.straightFootprint) {
+        if (point.sampleAxis) {
+          if (!pointsVisible(point.sampleAxis)) continue
+          // Independent dashed schematic sample axes, centred at published
+          // placement origins. Not exact endpoints/rail/road geometry.
+          const [a,b]=point.sampleAxis
+          ctx.beginPath();ctx.moveTo(px(a[0]),py(a[1]));ctx.lineTo(px(b[0]),py(b[1]))
+          ctx.globalAlpha=.72;ctx.lineWidth=coords.z<=-2 ? .9 : 1.3
+          ctx.setLineDash([2,2]);ctx.stroke();ctx.setLineDash([])
+        } else if (point.footprint || point.straightFootprint) {
           const ring=point.straightFootprint ?? point.footprint![0]
           if (!pointsVisible(ring)) continue
           ctx.beginPath()
@@ -93,8 +101,10 @@ export function renderClusterTile(ctx: CanvasRenderingContext2D, coords: TileCoo
           ctx.globalAlpha=.8; ctx.lineWidth=2; ctx.stroke()
         } else {
           if (!pointsVisible([[point.x,point.z]])) continue
-          ctx.beginPath(); ctx.arc(px(point.x),py(point.z),kind==='fruit'?3:2.5,0,Math.PI*2)
-          ctx.globalAlpha=.8; ctx.fill(); ctx.lineWidth=1; ctx.stroke()
+          const radius=options.compactPoints ? (kind==='fruit'?(coords.z<=-2 ? .8 : 1.75):(coords.z<=-2?1:1.6)) : kind==='fruit'?3:2.5
+          ctx.beginPath(); ctx.arc(px(point.x),py(point.z),radius,0,Math.PI*2)
+          ctx.globalAlpha=options.compactPoints ? (kind==='fruit'&&coords.z<=-2 ? .46 : .65) : .8; ctx.fill()
+          if(!options.compactPoints){ctx.lineWidth=1;ctx.stroke()}
         }
       }
     }
