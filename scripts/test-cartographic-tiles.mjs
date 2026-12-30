@@ -106,3 +106,21 @@ test('generic point-array shard cache retains identity and type-independent valu
  assert.equal(await cache.get('tile'),points)
  assert.equal(await cache.get('tile'),points)
 })
+test('actual Chernarus CE sample axis draws one independent dashed schematic segment',async()=>{
+ const pack=JSON.parse(gunzipSync(await readFile(new URL('../data/cluster-packs/chernarus.json.gz',import.meta.url))))
+ const key=Object.keys(pack.shards).find(k=>pack.shards[k].points.some(p=>p.sampleAxis))
+ const [x,z]=key.split(':').map(Number)
+ const data=parseClusterDetails(pack.shards[key],pack.revision,pack.region,pack.metadata.worldSize,x,z)
+ const point=data.points.find(p=>p.sampleAxis)
+ assert.ok(point)
+ const coords={x:Math.floor(point.x/256),y:Math.floor(-point.z/256),z:0}
+ const {ctx,calls}=fake()
+ renderClusterTile(ctx,coords,[{points:[point],vegetation:[]}],[point.kind],{worldSize:pack.metadata.worldSize,compactPoints:true,dpr:2})
+ assert.equal(calls.filter(c=>c[0]==='moveTo').length,1)
+ assert.equal(calls.filter(c=>c[0]==='lineTo').length,1)
+ const box=tileWorldBounds(coords)
+ const [a,b]=point.sampleAxis
+ assert.deepEqual(calls.find(c=>c[0]==='moveTo'),['moveTo',a[0]-box.minX,box.maxZ-a[1]])
+ assert.deepEqual(calls.find(c=>c[0]==='lineTo'),['lineTo',b[0]-box.minX,box.maxZ-b[1]])
+ assert.deepEqual(calls.filter(c=>c[0]==='setLineDash'),[['setLineDash',[2,2]],['setLineDash',[]]])
+})

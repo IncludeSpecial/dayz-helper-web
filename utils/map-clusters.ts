@@ -5,7 +5,7 @@ export type ClusterCell = { url: string; count: number }
 export type ClusterRegion = { worldSize: number; cellSize: number; summaryUrl: string; cells: Record<string, ClusterCell>; counts: Counts }
 export type ClusterManifest = { revision: string; schema: 'dayz-ce-clusters-v1'; regions: Record<string, ClusterRegion> }
 export type ClusterSummary = { gridSize: number; cells: Array<{ x: number; z: number } & Counts> }
-export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]]; footprint?: [number, number][][]; straightFootprint?: [number, number][] }>; vegetation: Array<{ x: number; z: number; count: number }> }
+export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]]; footprint?: [number, number][][]; straightFootprint?: [number, number][]; sampleAxis?: [[number,number],[number,number]] }>; vegetation: Array<{ x: number; z: number; count: number }> }
 type RecordValue = Record<string, unknown>
 const record = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value)
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -94,7 +94,22 @@ export function parseClusterDetails(value: unknown, revision: string, region: st
       if (Math.hypot(segment[0][0]-segment[1][0],segment[0][1]-segment[1][1])<.05) return fail()
       straightFootprint=pairs
     }
-    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment, footprint, straightFootprint })
+    let sampleAxis: ClusterDetails['points'][number]['sampleAxis']
+    if (row.sampleAxis !== undefined) {
+      // Only a conservative longitudinal axis of a Chernarus CE sample set,
+      // centred at the actual placement. Local sign/individual sample
+      // coordinates are not asserted, and axes are not network edges.
+      const axis=row.sampleAxis
+      if (region!=='chernarus' || !['path','rail'].includes(String(row.kind)) || segment || footprint || straightFootprint ||
+          !Array.isArray(axis) || axis.length!==2 ||
+          !axis.every(pair=>Array.isArray(pair)&&pair.length===2&&coordinate(pair[0],world)&&coordinate(pair[1],world)&&Math.hypot(pair[0]-Number(row.x),pair[1]-Number(row.z))<=16)) return fail()
+      const [a,b]=axis as [[number,number],[number,number]]
+      if(Math.hypot(a[0]-b[0],a[1]-b[1])<.05 || Math.hypot((a[0]+b[0])/2-Number(row.x),(a[1]+b[1])/2-Number(row.z))>.03)return fail()
+      sampleAxis=[a,b]
+    }
+    // Never accept the obsolete unverified transformed sample points.
+    if(row.samples!==undefined)return fail()
+    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment, footprint, straightFootprint, sampleAxis })
   }
   const vegetation: ClusterDetails['vegetation'] = []
   for (const row of value.vegetation) {

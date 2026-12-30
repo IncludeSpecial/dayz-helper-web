@@ -1,0 +1,55 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
+import ts from 'typescript'
+
+const url = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
+const compile = async path => ts.transpileModule(await readFile(new URL('../utils/' + path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
+const version = url(await compile('dayz-version.ts'))
+const { parseSharedView, buildSharedViewUrl, parsePublicMapLayers, normalizePublicMapLayers, isPublicMapLayer, chernarusCartographicLayers } =
+  await import(url((await compile('map-workspace.ts')).replace("'./dayz-version'", JSON.stringify(version))))
+const base = 'https://team.ne-nas.ru/map'
+const view = { region: 'chernarus', mode: 'schematic', x: 1234.5, z: 5789, zoom: -2.5 }
+const params = values => new URLSearchParams({ region: view.region, mode: view.mode, x: String(view.x), z: String(view.z), zoom: String(view.zoom), ...values })
+
+test('legacy links remain identical and do not request layer overrides', () => {
+  assert.deepEqual(parseSharedView(params({})), view)
+  assert.equal(new URL(buildSharedViewUrl(base, view)).searchParams.has('layers'), false)
+  assert.equal(parseSharedView(params({ x: '16000' })), null)
+  assert.equal(parseSharedView(params({ mode: 'relief' })), null)
+  assert.equal(parseSharedView(params({ zoom: '20' })), null)
+})
+test('selected layers roundtrip canonical ordering and explicit empty selection', () => {
+  assert.ok(chernarusCartographicLayers.includes('natural:sea'))
+  assert.ok(chernarusCartographicLayers.includes('labels:spawn'))
+  const withLayers = { ...view, layers: chernarusCartographicLayers }
+  const link = new URL(buildSharedViewUrl(base, withLayers))
+  assert.deepEqual(parseSharedView(link.searchParams), { ...view, layers: normalizePublicMapLayers(chernarusCartographicLayers) })
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base, { ...view, layers: [] })).searchParams), { ...view, layers: [] })
+  assert.equal(parsePublicMapLayers(new URLSearchParams('layers='))?.length, 0)
+})
+test('invalid layer fields never apply even partially; preserved valid legacy view', () => {
+  for (const raw of ['ce:path,secret-123', 'ce:path,ce:path', 'ce:path,', 'CE:path', ' ce:path', 'ce:path,poi:__proto__', 'a'.repeat(1025), 'poi:water%00']) {
+    assert.equal(parsePublicMapLayers(params({ layers: raw })), undefined, raw)
+    assert.deepEqual(parseSharedView(params({ layers: raw })), view)
+  }
+  assert.equal(parsePublicMapLayers(new URLSearchParams('layers=ce:path&layers=ce:rail')), undefined)
+})
+test('builder strips arbitrary state in both base URL and supplied view', () => {
+  const dirty = { ...view, layers: ['ce:path', 'ce:path', 'poi:water', ' private-marker', { id: 'secret' }, 'route:home'], markers:[{ label:'Camp secret', x:1,z:2 }], route:'privateroute', item:'private item', search:'private query', preferences: { x:'private' } }
+  const result = new URL(buildSharedViewUrl(base + '?secret=abc&markers=camp#secret', dirty))
+  assert.equal(result.hash,'')
+  assert.deepEqual([...result.searchParams.keys()], ['region','mode','x','z','zoom','layers'])
+  assert.deepEqual(parseSharedView(result.searchParams).layers,['ce:path','poi:water'])
+  assert.ok(!result.href.includes('private') && !result.href.includes('secret'))
+})
+test('whitelist covers all published public CE category IDs, no arbitrary names', async () => {
+  for (const region of ['chernarus','livonia','sakhal','nasdara']) {
+    const data=JSON.parse(await readFile(new URL('../public/maps/data/'+region+'.json',import.meta.url)))
+    for (const category of data.categories) assert.ok(isPublicMapLayer('poi:'+category.id),category.id)
+  }
+  assert.equal(isPublicMapLayer('poi:secret'),false)
+  assert.equal(isPublicMapLayer('__proto__'),false)
+  assert.equal(isPublicMapLayer(null),false)
+})

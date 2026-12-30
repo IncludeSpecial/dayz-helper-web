@@ -297,6 +297,122 @@ def transform_segment(local, x, z, angle):
     return [[round(x + lx*s + lz*c, 2), round(z - lx*c + lz*s, 2)] for lx,lz in local]
 
 
+# Chernarus CE stone samples: exact regional export shape + trajectory name.
+# The path/rail model surface itself is NOT contained in the CE files.
+CHERNARUS_SAMPLE_SHAPES = {
+    "PathD10": "dz/structures/roads/parts/path_dirt_10.p3d",
+    "PathD30": "dz/structures/roads/parts/path_dirt_30.p3d",
+    "PathDCurve": "dz/structures/roads/parts/path_dirt_curve.p3d",
+    "PathR10": "dz/structures/roads/parts/path_rock_10.p3d",
+    "PathR30": "dz/structures/roads/parts/path_rock_30.p3d",
+    "PathRCurve": "dz/structures/roads/parts/path_rock_curve.p3d",
+    "Rail1": "dz/structures/rail/tracks/rail_track_25.p3d",
+    "Rail2": "dz/structures/rail/tracks/rail_tracke_25.p3d",
+    "Rail3": "dz/structures/rail/tracks/rail_tracke_40.p3d",
+    "Rail4": "dz/structures/rail/tracks/rail_tracke_l25_5.p3d",
+    "Rail5": "dz/structures/rail/tracks/rail_tracke_r25_5.p3d",
+    "Rail6": "dz/structures/rail/tracks/rail_tracke_l30_20.p3d",
+    "Rail7": "dz/structures/rail/tracks/rail_tracke_r30_20.p3d",
+    "Rail8": "dz/structures/rail/tracks/rail_tracke_l25_10.p3d",
+    "Rail9": "dz/structures/rail/tracks/rail_tracke_r25_10.p3d",
+}
+
+def validated_stone_samples(root):
+    """Return original CE local positions (including Y) sorted only along local X.
+    Strict narrow, monotone sample-cloud test rejects ambiguous shape mappings,
+    duplicate or nonplanar samples and far-off-axis points. No new vertices,
+    fitted width, inferred model endpoints or inter-piece connections.
+    """
+    shape_map, _ = prototype(root)
+    result = {}
+    for name, shape in CHERNARUS_SAMPLE_SHAPES.items():
+        matches = [e for e in root.iter("cluster") if e.get("name")==name]
+        export_matches = [e for e in root.iter("export") if e.get("name")==name]
+        if len(matches)!=1 or len(export_matches)!=1 or shape_map.get(name,"").lower()!=shape:
+            raise ValueError(f"Unverified Chernarus sample class {name}")
+        cl = matches[0]
+        if [e.get("name") for e in cl.findall("de")] != ["TrajectoryStones"]:
+            raise ValueError(f"Unverified Chernarus sample trajectory {name}")
+        containers = cl.findall("container")
+        if len(containers)!=1 or containers[0].get("name")!="road":
+            raise ValueError(f"Unverified Chernarus sample container {name}")
+        try:
+            local = sorted(tuple(map(float,point.attrib["pos"].split())) for point in containers[0].findall("point"))
+        except (KeyError,ValueError):
+            raise ValueError(f"Malformed Chernarus sample position {name}")
+        if (not 3<=len(local)<=9 or any(len(p)!=3 or not all(math.isfinite(v) for v in p) for p in local)
+                or len(set(local))!=len(local)):
+            raise ValueError(f"Malformed Chernarus sample set {name}")
+        xspan=local[-1][0]-local[0][0]
+        if (not 4<=xspan<=30 or max(p[1] for p in local)-min(p[1] for p in local)>.01 or
+                any(abs(p[0])>16 or not 0<=p[1]<=1.5 or abs(p[2])>1.2 for p in local)):
+            raise ValueError(f"Implausible Chernarus sample set {name}")
+        gaps=[b[0]-a[0] for a,b in zip(local,local[1:])]
+        if any(not 1<=d<=10 for d in gaps):
+            raise ValueError(f"Unordered Chernarus sample set {name}")
+        slopes=[abs(b[2]-a[2])/d for a,b,d in zip(local,local[1:],gaps)]
+        if max(slopes)>.4:
+            raise ValueError(f"Nonlinear Chernarus sample set {name}")
+        result[name]={"shape":shape, "kind":"path" if name.startswith("Path") else "rail",
+                      "trajectory":"TrajectoryStones", "container":"road", "localPositions":local,
+                      "localXSpanM":round(xspan,6), "maxAbsLocalZM":max(abs(p[2]) for p in local),
+                      "maxStepSlope":round(max(slopes),6)}
+    return result
+
+
+def centred_sample_axis(local_x_span, x, z, angle):
+    """Undirected schematic axis only. CE a is the empirical longitudinal
+    bearing from +X for these Chernarus cluster types. Handedness and direction
+    of the native local samples are not documented. Use the measured span,
+    centered at the real CE anchor, not individual world sample positions.
+    """
+    half=local_x_span/2
+    a=math.radians(angle)
+    return [[round(x+d*math.cos(a),2),round(z+d*math.sin(a),2)] for d in (-half,half)]
+
+
+def sample_axis_evidence(placements):
+    """Nearest independent same-kind anchor bearings validate an AXIS only.
+    No neighboring origin is used to extend, connect or position a feature.
+    Distances restricted to 6–60 m to avoid duplicates and remote clusters.
+    """
+    import statistics
+    grid=collections.defaultdict(list)
+    for i,(kind,x,z,a) in enumerate(placements):
+        grid[kind,math.floor(x/60),math.floor(z/60)].append(i)
+    residuals=collections.defaultdict(list)
+    for i,(kind,x,z,a) in enumerate(placements):
+        ix,iz=math.floor(x/60),math.floor(z/60)
+        best=None
+        for dx in (-1,0,1):
+            for dz in (-1,0,1):
+                for j in grid[kind,ix+dx,iz+dz]:
+                    if j==i:
+                        continue
+                    _,px,pz,_=placements[j]
+                    d=math.hypot(px-x,pz-z)
+                    if 6<=d<=60 and (best is None or d<best[0]):
+                        best=(d,px-x,pz-z)
+        if best:
+            d,dx,dz=best
+            a=math.radians(a)
+            direct=math.degrees(math.acos(min(1,abs((dx*math.cos(a)+dz*math.sin(a))/d))))
+            residuals[kind].append(direct)
+    result={}
+    for kind in ("path","rail"):
+        values=residuals[kind]
+        if len(values)<100:
+            raise ValueError(f"Too few same-kind Chernarus {kind} neighbors for axial validation")
+        direct=statistics.median(values)
+        previous=statistics.median([90-v for v in values])
+        if not (direct<15 and previous>75):
+            raise ValueError(f"Chernarus {kind} direct-a axial hypothesis failed")
+        result[kind]={"neighborCount":len(values),"directMedianDegrees":round(direct,3),
+                      "perpendicularMedianDegrees":round(previous,3),
+                      "within20Fraction":round(sum(v<=20 for v in values)/len(values),5)}
+    return result
+
+
 def grid_lower(value, size, step):
     return min(math.floor(value / step), math.ceil(size / step) - 1) * step
 
@@ -322,6 +438,11 @@ def process_region(region, args, expected, prototypes, model_cache):
     footprint_count = 0
     footprint_models = {}
     sources = region_xml_names(folder,last)
+    sample_models = validated_stone_samples(ET.fromstring(read_verified(args.source_dir,sources[0],expected))) if region=="chernarus" else {}
+    sample_count = 0
+    sample_placement_count = 0
+    sample_counts = collections.Counter()
+    sample_anchors = []
     for rel in sources[1:]:
         for e in ET.fromstring(read_verified(args.source_dir, rel, expected)).findall("group"):
             raw_count += 1
@@ -382,6 +503,20 @@ def process_region(region, args, expected, prototypes, model_cache):
                                 if all(0<=coord<=size for p in ring for coord in p) and len(set(map(tuple,ring[:-1])))==4:
                                     point["straightFootprint"]=ring
                                     straight_footprint_count+=1
+            if name in sample_models:
+                proof=sample_models[name]
+                if kind!=proof["kind"] or point.get("segment") or point.get("footprint") or point.get("straightFootprint"):
+                    raise ValueError(f"Unexpected sample class/geometry {name}")
+                axis=centred_sample_axis(proof["localXSpanM"],x,z,angle)
+                if all(0<=coord<=size for p in axis for coord in p) and axis[0]!=axis[1]:
+                    point["sampleAxis"]=axis
+                    sample_count+=len(proof["localPositions"])
+                    sample_placement_count+=1
+                    sample_counts[kind]+=len(proof["localPositions"])
+                    sample_anchors.append((kind,x,z,angle))
+                else:
+                    # No clipped, extrapolated, or partial sample traces.
+                    raise ValueError(f"Sample axis outside world or duplicate {name}")
             detail_points[cell].append(point)
     cells={}
     shards={}
@@ -396,6 +531,10 @@ def process_region(region, args, expected, prototypes, model_cache):
     metadata={"worldSize":size,"cellSize":CELL_SIZE,"summaryUrl":f"/maps/clusters/{region}/summary.json","cells":cells,
               "counts":{k:counts[k] for k in KINDS},"rawCount":raw_count,"excluded":dict(excluded),"segmentCount":segment_count,"footprintCount":footprint_count,"straightFootprintCount":straight_footprint_count,
               "sourceFiles":[{"path":p,"gitBlobSha1":expected[p]} for p in sources]}
+    if sample_models:
+        metadata.update({"sampleCount":sample_count,"samplePlacementCount":sample_placement_count,
+                         "sampleCounts":dict(sample_counts),"sampleModels":sample_models,
+                         "sampleGeometry":"centred-longitudinal-axis-v1","sampleAxisEvidence":sample_axis_evidence(sample_anchors)})
     if model_sources:
         metadata.update({"roadModelRevision":MISC_REVISION,"roadModels":[model_sources[p] for p in sorted(model_sources)],"segmentModels":segment_models,"footprintModels":footprint_models})
     assert raw_count == sum(counts.values()) + sum(excluded.values())
@@ -414,6 +553,7 @@ def main():
     parser.add_argument("--source-dir",type=Path,required=True,help="Directory containing pinned CE tree.json and official XMLs")
     parser.add_argument("--misc-repo",type=Path,help="Official ADPL-SA DayZ-Misc Git repository with pinned source revision")
     parser.add_argument("--output-dir",type=Path,default=Path("data/cluster-packs"))
+    parser.add_argument("--region",choices=REGIONS,help="Rebuild one region only, preserving hash-verified existing packs")
     args=parser.parse_args()
     args.output_dir.mkdir(parents=True,exist_ok=True)
     tree=json.loads((args.source_dir/"tree.json").read_text())
@@ -432,7 +572,19 @@ def main():
     if args.misc_repo:
         subprocess.run(["git","-C",str(args.misc_repo),"cat-file","-e",MISC_REVISION+"^{commit}"],check=True)
     model_cache={}
-    pack_hashes={region:process_region(region,args,expected,prototypes,model_cache) for region in REGIONS}
+    if args.region:
+        # Verify all existing region packs before changing the requested one; all
+        # prototype XMLs are still needed to preserve cross-region fallback logic.
+        old_index=json.loads((args.output_dir/"index.json").read_text())
+        if old_index.get("schema")!=SCHEMA or old_index.get("revision")!=REVISION or set(old_index["packSha256"])!=set(REGIONS):
+            raise ValueError("Invalid existing pack index for single-region regeneration")
+        pack_hashes=old_index["packSha256"].copy()
+        for region,digest in pack_hashes.items():
+            if hashlib.sha256((args.output_dir/f"{region}.json.gz").read_bytes()).hexdigest()!=digest:
+                raise ValueError(f"Existing cluster pack hash mismatch: {region}")
+        pack_hashes[args.region]=process_region(args.region,args,expected,prototypes,model_cache)
+    else:
+        pack_hashes={region:process_region(region,args,expected,prototypes,model_cache) for region in REGIONS}
     (args.output_dir/"index.json").write_bytes(compact({"schema":SCHEMA,"revision":REVISION,
       "license":"ADPL-SA","source":["https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/"+REVISION,
       "https://github.com/BohemiaInteractive/DayZ-Misc/tree/"+MISC_REVISION],"packSha256":pack_hashes})+b"\n")

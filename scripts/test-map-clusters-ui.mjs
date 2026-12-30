@@ -56,10 +56,12 @@ test('straight footprint is a bounded closed rectangle and may coexist only with
 })
 test('all generated straight model rings parse without geometry loss',async()=>{
  const {gunzipSync}=await import('node:zlib')
+ const expectedPinned={livonia:7868,sakhal:1299,nasdara:7777}
  let total=0
  for (const region of ['chernarus','livonia','sakhal','nasdara']) {
   const pack=JSON.parse(gunzipSync(await readFile(new URL('../data/cluster-packs/'+region+'.json.gz',import.meta.url))))
-  if (pack.metadata.straightFootprintCount===undefined) continue
+  assert.equal(pack.revision,'7d5a0298ed1382d36e1d95c86f4b88b981961a5f','Update the pinned integration expectations when refreshing CE')
+  assert.ok(Number.isInteger(pack.metadata.straightFootprintCount),`Missing straight footprints count in ${region}`)
   let count=0
   for (const [key,shard] of Object.entries(pack.shards)) {
    const [x,z]=key.split(':').map(Number)
@@ -67,9 +69,21 @@ test('all generated straight model rings parse without geometry loss',async()=>{
    count+=result.points.filter(p=>p.straightFootprint).length
   }
   assert.equal(count,pack.metadata.straightFootprintCount)
-  total+=count
+  if (region in expectedPinned) assert.equal(count,expectedPinned[region],`Pinned ${region} geometry lost`)
+  if(region!=='chernarus') total+=count
  }
- // Previous source packs do not contain this field; integration of the new
- // source pack must report the complete counts in its build manifest.
- assert.ok(total===0 || total===16944)
+ // Legacy compatibility is covered by the fixture above, not by accepting
+ // an empty committed release pack. Chernarus may gain licensed geometry.
+ assert.equal(total,16944)
+})
+test('Chernarus CE sample axis accepts only a centred bounded path/rail pair',()=>{
+ const base={revision:'fixture',region:'chernarus',cellX:1,cellZ:1,points:[],vegetation:[]}
+ const point={x:3000,z:3000,kind:'rail',name:'Rail1',sampleAxis:[[2998,3000],[3002,3000]]}
+ const parse=points=>parseClusterDetails({...base,points},'fixture','chernarus',4096,1,1)
+ assert.deepEqual(parse([point]).points[0].sampleAxis,point.sampleAxis)
+ assert.throws(()=>parse([{...point,sampleAxis:[[2998,3000],[3001,3000]]}]))
+ assert.throws(()=>parse([{...point,kind:'fruit'}]))
+ assert.throws(()=>parse([{...point,sampleAxis:[[2950,3000],[3050,3000]]}]))
+ assert.throws(()=>parse([{...point,samples:[[2998,3000],[3000,3000],[3002,3000]]}]))
+ assert.throws(()=>parseClusterDetails({...base,region:'livonia',points:[point]},'fixture','livonia',4096,1,1))
 })
