@@ -1,0 +1,681 @@
+{
+  "schema": "dayz-craft-recipes-v1",
+  "gameBuild": "1.30.164484",
+  "scriptRevision": "128487",
+  "sourceRevision": "806f1085c4f350b96ea2adfb314d16738f634659",
+  "sourceDate": "2026-12-15T11:30:32Z",
+  "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/tree/806f1085c4f350b96ea2adfb314d16738f634659",
+  "license": "DPL",
+  "licenseUrl": "https://www.bohemia.net/community/licenses/dayz-public-license-dpl",
+  "attribution": "© BOHEMIA INTERACTIVE a.s. — DayZ Public License (DPL), non-commercial DayZ-only use. Curated adaptation; unaffiliated.",
+  "registrationUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/pluginrecipesmanagerbase.c",
+  "recipes": [
+    {
+      "id": "craftcourierbag",
+      "title": "Сумка из мешковины",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "BurlapSack"
+          ],
+          "label": "Мешок из мешковины"
+        },
+        {
+          "classes": [
+            "Rope"
+          ],
+          "label": "Верёвка"
+        }
+      ],
+      "results": [
+        {
+          "className": "CourierBag",
+          "label": "Сумка из мешковины"
+        }
+      ],
+      "notes": [],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftcourierbag.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftcourierbag.c"
+    },
+    {
+      "id": "craftimprovisedbag",
+      "title": "Самодельный рюкзак",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "WoodenStick"
+          ],
+          "label": "3 короткие палки"
+        },
+        {
+          "classes": [
+            "CourierBag"
+          ],
+          "label": "Сумка из мешковины"
+        }
+      ],
+      "results": [
+        {
+          "className": "ImprovisedBag",
+          "label": "Самодельный рюкзак"
+        }
+      ],
+      "notes": [
+        "Сумка должна быть пустой."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftimprovisedbag.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftimprovisedbag.c"
+    },
+    {
+      "id": "craftdrysackbag",
+      "title": "Рюкзак из гермомешка",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "WaterproofBag_ColorBase"
+          ],
+          "label": "Гермомешок"
+        },
+        {
+          "classes": [
+            "Rope"
+          ],
+          "label": "Верёвка"
+        }
+      ],
+      "results": [
+        {
+          "className": "DrysackBag_",
+          "label": "Рюкзак из гермомешка (цветовой вариант)"
+        }
+      ],
+      "notes": [
+        "Гермомешок должен быть пустым; класс результата дополняется цветом."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftdrysackbag.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftdrysackbag.c"
+    },
+    {
+      "id": "craftleathercourierbag",
+      "title": "Меховая сумка",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "WildboarPelt"
+          ],
+          "label": "Шкура кабана"
+        },
+        {
+          "classes": [
+            "Rope"
+          ],
+          "label": "Верёвка"
+        }
+      ],
+      "results": [
+        {
+          "className": "FurCourierBag",
+          "label": "Меховая сумка"
+        }
+      ],
+      "notes": [],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftleathercourierbag.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftleathercourierbag.c"
+    },
+    {
+      "id": "craftleatherbelt",
+      "title": "Кожаный пояс",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "LizardPelt"
+          ],
+          "label": "Шкура ящерицы"
+        },
+        {
+          "classes": [
+            "LeatherSewingKit"
+          ],
+          "label": "Набор для шитья кожи"
+        }
+      ],
+      "results": [
+        {
+          "className": "LeatherBelt_Lizard",
+          "label": "Кожаный пояс"
+        }
+      ],
+      "notes": [
+        "Наличие предметов зависит от региона и настроек сервера."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftleatherbelt.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftleatherbelt.c"
+    },
+    {
+      "id": "craftleatherhippack",
+      "title": "Поясная кожаная сумка",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "LizardPelt"
+          ],
+          "label": "Шкура ящерицы"
+        },
+        {
+          "classes": [
+            "LeatherSewingKit"
+          ],
+          "label": "Набор для шитья кожи"
+        }
+      ],
+      "results": [
+        {
+          "className": "LeatherHippack_Lizard",
+          "label": "Поясная кожаная сумка"
+        }
+      ],
+      "notes": [
+        "Наличие предметов зависит от региона и настроек сервера."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftleatherhippack.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftleatherhippack.c"
+    },
+    {
+      "id": "craftleathersack",
+      "title": "Кожаный мешок",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "TannedLeather"
+          ],
+          "label": "Выделанная кожа"
+        },
+        {
+          "classes": [
+            "LeatherSewingKit"
+          ],
+          "label": "Набор для шитья кожи"
+        }
+      ],
+      "results": [
+        {
+          "className": "LeatherSack_Brown",
+          "label": "Кожаный мешок"
+        }
+      ],
+      "notes": [
+        "Скрипт уменьшает количество кожи и ресурс набора; точное требование зависит от предмета."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftleathersack.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftleathersack.c"
+    },
+    {
+      "id": "craftwaterskin",
+      "title": "Кожаный бурдюк",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "TannedLeather"
+          ],
+          "label": "Выделанная кожа"
+        },
+        {
+          "classes": [
+            "LeatherSewingKit"
+          ],
+          "label": "Набор для шитья кожи"
+        }
+      ],
+      "results": [
+        {
+          "className": "Waterskin_Natural",
+          "label": "Бурдюк для воды"
+        }
+      ],
+      "notes": [
+        "Создание ёмкости не означает, что она заполнена безопасной водой."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftwaterskin.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftwaterskin.c"
+    },
+    {
+      "id": "craftarmbandrag",
+      "title": "Белая нарукавная повязка",
+      "category": "equipment",
+      "ingredients": [
+        {
+          "classes": [
+            "Rag"
+          ],
+          "label": "Тряпка"
+        },
+        {
+          "classes": [
+            "SewingKit"
+          ],
+          "label": "Швейный набор"
+        }
+      ],
+      "results": [
+        {
+          "className": "Armband_White",
+          "label": "Белая повязка"
+        }
+      ],
+      "notes": [],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftarmbandrag.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftarmbandrag.c"
+    },
+    {
+      "id": "craftwoodencrate",
+      "title": "Деревянный ящик",
+      "category": "tools",
+      "ingredients": [
+        {
+          "classes": [
+            "WoodenPlank"
+          ],
+          "label": "8 досок"
+        },
+        {
+          "classes": [
+            "Nail"
+          ],
+          "label": "16 гвоздей"
+        }
+      ],
+      "results": [
+        {
+          "className": "WoodenCrate",
+          "label": "Деревянный ящик"
+        }
+      ],
+      "notes": [],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftwoodencrate.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftwoodencrate.c"
+    },
+    {
+      "id": "craftfishingrod",
+      "title": "Самодельная удочка",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "Rope"
+          ],
+          "label": "Верёвка"
+        },
+        {
+          "classes": [
+            "LongWoodenStick"
+          ],
+          "label": "Длинная палка"
+        }
+      ],
+      "results": [
+        {
+          "className": "ImprovisedFishingRod",
+          "label": "Самодельная удочка"
+        }
+      ],
+      "notes": [
+        "Палка должна быть без вложений; показан один безопасный вариант ингредиента."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftfishingrod.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftfishingrod.c"
+    },
+    {
+      "id": "craftcookingstand",
+      "title": "Подставка для готовки",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "WoodenStick"
+          ],
+          "label": "2 короткие палки"
+        },
+        {
+          "classes": [
+            "LongWoodenStick"
+          ],
+          "label": "Длинная палка"
+        }
+      ],
+      "results": [
+        {
+          "className": "CookingStand",
+          "label": "Подставка для готовки"
+        }
+      ],
+      "notes": [
+        "Длинная палка должна быть без вложений."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftcookingstand.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftcookingstand.c"
+    },
+    {
+      "id": "craftwoodenplank",
+      "title": "Изготовление досок",
+      "category": "tools",
+      "ingredients": [
+        {
+          "classes": [
+            "WoodenLog"
+          ],
+          "label": "Бревно"
+        },
+        {
+          "classes": [
+            "Hacksaw",
+            "HandSaw"
+          ],
+          "label": "Ножовка или ручная пила"
+        }
+      ],
+      "results": [
+        {
+          "className": "WoodenPlank",
+          "label": "4 доски"
+        }
+      ],
+      "notes": [],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftwoodenplank.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftwoodenplank.c"
+    },
+    {
+      "id": "cutoutpepperseeds",
+      "title": "Семена перца",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "GreenBellPepper"
+          ],
+          "label": "Перец"
+        },
+        {
+          "classes": [
+            "KitchenKnife"
+          ],
+          "label": "Кухонный нож"
+        }
+      ],
+      "results": [
+        {
+          "className": "PepperSeeds",
+          "label": "Семена перца"
+        }
+      ],
+      "notes": [
+        "Овощ не должен быть заморожен. Количество семян случайно и зависит от остатка и стадии обработки; может быть нулевым."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/cutoutpepperseeds.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/cutoutpepperseeds.c"
+    },
+    {
+      "id": "cutoutpumpkinseeds",
+      "title": "Подготовка тыквы",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "Pumpkin"
+          ],
+          "label": "Тыква"
+        },
+        {
+          "classes": [
+            "KitchenKnife"
+          ],
+          "label": "Кухонный нож"
+        }
+      ],
+      "results": [
+        {
+          "className": "PumpkinSeeds",
+          "label": "Семена тыквы"
+        },
+        {
+          "className": "SlicedPumpkin",
+          "label": "2 игровых ломтика (количество зависит от состояния и остатка тыквы)"
+        }
+      ],
+      "notes": [
+        "Тыква не должна быть заморожена. Количество семян случайно и зависит от стадии обработки; может быть нулевым."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/cutoutpumpkinseeds.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/cutoutpumpkinseeds.c"
+    },
+    {
+      "id": "cutouttomatoseeds",
+      "title": "Семена томата",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "Tomato"
+          ],
+          "label": "Помидор"
+        },
+        {
+          "classes": [
+            "KitchenKnife"
+          ],
+          "label": "Кухонный нож"
+        }
+      ],
+      "results": [
+        {
+          "className": "TomatoSeeds",
+          "label": "Семена томата"
+        }
+      ],
+      "notes": [
+        "Овощ не должен быть заморожен. Количество семян случайно и зависит от остатка и стадии обработки; может быть нулевым."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/cutouttomatoseeds.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/cutouttomatoseeds.c"
+    },
+    {
+      "id": "cutoutzucchiniseeds",
+      "title": "Семена кабачка",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "Zucchini"
+          ],
+          "label": "Кабачок"
+        },
+        {
+          "classes": [
+            "KitchenKnife"
+          ],
+          "label": "Кухонный нож"
+        }
+      ],
+      "results": [
+        {
+          "className": "ZucchiniSeeds",
+          "label": "Семена кабачка"
+        }
+      ],
+      "notes": [
+        "Овощ не должен быть заморожен. Количество семян случайно и зависит от остатка и стадии обработки; может быть нулевым."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/cutoutzucchiniseeds.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/cutoutzucchiniseeds.c"
+    },
+    {
+      "id": "peelpotato",
+      "title": "Очистка картофеля",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "PotatoSeed"
+          ],
+          "label": "Картофель для посадки"
+        },
+        {
+          "classes": [
+            "KitchenKnife"
+          ],
+          "label": "Кухонный нож"
+        }
+      ],
+      "results": [
+        {
+          "className": "Potato",
+          "label": "Очищенный картофель"
+        }
+      ],
+      "notes": [],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/peelpotato.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/peelpotato.c"
+    },
+    {
+      "id": "opencan",
+      "title": "Открытие консервов",
+      "category": "food",
+      "ingredients": [
+        {
+          "classes": [
+            "BakedBeansCan",
+            "PeachesCan",
+            "TacticalBaconCan",
+            "SpaghettiCan",
+            "SardinesCan"
+          ],
+          "label": "Одна закрытая банка из списка"
+        },
+        {
+          "classes": [
+            "CanOpener"
+          ],
+          "label": "Консервный нож"
+        }
+      ],
+      "results": [],
+      "notes": [
+        "Изменяется тип/состояние банки; новый класс выбирается отдельной игровой функцией. Банка не должна быть заморожена."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/opencan.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/opencan.c"
+    },
+    {
+      "id": "craftrag",
+      "title": "Получение тряпок",
+      "category": "medical",
+      "ingredients": [
+        {
+          "classes": [
+            "KitchenKnife"
+          ],
+          "label": "Кухонный нож"
+        },
+        {
+          "classes": [
+            "Inventory_Base"
+          ],
+          "label": "Предмет одежды, разрешённый конфигурацией для разрезания"
+        }
+      ],
+      "results": [
+        {
+          "className": "Rag",
+          "label": "Тряпки"
+        }
+      ],
+      "notes": [
+        "Точное количество зависит от config ragQuantity предмета. Не вся одежда разрешена. Это игровой предмет, не инструкция по реальной медицинской помощи."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/craftrag.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/craftrag.c"
+    },
+    {
+      "id": "repairwithsewingkit",
+      "title": "Ремонт одежды швейным набором",
+      "category": "repair",
+      "ingredients": [
+        {
+          "classes": [
+            "SewingKit"
+          ],
+          "label": "Швейный набор"
+        },
+        {
+          "classes": [
+            "Inventory_Base"
+          ],
+          "label": "Совместимый предмет одежды"
+        }
+      ],
+      "results": [],
+      "notes": [
+        "Результат — изменяется существующий предмет. PluginRepairing проверяет совместимость и возможность ремонта крафтом; полный список предметов в этом рецепте не задан."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/repairwithsewingkit.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/repairwithsewingkit.c"
+    },
+    {
+      "id": "repairwithleathersewingkit",
+      "title": "Ремонт кожаной экипировки",
+      "category": "repair",
+      "ingredients": [
+        {
+          "classes": [
+            "LeatherSewingKit"
+          ],
+          "label": "Набор для шитья кожи"
+        },
+        {
+          "classes": [
+            "Inventory_Base"
+          ],
+          "label": "Совместимая кожаная экипировка"
+        }
+      ],
+      "results": [],
+      "notes": [
+        "Результат — изменяется существующий предмет. Проверка совместимости и расход ресурса выполняется игровым PluginRepairing."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/repairwithleathersewingkit.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/repairwithleathersewingkit.c"
+    },
+    {
+      "id": "repairwithtirekit",
+      "title": "Ремонт шины",
+      "category": "repair",
+      "ingredients": [
+        {
+          "classes": [
+            "TireRepairKit"
+          ],
+          "label": "Набор ремонта шин"
+        },
+        {
+          "classes": [
+            "Inventory_Base"
+          ],
+          "label": "Совместимая игровая шина"
+        }
+      ],
+      "results": [],
+      "notes": [
+        "Результат — изменяется существующий предмет. Допустимость и расход определяются игровым PluginRepairing."
+      ],
+      "sourcePath": "scripts/4_world/classes/recipes/recipes/repairwithtirekit.c",
+      "sourceUrl": "https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/classes/recipes/recipes/repairwithtirekit.c"
+    }
+  ]
+}

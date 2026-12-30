@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "region": "sakhal",
+  "kind": "reference",
+  "points": [
+    {
+      "id": "reference-1",
+      "label": "Volcano",
+      "x": 10027.62,
+      "y": 557.06,
+      "z": 12094.57
+    },
+    {
+      "id": "reference-3",
+      "label": "Noglikovo-Airport",
+      "x": 7013.0,
+      "y": 0.0,
+      "z": 7447.0
+    },
+    {
+      "id": "reference-4",
+      "label": "Noglikovo-Residential",
+      "x": 7603.66,
+      "y": 2.61,
+      "z": 7844.86
+    },
+    {
+      "id": "reference-5",
+      "label": "Petropavlovsk-Harbour",
+      "x": 5396.540527,
+      "y": 2.8025,
+      "z": 10205.130859
+    },
+    {
+      "id": "reference-6",
+      "label": "Petropavlovsk-Residential",
+      "x": 5638.29,
+      "y": 11.13,
+      "z": 11047.15
+    },
+    {
+      "id": "reference-7",
+      "label": "Severomorsk",
+      "x": 9538.12,
+      "y": 2.38,
+      "z": 13538.91
+    },
+    {
+      "id": "reference-8",
+      "label": "Rudnogorsk",
+      "x": 13490.02,
+      "y": 2.66,
+      "z": 11949.98
+    },
+    {
+      "id": "reference-9",
+      "label": "Hot-springs",
+      "x": 8898.74,
+      "y": 44.29,
+      "z": 10879.75
+    },
+    {
+      "id": "reference-10",
+      "label": "Shumnoye",
+      "x": 14484.32,
+      "y": 2.02,
+      "z": 8905.52
+    },
+    {
+      "id": "reference-11",
+      "label": "Radar",
+      "x": 12874.84,
+      "y": 275.69,
+      "z": 9443.86
+    },
+    {
+      "id": "reference-12",
+      "label": "Sakhalag",
+      "x": 12093.74,
+      "y": 179.49,
+      "z": 9701.8
+    },
+    {
+      "id": "reference-14",
+      "label": "Warhead-bunker",
+      "x": 2596.66,
+      "y": 17.05,
+      "z": 5989.02
+    },
+    {
+      "id": "reference-15",
+      "label": "Submarine-base",
+      "x": 3220.92,
+      "y": 1.73,
+      "z": 7337.75
+    },
+    {
+      "id": "reference-16",
+      "label": "Bridge",
+      "x": 4338.83,
+      "y": 4.15,
+      "z": 8886.49
+    }
+  ]
+}

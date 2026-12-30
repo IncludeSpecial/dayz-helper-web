@@ -250,3 +250,4 @@
 @media(max-width:640px) { .workspace-grid{grid-template-columns:minmax(0,1fr)} .workspace-search{width:100%;justify-content:center} }
 .field-card__image--three { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .field-card__tile--radio { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-radio.webp'),linear-gradient(135deg,#454a38,#25281e);background-size:100% 100%,cover,100% 100%; }
+.field-card__tile--craft { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-craft.webp'),linear-gradient(135deg,#454a38,#25281e);background-size:100% 100%,cover,100% 100%; }

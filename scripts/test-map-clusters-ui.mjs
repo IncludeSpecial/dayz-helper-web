@@ -33,3 +33,16 @@ test('only explicit verified path segments accepted, no invented geometry',()=>{
  assert.throws(()=>parseClusterDetails({...valid,points:[{...valid.points[0],kind:'rail'}]},'fixture','chernarus',4096,1,1))
  assert.throws(()=>parseClusterDetails({...valid,points:[{...valid.points[0],segment:[[0,0],[10000,3000]]}]},'fixture','chernarus',4096,1,1))
 })
+test('curved road footprint accepts only bounded closed single-model exterior, keeps old data',()=>{
+ const footprint=[[[3000,3000],[3010,3002],[3012,3010],[3002,3010],[3000,3000]]]
+ const point={x:3000,z:3000,kind:'path',name:'curve',footprint}
+ const valid={revision:'fixture',region:'chernarus',cellX:1,cellZ:1,points:[point],vegetation:[]}
+ const parse=points=>parseClusterDetails({...valid,points},'fixture','chernarus',4096,1,1)
+ assert.deepEqual(parse([point]).points[0].footprint,footprint)
+ assert.equal(parse([{...point,footprint:undefined}]).points[0].name,'curve')
+ assert.throws(()=>parse([{...point,kind:'fruit'}]))
+ assert.throws(()=>parse([{...point,segment:[[3000,3000],[3010,3000]]}]))
+ assert.throws(()=>parse([{...point,footprint:[footprint[0].slice(0,-1)]}]))
+ assert.throws(()=>parse([{...point,footprint:[[[3000,3000],[3090,3000],[3010,3010],[3000,3000]]]}]))
+ assert.throws(()=>parse([{...point,footprint:[[[3000,3000],[3010,3000],[3020,3000],[3000,3000]]]}]))
+})

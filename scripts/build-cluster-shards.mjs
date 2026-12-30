@@ -38,6 +38,9 @@ for (const region of regions) {
     if (!Number.isInteger(meta.counts[kind]) || meta.counts[kind] < 0 ||
         meta.counts[kind] !== pack.summary.cells.reduce((sum,c)=>sum+c[kind],0)) throw new Error('Cluster summary count mismatch')
   }
+  const models = new Map((meta.roadModels ?? []).map(model => [model.path,model]))
+  let footprints = 0
+  if (!Number.isInteger(meta.footprintCount) || meta.footprintCount < 0) throw new Error('Invalid footprint count')
   const summaryBytes = json(pack.summary)
   payloads.set(region+'/summary.json',summaryBytes)
   const cells = {}
@@ -50,11 +53,44 @@ for (const region of regions) {
     if (!shard || shard.region!==region || shard.revision!==index.revision || shard.cellX!==x || shard.cellZ!==z ||
       !Array.isArray(shard.points) || !Array.isArray(shard.vegetation) ||
       cell.count!==shard.points.length+shard.vegetation.reduce((sum,v)=>sum+v.count,0)) throw new Error('Cluster shard metadata mismatch')
+    for (const point of shard.points) {
+      if (!Object.hasOwn(point,'footprint')) continue
+      footprints++
+      const model = models.get(meta.footprintModels?.[point.name])
+      const proof = model?.topology
+      if (point.kind!=='path' || point.segment || !model || !/^[a-f0-9]{64}$/.test(model.sha256) ||
+          !/^[a-f0-9]{40}$/.test(model.gitBlobSha1) || proof?.resolution!==0 ||
+          !Number.isInteger(proof.boundaryVertexCount) || proof.boundaryVertexCount<6 || proof.boundaryVertexCount>64 ||
+          !Number.isInteger(proof.vertexCount) || proof.vertexCount<proof.boundaryVertexCount ||
+          !Number.isInteger(proof.faceCount) || proof.faceCount<2 ||
+          !Number.isFinite(proof.areaM2) || proof.areaM2<=0 ||
+          !Array.isArray(point.footprint) || point.footprint.length!==1 ||
+          !Array.isArray(model.localFootprint) || model.localFootprint.length!==1 ||
+          ![point.x,point.z,point.a].every(Number.isFinite)) throw new Error('Invalid footprint model')
+      const ring=point.footprint[0],local=model.localFootprint[0]
+      if (!Array.isArray(ring)||!Array.isArray(local)||ring.length!==proof.boundaryVertexCount+1||local.length!==ring.length)
+        throw new Error('Invalid footprint boundary count')
+      const a=point.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
+      const unique=new Set()
+      for(let i=0;i<ring.length;i++){
+        const pair=ring[i],sourcePair=local[i]
+        if(!Array.isArray(pair)||pair.length!==2||!pair.every(v=>Number.isFinite(v)&&v>=0&&v<=meta.worldSize)||
+           !Array.isArray(sourcePair)||sourcePair.length!==2||!sourcePair.every(Number.isFinite)||
+           Math.hypot(...sourcePair)>40) throw new Error('Invalid footprint vertex')
+        const [lx,lz]=sourcePair
+        if(Math.hypot(pair[0]-(point.x+lx*s+lz*c),pair[1]-(point.z-lx*c+lz*s))>=.025)
+          throw new Error('Footprint projection mismatch')
+        if(i<ring.length-1)unique.add(JSON.stringify(pair))
+      }
+      if(unique.size!==ring.length-1||ring.at(-1)[0]!==ring[0][0]||ring.at(-1)[1]!==ring[0][1]||
+         local.at(-1)[0]!==local[0][0]||local.at(-1)[1]!==local[0][1]) throw new Error('Invalid footprint closure')
+    }
     const content = json(shard)
     payloads.set(region+'/x'+x+'/z'+z+'.json',content)
     cells[key] = {...cell,sha256:sha256(content)}
     generated++
   }
+  if (footprints!==meta.footprintCount) throw new Error('Cluster footprint count mismatch')
   regionManifest[region] = {...meta,summarySha256:sha256(summaryBytes),cells}
 }
 payloads.set('manifest.json',json({

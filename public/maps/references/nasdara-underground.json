@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "region": "nasdara",
+  "kind": "underground",
+  "points": [
+    {
+      "id": "underground-1",
+      "label": "HWTunnel_EastEntrance_Outter",
+      "x": 5709.465,
+      "y": 250.065,
+      "z": 5679.744
+    },
+    {
+      "id": "underground-3",
+      "label": "HWTunnel_NorthWestEntrance_Tunnel_Outter",
+      "x": 5413.725,
+      "y": 249.949,
+      "z": 5600.46
+    },
+    {
+      "id": "underground-5",
+      "label": "HWTunnel_SouthWestEntrance_Outter",
+      "x": 5430.433,
+      "y": 250.148,
+      "z": 5577.127
+    },
+    {
+      "id": "underground-19",
+      "label": "HWTunnel_WestEntrance_Tunnel_Outter",
+      "x": 5679.392,
+      "y": 250.86,
+      "z": 5652.941
+    },
+    {
+      "id": "underground-20",
+      "label": "HWTunnel_WestEntrance_Tunnel_Outter2",
+      "x": 5609.176,
+      "y": 250.363,
+      "z": 5650.721
+    },
+    {
+      "id": "underground-24",
+      "label": "HWTunnel_EastEntrance_Outter",
+      "x": 5379.137,
+      "y": 249.808,
+      "z": 5576.791
+    },
+    {
+      "id": "underground-26",
+      "label": "HWTunnel_EastEntrance_Outter_2",
+      "x": 5396.388,
+      "y": 249.729,
+      "z": 5551.854
+    },
+    {
+      "id": "underground-28",
+      "label": "HWTunnel_WestEntrance_Outter3",
+      "x": 5748.487,
+      "y": 249.447,
+      "z": 5676.845
+    },
+    {
+      "id": "underground-57",
+      "label": "bunker_basement_outter_0004",
+      "x": 9170.779,
+      "y": 217.391,
+      "z": 11944.013
+    },
+    {
+      "id": "underground-61",
+      "label": "bunker_basement_outter_0008",
+      "x": 7213.297,
+      "y": 191.478,
+      "z": 5708.008
+    },
+    {
+      "id": "underground-65",
+      "label": "bunker_basement_outter_0012",
+      "x": 11200.511,
+      "y": 183.112,
+      "z": 9663.758
+    },
+    {
+      "id": "underground-69",
+      "label": "bunker_basement_outter_0016",
+      "x": 10050.373,
+      "y": 158.518,
+      "z": 4463.276
+    },
+    {
+      "id": "underground-73",
+      "label": "bunker_basement_outter_0020",
+      "x": 10222.065,
+      "y": 168.284,
+      "z": 4728.054
+    },
+    {
+      "id": "underground-77",
+      "label": "bunker_basement_outter_0024",
+      "x": 6799.763,
+      "y": 250.904,
+      "z": 10513.191
+    },
+    {
+      "id": "underground-81",
+      "label": "bunker_basement_outter_0028",
+      "x": 7633.426,
+      "y": 255.136,
+      "z": 8751.932
+    },
+    {
+      "id": "underground-85",
+      "label": "bunker_basement_outter_0032",
+      "x": 10741.091,
+      "y": 156.866,
+      "z": 4025.122
+    },
+    {
+      "id": "underground-93",
+      "label": "bunker_basement_outter_0036",
+      "x": 10421.058,
+      "y": 174.322,
+      "z": 8053.407
+    },
+    {
+      "id": "underground-97",
+      "label": "bunker_basement_outter_0040",
+      "x": 10966.058,
+      "y": 173.71,
+      "z": 11078.596
+    },
+    {
+      "id": "underground-101",
+      "label": "bunker_basement_outter_0044",
+      "x": 4586.505,
+      "y": 271.645,
+      "z": 10886.584
+    },
+    {
+      "id": "underground-105",
+      "label": "bunker_basement_outter_0048",
+      "x": 10960.264,
+      "y": 172.212,
+      "z": 7786.627
+    },
+    {
+      "id": "underground-109",
+      "label": "bunker_basement_outter_0052",
+      "x": 7381.42,
+      "y": 269.507,
+      "z": 7386.323
+    },
+    {
+      "id": "underground-113",
+      "label": "bunker_basement_outter_0056",
+      "x": 8831.943,
+      "y": 165.574,
+      "z": 5130.059
+    },
+    {
+      "id": "underground-117",
+      "label": "bunker_basement_outter_0060",
+      "x": 8540.152,
+      "y": 173.005,
+      "z": 4792.656
+    },
+    {
+      "id": "underground-121",
+      "label": "bunker_basement_outter_0064",
+      "x": 10088.251,
+      "y": 158.321,
+      "z": 4242.468
+    },
+    {
+      "id": "underground-125",
+      "label": "bunker_basement_outter_0068",
+      "x": 10556.569,
+      "y": 169.768,
+      "z": 6138.537
+    },
+    {
+      "id": "underground-128",
+      "label": "bunker_shelter_outter_0071",
+      "x": 3875.474,
+      "y": 335.293,
+      "z": 9775.287
+    },
+    {
+      "id": "underground-131",
+      "label": "bunker_shelter_outter_0074",
+      "x": 13337.365,
+      "y": 243.287,
+      "z": 14238.097
+    },
+    {
+      "id": "underground-134",
+      "label": "bunker_shelter_outter_0077",
+      "x": 8755.475,
+      "y": 182.714,
+      "z": 7560.566
+    },
+    {
+      "id": "underground-140",
+      "label": "bunker_shelter_outter_0080",
+      "x": 9647.462,
+      "y": 167.987,
+      "z": 5440.778
+    },
+    {
+      "id": "underground-143",
+      "label": "bunker_shelter_outter_0083",
+      "x": 5719.29,
+      "y": 301.115,
+      "z": 8983.468
+    },
+    {
+      "id": "underground-146",
+      "label": "bunker_shelter_outter_0086",
+      "x": 6727.456,
+      "y": 253.593,
+      "z": 3980.487
+    },
+    {
+      "id": "underground-149",
+      "label": "bunker_shelter_outter_0089",
+      "x": 2863.263,
+      "y": 437.825,
+      "z": 6395.463
+    }
+  ]
+}

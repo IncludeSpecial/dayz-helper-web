@@ -1,0 +1,23 @@
+DayZ only, noncommercial. © Bohemia Interactive a.s.
+
+*-reference.json: derived from official DayZ-Script-Diff, revision
+806f1085c4f350b96ea2adfb314d16738f634659 (Steam build 1.30.164484).
+https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/profile_fixed.cfg
+DayZ Public License (DPL):
+https://www.bohemia.net/community/licenses/dayz-public-license-dpl
+These are developer console reference coordinates, not surveyed city
+centres or a complete named geography. Generic numbered villages/camps,
+testing and informal island names are excluded. Nasdara has no block.
+
+*-underground.json: derived ADPL-SA data from official DayZ-Central-Economy:
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+Arma and DayZ Public License Share Alike (ADPL-SA):
+https://www.bohemia.net/community/licenses/arma-and-dayz-public-license-share-alike-adpl-sa
+Only explicit externally labelled underground trigger centers are included.
+They are not exact doors, guaranteed entrances, paths, or access assurances.
+Unnamed triggers, inner chambers, examples, connectors and refuge shelters
+are intentionally excluded; no broadcast proxies or secret codes are used.
+Chernarus and Livonia have no selected externally labelled triggers.
+All coordinates are source X,Y,Z metres. Y is not used as terrain elevation.
+
+No endorsement by Bohemia Interactive is implied.

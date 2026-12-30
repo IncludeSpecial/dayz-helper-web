@@ -186,3 +186,7 @@ scripts/build-building-bounds.py.
 These rectangles are approximate historical bounds consistent with a limited
 set of modern CE loot points, NOT current or surveyed building footprints.
 They cover only eight corroborated default CE building classes.
+
+Additional game reference points and selected underground trigger centers:
+see /maps/references/NOTICE.txt for separate DPL and ADPL-SA attribution,
+pinned original sources, exact developer reference coordinates and limitations.

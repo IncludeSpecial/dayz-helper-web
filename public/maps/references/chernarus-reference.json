@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "region": "chernarus",
+  "kind": "reference",
+  "points": [
+    {
+      "id": "reference-1",
+      "label": "Severograd",
+      "x": 8428.0,
+      "y": 0.0,
+      "z": 12767.1
+    },
+    {
+      "id": "reference-2",
+      "label": "Krasnostav",
+      "x": 11167.71,
+      "y": 0.0,
+      "z": 12317.32
+    },
+    {
+      "id": "reference-3",
+      "label": "Mogilevka",
+      "x": 7583.0,
+      "y": 0.0,
+      "z": 5159.4
+    },
+    {
+      "id": "reference-4",
+      "label": "Stary Sobor",
+      "x": 6072.0,
+      "y": 0.0,
+      "z": 7852.5
+    },
+    {
+      "id": "reference-5",
+      "label": "Msta",
+      "x": 11207.0,
+      "y": 0.0,
+      "z": 5380.54
+    },
+    {
+      "id": "reference-6",
+      "label": "Vybor",
+      "x": 3729.51,
+      "y": 0.0,
+      "z": 8935.56
+    },
+    {
+      "id": "reference-7",
+      "label": "Gorka",
+      "x": 9787.1,
+      "y": 0.0,
+      "z": 8767.19
+    },
+    {
+      "id": "reference-8",
+      "label": "Solnicni",
+      "x": 13394.99,
+      "y": 0.0,
+      "z": 6168.15
+    },
+    {
+      "id": "reference-9",
+      "label": "Airport Vybor",
+      "x": 4828.9,
+      "y": 0.0,
+      "z": 10219.5
+    },
+    {
+      "id": "reference-10",
+      "label": "Airport Balota",
+      "x": 4791.53,
+      "y": 0.0,
+      "z": 2557.47
+    },
+    {
+      "id": "reference-11",
+      "label": "Airport Krasnostav",
+      "x": 12004.3,
+      "y": 0.0,
+      "z": 12655.3
+    },
+    {
+      "id": "reference-12",
+      "label": "Chernogorsk Center",
+      "x": 6537.65,
+      "y": 0.0,
+      "z": 2482.22
+    },
+    {
+      "id": "reference-13",
+      "label": "Chernogorsk West",
+      "x": 6528.62,
+      "y": 0.0,
+      "z": 2319.92
+    },
+    {
+      "id": "reference-14",
+      "label": "Chernogorsk East",
+      "x": 7105.76,
+      "y": 0.0,
+      "z": 2699.53
+    },
+    {
+      "id": "reference-15",
+      "label": "Elektrozavodsk Center",
+      "x": 10453.6,
+      "y": 0.0,
+      "z": 2316.88
+    },
+    {
+      "id": "reference-16",
+      "label": "Elektrozavodsk West",
+      "x": 10030.8,
+      "y": 0.0,
+      "z": 1807.04
+    },
+    {
+      "id": "reference-17",
+      "label": "Elektrozavodsk East",
+      "x": 10414.5,
+      "y": 0.0,
+      "z": 2569.42
+    },
+    {
+      "id": "reference-18",
+      "label": "Berezino Center",
+      "x": 12296.9,
+      "y": 0.0,
+      "z": 9470.51
+    },
+    {
+      "id": "reference-19",
+      "label": "Berezino West",
+      "x": 12035.4,
+      "y": 0.0,
+      "z": 9143.49
+    },
+    {
+      "id": "reference-20",
+      "label": "Berezino East",
+      "x": 12932.3,
+      "y": 0.0,
+      "z": 10172.7
+    },
+    {
+      "id": "reference-21",
+      "label": "Svetlojarsk Center",
+      "x": 13835.3,
+      "y": 0.0,
+      "z": 13202.3
+    },
+    {
+      "id": "reference-22",
+      "label": "Svetlojarsk East",
+      "x": 14087.6,
+      "y": 0.0,
+      "z": 13117.3
+    },
+    {
+      "id": "reference-23",
+      "label": "Zelenogorsk Center",
+      "x": 2660.99,
+      "y": 0.0,
+      "z": 5299.28
+    },
+    {
+      "id": "reference-24",
+      "label": "Zelenogorsk West",
+      "x": 2489.45,
+      "y": 0.0,
+      "z": 5080.41
+    }
+  ]
+}

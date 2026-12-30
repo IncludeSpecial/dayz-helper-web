@@ -10,10 +10,10 @@ import { fileURLToPath } from 'node:url'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const output=path.join(root,'public/maps/clusters')
 const expected={
-  chernarus:{counts:{vegetation:165206,fruit:28403,path:8744,rail:2652},segments:0},
-  livonia:{counts:{vegetation:198175,fruit:0,path:22066,rail:0},segments:7868},
-  sakhal:{counts:{vegetation:57827,fruit:0,path:8505,rail:0},segments:1299},
-  nasdara:{counts:{vegetation:0,fruit:89163,path:29652,rail:0},segments:7777},
+  chernarus:{counts:{vegetation:165206,fruit:28403,path:8744,rail:2652},segments:0,footprints:0},
+  livonia:{counts:{vegetation:198175,fruit:0,path:22066,rail:0},segments:7868,footprints:13284},
+  sakhal:{counts:{vegetation:57827,fruit:0,path:8505,rail:0},segments:1299,footprints:5666},
+  nasdara:{counts:{vegetation:0,fruit:89163,path:29652,rail:0},segments:7777,footprints:5190},
 }
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
 const run=(file)=>spawnSync(process.execPath,[file],{encoding:'utf8'})
@@ -30,6 +30,7 @@ test('official CE cluster counts, exact coordinates, model-derived geometry and 
     const info=manifest.regions[region]
     assert.deepEqual(info.counts,want.counts)
     assert.equal(info.segmentCount,want.segments)
+    assert.equal(info.footprintCount,want.footprints)
     const total=Object.values(want.counts).reduce((a,b)=>a+b,0)
     grand+=total
     const summaryRaw=await readFile(path.join(output,region,'summary.json'))
@@ -37,7 +38,7 @@ test('official CE cluster counts, exact coordinates, model-derived geometry and 
     const summary=JSON.parse(summaryRaw)
     for(const kind of Object.keys(want.counts))assert.equal(summary.cells.reduce((sum,c)=>sum+c[kind],0),want.counts[kind])
     const all={vegetation:0,fruit:0,path:0,rail:0}
-    let segments=0
+    let segments=0, footprints=0
     const models=new Map((info.roadModels??[]).map(model=>[model.path,model]))
     for(const [key,cell] of Object.entries(info.cells)){
       const [x,z]=key.split(':').map(Number)
@@ -61,6 +62,30 @@ test('official CE cluster counts, exact coordinates, model-derived geometry and 
         assert.equal(typeof point.name,'string')
         assert.ok(Number.isFinite(point.a))
         all[point.kind]++
+        if(point.footprint){
+          footprints++
+          assert.equal(point.kind,'path')
+          assert.equal(point.segment,undefined)
+          assert.equal(point.footprint.length,1)
+          const ring=point.footprint[0]
+          const model=models.get(info.footprintModels[point.name])
+          assert.ok(model&&/^[a-f0-9]{64}$/.test(model.sha256)&&/^[a-f0-9]{40}$/.test(model.gitBlobSha1))
+          assert.equal(model.topology.resolution,0)
+          assert.equal(ring.length,model.topology.boundaryVertexCount+1)
+          assert.deepEqual(ring[0],ring.at(-1))
+          assert.equal(new Set(ring.slice(0,-1).map(p=>JSON.stringify(p))).size,ring.length-1)
+          const a=point.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
+          for(let i=0;i<ring.length;i++){
+            const [lx,lz]=model.localFootprint[0][i], [wx,wz]=ring[i]
+            assert.ok(Math.hypot(wx-(point.x+lx*s+lz*c),wz-(point.z-lx*c+lz*s))<.025)
+            assert.ok(wx>=0&&wx<=info.worldSize&&wz>=0&&wz<=info.worldSize)
+          }
+          // Compare area to source LOD face area, allowing only coordinate rounding.
+          const localRing=ring.map(([wx,wz])=>[wx-point.x,wz-point.z])
+          const area=Math.abs(localRing.slice(0,-1).reduce((sum,[x,z],i)=>sum+x*localRing[i+1][1]-z*localRing[i+1][0],0))/2
+          const perimeter=localRing.slice(0,-1).reduce((sum,[x,z],i)=>sum+Math.hypot(x-localRing[i+1][0],z-localRing[i+1][1]),0)
+          assert.ok(Math.abs(area-model.topology.areaM2)<=perimeter*.009+.001)
+        }
         if(point.segment){
           segments++
           assert.equal(point.kind,'path')
@@ -85,6 +110,7 @@ test('official CE cluster counts, exact coordinates, model-derived geometry and 
     }
     assert.deepEqual(all,want.counts)
     assert.equal(segments,want.segments)
+    assert.equal(footprints,want.footprints)
     if(region==='nasdara')assert.ok(info.sourceFiles.every(file=>!/(03|04|05)\.xml$/.test(file.path)))
   }
   assert.equal(grand,610393)

@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "region": "livonia",
+  "kind": "reference",
+  "points": [
+    {
+      "id": "reference-3",
+      "label": "Dambog",
+      "x": 783.52,
+      "y": 0.0,
+      "z": 1228.88
+    },
+    {
+      "id": "reference-7",
+      "label": "FishingCamp",
+      "x": 3371.0,
+      "y": 0.0,
+      "z": 8963.0
+    },
+    {
+      "id": "reference-8",
+      "label": "Nadbor",
+      "x": 6069.0,
+      "y": 0.0,
+      "z": 4168.0
+    },
+    {
+      "id": "reference-9",
+      "label": "Topolin",
+      "x": 1578.0,
+      "y": 0.0,
+      "z": 7435.0
+    },
+    {
+      "id": "reference-10",
+      "label": "Brena",
+      "x": 6483.0,
+      "y": 0.0,
+      "z": 11278.0
+    },
+    {
+      "id": "reference-11",
+      "label": "Airfield",
+      "x": 4263.0,
+      "y": 0.0,
+      "z": 10390.0
+    },
+    {
+      "id": "reference-12",
+      "label": "Dolnik",
+      "x": 11509.0,
+      "y": 0.0,
+      "z": 436.0
+    },
+    {
+      "id": "reference-13",
+      "label": "Gieraltow",
+      "x": 11117.0,
+      "y": 0.0,
+      "z": 4334.0
+    },
+    {
+      "id": "reference-14",
+      "label": "Sitnik",
+      "x": 11421.0,
+      "y": 0.0,
+      "z": 9616.0
+    },
+    {
+      "id": "reference-15",
+      "label": "Grabin",
+      "x": 10840.0,
+      "y": 0.0,
+      "z": 11090.0
+    },
+    {
+      "id": "reference-16",
+      "label": "Tarnow",
+      "x": 9368.0,
+      "y": 0.0,
+      "z": 10686.0
+    },
+    {
+      "id": "reference-17",
+      "label": "Gliniska",
+      "x": 5027.0,
+      "y": 0.0,
+      "z": 9962.0
+    },
+    {
+      "id": "reference-18",
+      "label": "Lukow",
+      "x": 3684.0,
+      "y": 0.0,
+      "z": 11792.0
+    },
+    {
+      "id": "reference-19",
+      "label": "Bielawa",
+      "x": 1454.0,
+      "y": 0.0,
+      "z": 9751.0
+    },
+    {
+      "id": "reference-20",
+      "label": "Polana",
+      "x": 3350.0,
+      "y": 0.0,
+      "z": 2060.0
+    },
+    {
+      "id": "reference-21",
+      "label": "Adamow",
+      "x": 3156.0,
+      "y": 0.0,
+      "z": 6825.0
+    },
+    {
+      "id": "reference-22",
+      "label": "NW Base",
+      "x": 2056.0,
+      "y": 0.0,
+      "z": 11148.0
+    },
+    {
+      "id": "reference-23",
+      "label": "Prison",
+      "x": 5523.0,
+      "y": 0.0,
+      "z": 8772.0
+    },
+    {
+      "id": "reference-24",
+      "label": "Roztoka",
+      "x": 7671.0,
+      "y": 0.0,
+      "z": 5324.0
+    },
+    {
+      "id": "reference-25",
+      "label": "Radunin Base",
+      "x": 7650.0,
+      "y": 0.0,
+      "z": 5988.0
+    },
+    {
+      "id": "reference-26",
+      "label": "Radar Base",
+      "x": 4950.0,
+      "y": 0.0,
+      "z": 2155.0
+    }
+  ]
+}

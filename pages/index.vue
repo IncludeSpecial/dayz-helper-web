@@ -94,7 +94,7 @@ useSeoMeta({
 
 const groups = [
   { id: 'navigation', index: '01 / ОРИЕНТИРОВАНИЕ', title: 'На местности', description: 'Карта мира и справочные материалы.', paths: ['/map', '/wiki', '/radio'] },
-  { id: 'supplies', index: '02 / ПОДГОТОВКА', title: 'Собраться в путь', description: 'Списки и время для следующей игровой сессии.', paths: ['/checklist', '/timer'] },
+  { id: 'supplies', index: '02 / ПОДГОТОВКА', title: 'Собраться в путь', description: 'Списки, время и проверенные бытовые рецепты.', paths: ['/checklist', '/timer', '/craft'] },
   { id: 'journal', index: '03 / ПОЛЕВОЙ ЖУРНАЛ', title: 'Записать важное', description: 'Личные записи и сохранённые коды.', paths: ['/notes', '/history'] },
   { id: 'base', index: '04 / БАЗА', title: 'Работа с базой', description: 'Коды замков и игровые расчёты.', paths: ['/generator', '/raid'] }
 ].map(group => ({ ...group, tools: group.paths.flatMap(path => { const tool = toolForPath(path); return tool ? [tool] : [] }) }))

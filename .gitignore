@@ -37,3 +37,7 @@ logs
 /public/maps/clusters/
 /public/maps/.clusters-stage-*/
 /public/maps/.clusters-backup-*/
+
+# Local Python generator bytecode
+__pycache__/
+*.py[cod]

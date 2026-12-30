@@ -2,6 +2,7 @@ export const toolCatalog = [
   { path: '/map', label: 'Карта', title: 'Карта', description: 'Четыре региона, включая Насдару.', icon: 'map', keywords: 'координаты метки чернарусь ливония сахал насдара маршрут map x z' },
   { path: '/wiki', label: 'Справка', title: 'Полевой справочник', description: 'Насдара, Badlands и актуальная версия игры.', icon: 'wiki', keywords: 'вики wiki гайд руководство обновление справка' },
   { path: '/radio', label: 'Радио', title: 'Декодер Морзе', description: 'Игровые радиосообщения: код Морзе.', icon: 'radio', keywords: 'радио рация морзе азбука сигнал badlands bunker код morse radio' },
+  { path: '/craft', label: 'Крафт', title: 'Рецепты и ремонт', description: 'Проверенные бытовые рецепты и ремонт экипировки DayZ.', icon: 'craft', keywords: 'крафт рецепт ремонт экипировка готовка пища игровая медицина ингредиент craft recipe repair' },
   { path: '/checklist', label: 'Чек-лист', title: 'Чек-лист', description: 'Списки для вылазок и базы.', icon: 'checklist', keywords: 'чеклист список подготовка инвентарь checklist' },
   { path: '/timer', label: 'Таймер', title: 'Таймер', description: 'Обратный отсчёт и секундомер.', icon: 'timer', keywords: 'время секундомер отсчёт timer часы' },
   { path: '/notes', label: 'Заметки', title: 'Заметки', description: 'Координаты, коды, IP — в браузере.', icon: 'notes', keywords: 'записи журнал блокнот заметка notes' },

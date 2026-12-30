@@ -5,7 +5,7 @@ export type ClusterCell = { url: string; count: number }
 export type ClusterRegion = { worldSize: number; cellSize: number; summaryUrl: string; cells: Record<string, ClusterCell>; counts: Counts }
 export type ClusterManifest = { revision: string; schema: 'dayz-ce-clusters-v1'; regions: Record<string, ClusterRegion> }
 export type ClusterSummary = { gridSize: number; cells: Array<{ x: number; z: number } & Counts> }
-export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]] }>; vegetation: Array<{ x: number; z: number; count: number }> }
+export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]]; footprint?: [number, number][][] }>; vegetation: Array<{ x: number; z: number; count: number }> }
 type RecordValue = Record<string, unknown>
 const record = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value)
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -55,7 +55,22 @@ export function parseClusterDetails(value: unknown, revision: string, region: st
         !row.segment.every(pair => Array.isArray(pair) && pair.length === 2 && coordinate(pair[0], world) && coordinate(pair[1], world))) return fail()
       segment = row.segment as [[number, number], [number, number]]
     }
-    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment })
+    let footprint: ClusterDetails['points'][number]['footprint']
+    if (row.footprint !== undefined) {
+      // Only a verified, closed exterior ring of a single source model. The
+      // 64 m limit matches the neighbor shard viewport buffer.
+      if (row.kind !== 'path' || segment || !Array.isArray(row.footprint) || row.footprint.length !== 1) return fail()
+      const ring: unknown = row.footprint[0]
+      if (!Array.isArray(ring) || ring.length < 4 || ring.length > 65 ||
+          !ring.every(pair => Array.isArray(pair) && pair.length === 2 && coordinate(pair[0],world) && coordinate(pair[1],world) &&
+            Math.hypot(pair[0] - (row.x as number), pair[1] - (row.z as number)) <= 64)) return fail()
+      const pairs = ring as [number,number][]
+      if (pairs[0][0] !== pairs.at(-1)![0] || pairs[0][1] !== pairs.at(-1)![1]) return fail()
+      const area = pairs.slice(0,-1).reduce((sum,p,i)=>sum+(p[0]-Number(row.x))*(pairs[i+1][1]-Number(row.z))-(pairs[i+1][0]-Number(row.x))*(p[1]-Number(row.z)),0)
+      if (Math.abs(area) < .001) return fail()
+      footprint = [pairs]
+    }
+    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment, footprint })
   }
   const vegetation: ClusterDetails['vegetation'] = []
   for (const row of value.vegetation) {
