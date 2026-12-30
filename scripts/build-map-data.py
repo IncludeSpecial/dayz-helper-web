@@ -7,17 +7,17 @@ from collections import Counter
 import json
 import math
 from pathlib import Path
-import struct
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
-from PIL import Image, ImageChops
+from ce_area_flags import AreaFlags, render_tiers
 
 REV = "7d5a0298ed1382d36e1d95c86f4b88b981961a5f"
 SOURCE = f"https://raw.githubusercontent.com/BohemiaInteractive/DayZ-Central-Economy/{REV}"
 REGIONS = {"chernarus": ("chernarusplus", "ChernarusPlus", 15360), "livonia": ("enoch", "Enoch", 12800), "sakhal": ("sakhal", "Sakhal", 15360), "nasdara": ("nasdara", "Nasdara", 16384)}
 CATEGORIES = {
     "water": ("Водяные колонки (CE)", "#62cfe7"),
+    "fuel": ("Заправочные сооружения (CE)", "#f5a66b"), "water-infra": ("Водная инфраструктура (CE)", "#83bed9"), "landmark": ("Ориентиры: сооружения (CE)", "#e1c39b"),
     "medic": ("Медицина", "#fa6e74"), "police": ("Полиция", "#8ba6e9"), "military": ("Военные", "#d4bd73"), "firefighter": ("Пожарные", "#ed8c5c"),
     "hunting": ("Охотничьи", "#b8d28b"), "industrial": ("Промышленность", "#9d9aab"), "farm": ("Фермы", "#bb9f67"), "town": ("Городские", "#b1c6b5"), "village": ("Деревенские", "#9dc5a5"),
     "coast": ("Прибрежные", "#6dbec8"), "office": ("Офисы", "#b3a5e0"), "school": ("Школы", "#d9bce3"), "prison": ("Тюрьмы", "#a9a9cb"),
@@ -33,7 +33,6 @@ ANIMALS = {
     "Cow": ("Корова","animal-domestic"), "Goat": ("Коза","animal-domestic"), "Sheep": ("Овца","animal-domestic"), "Pig": ("Свинья","animal-domestic"),
     "AmbientHen": ("Курица","animal-ambient"), "AmbientHare": ("Заяц","animal-ambient"), "AmbientFox": ("Лисица","animal-ambient"), "AmbientLizard": ("Ящерица","animal-ambient"),
 }
-TIERS = [("Tier1","#77aeca"),("Tier2","#f0d16a"),("Tier3","#f09450"),("Tier4","#e36472"),("Unique","#cf8bf4")]
 EVENT_LABELS = {"VehicleCivilianSedan":"Седан", "VehicleSedan02":"Седан 02", "VehicleHatchback02":"Хэтчбек 02", "VehicleOffroadHatchback":"Внедорожный хэтчбек", "VehicleOffroad02":"Внедорожник", "VehicleTruck01":"Грузовик", "VehicleBoat":"Лодка", "VehicleMilitaryBoat":"Военная лодка", "VehicleMotorbike":"Мотоцикл", "StaticHeliCrash":"Крушение вертолёта", "StaticHeliCrashBig":"Крушение большого вертолёта", "StaticMilitaryConvoy":"Военный конвой", "StaticTrain":"Поезд", "StaticPoliceSituation":"Полицейское событие", "StaticContaminatedArea":"Динамическое заражение", "StaticContainerLocked":"Запертый контейнер", "StaticWaterTruck":"Водовоз", "StaticAmbulance":"Скорая помощь", "StaticPoliceCar":"Полицейская машина", "StaticBoatFishing":"Рыбацкая лодка", "StaticBoatMilitary":"Военная лодка", "StaticScientist":"Учёный", "StaticAirplaneCrate":"Ящик самолёта"}
 
 # Readable aliases for explicitly named official CE spawn groups.
@@ -61,31 +60,29 @@ def spawn_label(mode,name):
     return label,detail
 
 
-def read_tga(path):
-    b = path.read_bytes()
-    # Official CE 8-bit RLE grayscale TGA, top-left origin. Some consumers reject runs crossing row boundaries.
-    ident,cmap,kind,_,_,_,_,_,w,h,depth,desc = struct.unpack('<BBBHHBHHHHBB',b[:18])
-    if (ident,cmap,kind,w,h,depth,desc) != (0,0,11,4096,4096,8,32): raise ValueError(f"Unexpected TGA header: {path}")
-    out=bytearray(); p=18
-    while len(out)<w*h:
-        code=b[p];p+=1;n=(code&127)+1
-        if code&128: out.extend([b[p]]*n);p+=1
-        else: out.extend(b[p:p+n]);p+=n
-    if len(out)!=w*h or p!=len(b): raise ValueError(f"Invalid RLE: {path}")
-    im=Image.frombytes("L",(w,h),bytes(out))
-    if sum(im.histogram()[1:255]): raise ValueError(f"Nonbinary tier mask: {path}")
-    return im
+def landmark_kind(name):
+    if name.startswith("Land_FuelStation_Build") or name=="Land_Workshop_FuelStation":
+        return "fuel","Заправочное сооружение"
+    if name=="Land_Water_Station" or name.startswith("Land_WaterTower_"):
+        return "water-infra","Водная инфраструктура (не питьевой источник)"
+    if name.startswith("Land_Lighthouse"):
+        return "landmark","Маяк"
+    if name.startswith(("Land_Church","Land_Ruin_Church")):
+        return "landmark","Церковь"
+    if name.startswith("Land_Chapel"):
+        return "landmark","Часовня"
+    if name in {"Land_Mosque_Big_Main","Land_Mosque_Big_Side"}:
+        return "landmark","Мечеть"
+    if name.startswith(("Land_Castle_Bergfrit","Land_Castle_Bastion","Land_Castle_Gate")):
+        return "landmark","Замок (сооружение)"
+    return None
 
 def build(source_dir, out):
     out.mkdir(parents=True,exist_ok=True)
     for region,(world,ce,size) in REGIONS.items():
-        def fetch(file,optional=False,tier=False):
-            if tier:
-                p=source_dir/"layers"/ce/file
-                url=f"{SOURCE}/CETool/{ce}/layers/valueFlg_{file}"
-            else:
-                p=source_dir/world/file
-                url=f"{SOURCE}/dayzOffline.{world}/{file}"
+        def fetch(file,optional=False):
+            p=source_dir/world/file
+            url=f"{SOURCE}/dayzOffline.{world}/{file}"
             if not p.exists():
                 p.parent.mkdir(parents=True,exist_ok=True)
                 result=subprocess.run(["curl","-fLSs","--retry","1","-o",str(p),url])
@@ -144,14 +141,18 @@ def build(source_dir, out):
                 if not ref.endswith("_territories"):continue
                 for zone in xml("env/"+ref+".xml").findall(".//zone"):
                     if zone.get("x") and zone.get("z"):add(category,zone.get("x"),zone.get("z"),label,zone.get("name"),zone.get("r"))
-        overlay=Image.new("RGBA",(4096,4096),(0,0,0,0)); legend=[]
-        for tier,color in TIERS:
-            mask=read_tga(fetch(tier+".tga",tier=True))
-            if mask.getbbox():
-                overlay.paste(color+"ff",(0,0),mask)
-                legend.append({"label":tier,"color":color})
+        # Exact additional landmark class names from the official CE placement
+        # export. Append after normal points to preserve sourceIndex order.
+        for g in xml("mapgrouppos.xml").findall("group"):
+            name=g.get("name","");pos=g.get("pos","").split()
+            kind=landmark_kind(name)
+            if kind and len(pos)==3:add(kind[0],pos[0],pos[2],kind[1],name)
+        limits=xml("cfglimitsdefinition.xml")
+        usage_keys=[u.get("name") for u in limits.findall("usageflags/usage")]
+        tier_keys=[v.get("name") for v in limits.findall("valueflags/value")]
         image_path=out/f"{region}-tiers.webp"
-        overlay.save(image_path,lossless=True,method=6)
+        with AreaFlags(fetch("areaflags.map"),size,usage_keys,tier_keys) as flags:
+            legend=render_tiers(flags,image_path)
         counts=Counter(p["category"] for p in points)
         categories=[{"id":k,"label":v[0],"color":v[1],"count":counts[k]} for k,v in CATEGORIES.items() if counts[k]]
         data={"revision":REV,"categories":categories,"points":points,"tierOverlay":{"url":f"/maps/data/{region}-tiers.webp","legend":legend}}

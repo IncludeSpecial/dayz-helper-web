@@ -27,3 +27,8 @@ logs
 /public/maps/tiles/
 /public/maps/.tiles-stage-*/
 /public/maps/.tiles-backup-*/
+
+# CE viewport shards are generated from committed licensed data
+/public/maps/vector/
+/public/maps/.vector-stage-*/
+/public/maps/.vector-backup-*/

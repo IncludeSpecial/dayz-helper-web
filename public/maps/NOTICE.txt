@@ -38,11 +38,15 @@ Per-world dayzOffline.* directories:
 - cfgplayerspawnpoints.xml: player spawn generation bases
 - cfgEffectArea.json: configured static contamination zones when supplied
 - cfgenvironment.xml and referenced env/*_territories.xml: animal territory centers/radii
-CETool/*/layers/valueFlg_Tier*.tga, valueFlg_Unique.tga: tier raster masks.
+dayzOffline.*/areaflags.map and cfglimitsdefinition.xml: runtime CE area usage/value flags.
+CETool/* source masks were cross-checked against the compiled data; Tier maps now use runtime flags.
 
 Modifications: coordinates rounded to 0.1 m and transformed into JSON;
 class usage categories grouped and translated; duplicate categorized
-coordinates removed; out-of-world entries excluded. Tier masks decoded
+coordinates removed; out-of-world entries excluded. Additional exact-class
+fuel station structures, water infrastructure, and landmark structures
+are classified from mapgrouppos.xml (not proof of functioning fuel/drinkable
+water or surveyed place centres). Runtime Tier masks decoded
 as transparent WebP at their native 4096x4096 resolution, assigned
 display colors and composited with higher tiers/Unique on top of overlaps.
 All derived data in maps/data/ retains ADPL-SA, noncommercial DayZ use.
@@ -111,10 +115,13 @@ Loot compatibility refinement / Уточнение по контейнерам �
 
 Copyright © Bohemia Interactive a.s.; same ADPL-SA and pinned revision.
 Sources: each world mapgroupproto.xml (direct group/container flags and
-point counts) plus CETool/*/layers/valueFlg_Tier*.tga / valueFlg_Unique.tga.
+point counts), areaflags.map and cfglimitsdefinition.xml (runtime area flags).
 Changes: extracted explicit XML categories, tags, usages, values and
-container slot counts; sampled official binary Tier masks at recorded
-building X/Z, preserving overlapping flags as a bitmask. Data file
+container slot counts; sampled actual runtime area Usage and Tier flags
+at recorded X/Z, preserving overlapping flags as bitmasks, mapping Tier
+by regional flag definition order. For verified static contamination
+zones, included the ContaminatedArea usage flag at points inside each
+configured circle. Data file
 *-compatibility.json is a derivative under ADPL-SA. See
 scripts/build-loot-compatibility.py. Point order and count are tied to
 the corresponding category data JSON (SHA-256 recorded).
@@ -123,3 +130,15 @@ A refined candidate is an intersection of documented flags in this
 dataset, not a simulator of CE. Missing/unknown data is excluded in
 refined mode; server flags, container geometry/size, event inventory
 and dynamic state can still change actual spawning.
+
+Area flag parser: independent Python implementation checked against
+MIT/Apache-2.0 BrokeAsh/dayz-map-overlay (loot.rs) and MIT WoozyMasta/dzce
+format documentation; validated marker offsets and packed nibbles on
+all four official binary files.
+https://github.com/BrokeAsh/dayz-map-overlay
+https://github.com/woozymasta/dzce/blob/master/AREAFLAGS.md
+
+Vector viewport shards: derived ADPL-SA CE records, partitioned by a
+2048 m grid with source indices/point data hashes preserved. Flatbush
+(ISC, https://github.com/mourner/flatbush) indexes actual point/radius
+bounds; no new geography is inferred.

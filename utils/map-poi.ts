@@ -1,6 +1,6 @@
 /** Unmodified CC0 Maki pictograms; see public/maps/icons/NOTICE.txt. */
 const iconNames: Record<string, string> = {
-  water: 'drinking-water', medic: 'hospital', police: 'police', military: 'castle',
+  water: 'drinking-water', 'water-infra': 'watermill', landmark: 'monument', medic: 'hospital', police: 'police', military: 'castle',
   firefighter: 'fire-station', hunting: 'park', industrial: 'industry', farm: 'farm',
   town: 'town', village: 'village', coast: 'harbor', office: 'commercial', school: 'school',
   underground: 'entrance', special: 'star', wreck: 'road-accident', vehicles: 'car',

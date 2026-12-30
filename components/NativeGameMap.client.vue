@@ -153,7 +153,11 @@
               <input v-model.trim="objectQuery" type="search" placeholder="Название или тип объекта" />
             </label>
             <p v-if="objectQuery && objectQuery.length < 2" class="field-note">Введите не менее двух символов.</p>
-            <ul v-if="objectQuery.length >= 2" class="object-results">
+            <p v-if="vectorMode && !fullDataReady" class="field-note">Загружаются объекты в видимой области; поиск по всему региону подгружает полный индекс.</p>
+            <p v-if="viewportError" class="field-note" role="status">Не удалось обновить видимые объекты. <button type="button" @click="retryViewport">Повторить загрузку</button></p>
+            <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
+            <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
+            <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
               <li v-for="(point, index) in objectResults" :key="index">
                 <button type="button" class="marker-focus" @click="focusObject(point)">
                   <strong>{{ point.label }}</strong>
@@ -214,22 +218,25 @@
                 <dt>Nominal / Min</dt><dd>{{ selectedItem.nominal }} / {{ selectedItem.min }}</dd>
               </dl>
               <p class="field-note">Nominal и Min — значения конфигурации экономики, а не количество предметов в здании или в текущий момент.</p>
-              <h4>Потенциальные категории лута</h4>
+              <h4>Потенциальные категории лута (широкий Usage)</h4>
               <ul v-if="candidateCategoryNames.length" class="candidate-categories">
                 <li v-for="category in candidateCategoryNames" :key="category.id"><span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>{{ category.label }}</li>
               </ul>
               <p v-else-if="selectedItem.nominal === 0" class="field-note">Nominal = 0: в этой конфигурации нет стандартного целевого запаса CE. Это не исключает другие механизмы получения предмета.</p>
               <p v-else class="field-note">Нет подтверждённых соответствий Usage с доступными слоями карты. Нельзя достоверно определить места появления.</p>
-              <label v-if="candidateCategoryNames.length" class="category-row">
+              <label v-if="canRefineItem" class="category-row">
                 <input v-model="refineLoot" type="checkbox" :disabled="dataStatus !== 'ready'" />
                 Уточнить по контейнерам и Tier
               </label>
               <p v-if="refineLoot && compatibilityStatus === 'loading'" class="field-note" role="status">Загружаем правила контейнеров CE. До проверки используется широкий фильтр Usage.</p>
               <p v-if="refineLoot && compatibilityStatus === 'error'" class="field-note" role="status">Не удалось подтвердить совпадение версий правил. Доступен только широкий фильтр Usage. <button type="button" @click="loadCompatibility">Повторить правила</button></p>
-              <p v-if="refinedLootActive" class="field-note" role="status">Совпали правила {{ refinedCandidateIndexes.size.toLocaleString('ru-RU') }} объектов на карте. {{ refinedCandidateIndexes.size === 0 ? 'Это не исключает другие способы получения предмета. ' : '' }}Исключены неизвестные правила, учтены категория контейнера, Usage, требуемые теги и Value/Tier. Спавн предмета не подтверждён.</p>
-              <button type="button" :disabled="!candidateCategoryNames.length" :aria-pressed="lootFilterActive" @click="lootFilterActive = !lootFilterActive">{{ lootFilterActive ? 'Снять временный фильтр' : 'Показать потенциальные категории' }}</button>
+              <p v-if="refinedLootActive" class="field-note" role="status">Совпали правила {{ refinedCandidateIndexes.size.toLocaleString('ru-RU') }} объектов на карте. {{ refinedCandidateIndexes.size === 0 ? 'Это не исключает другие способы получения предмета. ' : '' }}Исключены неизвестные правила, учтены категория контейнера, Usage группы/области, требуемые теги и точные флаги Value/Tier из areaflags.map. Спавн предмета не подтверждён.</p>
+              <ul v-if="refinedLootActive && refinedCategories.length" class="candidate-categories" aria-label="Категории уточнённых объектов">
+                <li v-for="category in refinedCategories" :key="category.id"><span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>{{ category.label }}</li>
+              </ul>
+              <button type="button"  :disabled="!(candidateCategoryNames.length || refinedLootActive)" :aria-pressed="lootFilterActive" @click="lootFilterActive = !lootFilterActive">{{ lootFilterActive ? 'Снять временный фильтр' : 'Показать потенциальные категории' }}</button>
               <button v-if="data.tierOverlay && selectedItem.values.some(value => /^tier[1-4]$|^unique$/i.test(value))" type="button" :aria-pressed="tiersEnabled" @click="tiersEnabled = !tiersEnabled">{{ tiersEnabled ? 'Скрыть зоны Tier' : 'Показать зоны Tier' }}</button>
-              <p class="field-note">Широкий фильтр показывает категории объектов по Usage. Уточнение проверяет совпадение опубликованных правил контейнеров и статических Tier-масок, но не моделирует полный игровой спавн, специальные условия, доступность мест или состояние сервера. Цветные зоны Tier — самостоятельный слой, не подтверждение наличия предмета.</p>
+              <p class="field-note">Широкий фильтр показывает категории объектов по Usage. Уточнение проверяет совпадение опубликованных правил контейнеров и точных флагов области CE из areaflags.map, но не моделирует полный игровой спавн, специальные условия, доступность мест или состояние сервера. Цветные зоны Tier — самостоятельный слой, не подтверждение наличия предмета.</p>
             </div>
           </template>
         </section>
@@ -319,6 +326,7 @@ import 'leaflet/dist/leaflet.css'
 import { dayzTerrains } from '~/utils/dayz-version'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
+import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
 import { buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, encodeMarkerFile, decodeMarkerFile, markerFileLimit, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
@@ -343,8 +351,8 @@ const markerFileInput = ref<HTMLInputElement | null>(null)
 let initialView: SharedMapView | null = null
 let pendingDetailZoom: number | null = null
 const layerPresets = [
-  { label: 'Основные', ids: ['water', 'medic', 'police', 'firefighter', 'contamination'] },
-  { label: 'Лут', ids: ['water', 'medic', 'police', 'military', 'firefighter', 'hunting', 'industrial', 'farm', 'town', 'village', 'coast', 'office', 'school', 'prison', 'underground', 'special', 'historical'] },
+  { label: 'Основные', ids: ['water', 'medic', 'police', 'firefighter', 'contamination', 'fuel', 'landmark'] },
+  { label: 'Лут', ids: ['water', 'water-infra', 'fuel', 'landmark', 'medic', 'police', 'military', 'firefighter', 'hunting', 'industrial', 'farm', 'town', 'village', 'coast', 'office', 'school', 'prison', 'underground', 'special', 'historical'] },
   { label: 'События', ids: ['vehicles', 'events', 'wreck', 'contamination', 'contamination-event', 'fresh', 'hop', 'travel'] },
   { label: 'Природа', ids: ['water', 'animal-predator', 'animal-game', 'animal-domestic', 'animal-ambient'] },
 ]
@@ -392,6 +400,22 @@ const emptyData = (): MapData => ({ revision: '', points: [], categories: [] })
 const data = shallowRef<MapData>(emptyData())
 const dataStatus = ref<'loading' | 'ready' | 'error'>('loading')
 const pointDataHash = ref('')
+const fullDataReady = ref(false)
+const fullLoading = ref(false)
+const fullError = ref(false)
+const vectorRegion = shallowRef<VectorRegion | null>(null)
+const vectorMode = computed(() => !!vectorRegion.value && !fullDataReady.value)
+const viewportPoints = shallowRef<VectorPoint[]>([])
+const viewportError = ref(false)
+const viewportLoader = createVectorViewportLoader({ maxCachedCells: 80, concurrency: 4 })
+const fullRegionCache = new Map<string, { data: MapData; hash: string }>()
+let vectorManifestPromise: Promise<unknown> | undefined
+let vectorManifestRequest: AbortController | undefined
+let viewportRequest: AbortController | undefined
+let viewportRequestId = 0
+let viewportKey = ''
+let fullPromise: Promise<boolean> | undefined
+let fullPromiseId = -1
 const panelOpen = ref(true)
 const panelTab = ref<'layers' | 'loot' | 'markers'>('layers')
 const enabledCategories = ref<string[]>([])
@@ -413,9 +437,10 @@ const itemResults = computed(() => {
   return matches.sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 40)
 })
 const candidateCategoryNames = computed(() => data.value.categories.filter(category => selectedItem.value?.candidateCategories.includes(category.id)))
+const canRefineItem = computed(() => !!selectedItem.value?.category && selectedItem.value.nominal > 0)
 type ContainerRule = { categories: string[]; tags: string[]; usages: string[]; values: string[]; slots: number }
 type PrototypeRule = { usages: string[]; values: string[]; containers: ContainerRule[] }
-type CompatibilityData = { revision: string; pointCount: number; pointDataSha256: string; tierKeys: string[]; pointTiers: number[]; classes: Record<string, PrototypeRule> }
+type CompatibilityData = { revision: string; pointCount: number; pointDataSha256: string; tierKeys: string[]; pointTiers: number[]; areaUsageKeys: string[]; pointAreaUsages: number[]; classes: Record<string, PrototypeRule> }
 const compatibilityData = shallowRef<CompatibilityData | null>(null)
 const compatibilityStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const refineLoot = ref(false)
@@ -426,15 +451,18 @@ let compatibilityRequestId = 0
 const refinedCandidateIndexes = computed(() => {
   const result = new Set<number>()
   const compat = compatibilityData.value, item = selectedItem.value
-  if (!refinedLootActive.value || !item || !compat || !item.category || item.nominal <= 0 || !item.usages.length) return result
-  const allowedCategories = new Set(item.candidateCategories)
+  if (!refinedLootActive.value || !fullDataReady.value || !item || !compat || !item.category || item.nominal <= 0) return result
   const coincident = new Set<string>()
   const matches = (left: string[], right: string[]) => left.some(value => right.includes(value))
   for (const [index, point] of data.value.points.entries()) {
-    if (!allowedCategories.has(point.category)) continue
     const prototype = compat.classes[point.label]
     if (!prototype || !Array.isArray(prototype.containers) || !Array.isArray(prototype.usages) || !Array.isArray(prototype.values)) continue
     const tierBits = compat.pointTiers[index]
+    const areaBits = compat.pointAreaUsages[index]
+    const areaUsageMatch = item.usages.some(value => {
+      const area = compat.areaUsageKeys.indexOf(value)
+      return area >= 0 && (areaBits & (1 << area)) !== 0
+    })
     const terrainTierMatch = item.values.some(value => {
       const tier = compat.tierKeys.indexOf(value)
       return tier >= 0 && (tierBits & (1 << tier)) !== 0
@@ -443,7 +471,7 @@ const refinedCandidateIndexes = computed(() => {
       if (!(container.slots > 0) || !Array.isArray(container.categories) || !Array.isArray(container.tags) || !Array.isArray(container.usages) || !Array.isArray(container.values)) return false
       if (!container.categories.includes(item.category!)) return false
       if (item.tags.length && !matches(item.tags, container.tags)) return false
-      if (!matches(item.usages, prototype.usages) && !matches(item.usages, container.usages)) return false
+      if (item.usages.length && !areaUsageMatch && !matches(item.usages, prototype.usages) && !matches(item.usages, container.usages)) return false
       return !item.values.length || terrainTierMatch || matches(item.values, prototype.values) || matches(item.values, container.values)
     })
     if (!ok) continue
@@ -455,13 +483,20 @@ const refinedCandidateIndexes = computed(() => {
   return result
 })
 
+const refinedCategories = computed(() => {
+  const ids = new Set([...refinedCandidateIndexes.value].map(index => data.value.points[index]?.category))
+  return data.value.categories.filter(category => ids.has(category.id))
+})
 async function loadCompatibility() {
   if (compatibilityStatus.value === 'ready' || compatibilityStatus.value === 'loading') return
-  const region = terrainId.value, hash = pointDataHash.value, id = ++compatibilityRequestId
+  const region = terrainId.value, id = ++compatibilityRequestId
   compatibilityRequest?.abort()
   compatibilityRequest = new AbortController()
   compatibilityStatus.value = 'loading'
   try {
+    if (!fullDataReady.value && !await ensureFullData()) throw new Error('Full point data unavailable')
+    if (compatibilityRequestId !== id || terrainId.value !== region) return
+    const hash = pointDataHash.value
     if (!hash || dataStatus.value !== 'ready') throw new Error('Unverified point data')
     const response = await fetch('/maps/data/' + region + '-compatibility.json', { signal: compatibilityRequest.signal })
     if (!response.ok) throw new Error('Failed to load compatibility')
@@ -472,6 +507,9 @@ async function loadCompatibility() {
       !Array.isArray(result.pointTiers) || result.pointTiers.length !== result.pointCount ||
       !Array.isArray(result.tierKeys) || !result.tierKeys.length || result.tierKeys.length > 30 ||
       !result.pointTiers.every(value => Number.isInteger(value) && value >= 0 && value < (1 << result.tierKeys.length)) ||
+      !Array.isArray(result.areaUsageKeys) || !result.areaUsageKeys.length || result.areaUsageKeys.length > 30 ||
+      !Array.isArray(result.pointAreaUsages) || result.pointAreaUsages.length !== result.pointCount ||
+      !result.pointAreaUsages.every(value => Number.isInteger(value) && value >= 0 && value < (1 << result.areaUsageKeys.length)) ||
       !result.classes || typeof result.classes !== 'object') throw new Error('Compatibility metadata mismatch')
     compatibilityData.value = result
     compatibilityStatus.value = 'ready'
@@ -622,7 +660,9 @@ const clusterCount = ref(0)
 const clipped = ref(false)
 const categoryById = computed(() => new Map(data.value.categories.map(category => [category.id, category])))
 const activeLegend = computed(() => {
-  const ids = new Set(lootFilterActive.value && selectedItem.value ? selectedItem.value.candidateCategories : enabledCategories.value)
+  const ids = new Set(lootFilterActive.value && selectedItem.value
+    ? refinedLootActive.value ? refinedCategories.value.map(category => category.id) : selectedItem.value.candidateCategories
+    : enabledCategories.value)
   return data.value.categories.filter(category => ids.has(category.id))
 })
 const objectResults = computed(() => {
@@ -746,34 +786,12 @@ async function importMarkers(event: Event) {
   }
 }
 
-async function loadData() {
-  request?.abort()
-  request = new AbortController()
-  const id = ++activeRequest
-  dataStatus.value = 'loading'
-  pointDataHash.value = ''
-  resetCompatibility()
-  tiersEnabled.value = false
-  drawTiers()
-  data.value = emptyData()
-  enabledCategories.value = []
-  objectQuery.value = ''
-  selectionLayer?.clearLayers()
-  drawObjects()
-  try {
-    const response = await fetch('/maps/data/' + terrainId.value + '.json', { signal: request.signal })
-    if (!response.ok) throw new Error('Data unavailable')
-    const bytes = await response.arrayBuffer()
-    const result = JSON.parse(new TextDecoder().decode(bytes)) as MapData
-    let hash = ''
-    try {
-      const digest = await crypto.subtle.digest('SHA-256', bytes)
-      hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-    } catch { /* Broad categories remain available where hashing is unsupported. */ }
-    if (!Array.isArray(result.points) || !Array.isArray(result.categories)) throw new Error('Invalid map data')
-    if (id !== activeRequest) return
-    data.value = result
-    pointDataHash.value = hash
+function applyRegionMetadata(result: MapData, preserveChoices = false) {
+  data.value = result
+  if (preserveChoices) {
+    enabledCategories.value = enabledCategories.value.filter(id => categoryById.value.has(id))
+    if (!result.tierOverlay) tiersEnabled.value = false
+  } else {
     let saved: string[] | null = null
     try {
       const raw = localStorage.getItem('dayz-map-layers:' + terrainId.value)
@@ -784,12 +802,160 @@ async function loadData() {
     } catch { /* Local preferences optional */ }
     if (saved) enabledCategories.value = saved
     else enableSparse()
-    dataStatus.value = 'ready'
     try { tiersEnabled.value = !!result.tierOverlay && localStorage.getItem('dayz-map-tiers:' + terrainId.value) === 'true' } catch { /* optional preferences */ }
+  }
+  dataStatus.value = 'ready'
+  drawTiers()
+  drawObjects()
+}
+
+async function vectorManifest() {
+  if (vectorManifestPromise) return vectorManifestPromise
+  const controller = new AbortController()
+  vectorManifestRequest = controller
+  const timeout = window.setTimeout(() => controller.abort(), 6500)
+  vectorManifestPromise = fetch('/maps/vector/manifest.json', { signal: controller.signal }).then(response => {
+    if (!response.ok) throw new Error('Viewport index unavailable')
+    return response.json()
+  }).catch(error => {
+    vectorManifestPromise = undefined
+    throw error
+  }).finally(() => window.clearTimeout(timeout))
+  return vectorManifestPromise
+}
+
+function stopViewport() {
+  viewportRequestId++
+  viewportRequest?.abort()
+  viewportRequest = undefined
+  viewportKey = ''
+}
+
+async function loadViewport() {
+  const region = vectorRegion.value
+  if (!map || fullDataReady.value || !region || region.region !== terrainId.value) return
+  const view = map.getBounds().pad(0.10)
+  const box = { west: view.getWest(), south: view.getSouth(), east: view.getEast(), north: view.getNorth() }
+  const key = region.region + ':' + Object.values(box).map(value => value.toFixed(1)).join(':')
+  if (viewportKey === key) return
+  viewportKey = key
+  viewportRequest?.abort()
+  const controller = new AbortController()
+  viewportRequest = controller
+  const id = ++viewportRequestId
+  try {
+    const result = await viewportLoader.load(region, box, { signal: controller.signal })
+    if (id !== viewportRequestId || fullDataReady.value || vectorRegion.value !== region || terrainId.value !== region.region) return
+    viewportPoints.value = result.points
+    viewportError.value = false
     drawObjects()
   } catch {
-    if (id === activeRequest) dataStatus.value = 'error'
+    if (id === viewportRequestId && !controller.signal.aborted && terrainId.value === region.region) {
+      // Stale/unavailable shards: prefer the complete verified dataset rather than showing holes.
+      const ok = await ensureFullData()
+      if (!ok && terrainId.value === region.region) viewportError.value = true
+    }
   }
+}
+function retryViewport() { viewportKey = ''; viewportError.value = false; loadViewport() }
+
+async function ensureFullData(): Promise<boolean> {
+  if (fullDataReady.value) return true
+  const id = activeRequest, region = terrainId.value
+  if (fullPromise && fullPromiseId === id) return fullPromise
+  fullLoading.value = true
+  fullError.value = false
+  request?.abort()
+  const controller = new AbortController()
+  request = controller
+  fullPromiseId = id
+  const pending = (async () => {
+    try {
+      const response = await fetch('/maps/data/' + region + '.json', { signal: controller.signal })
+      if (!response.ok) throw new Error('Data unavailable')
+      const bytes = await response.arrayBuffer()
+      const result = JSON.parse(new TextDecoder().decode(bytes)) as MapData
+      let hash = ''
+      try {
+        const digest = await crypto.subtle.digest('SHA-256', bytes)
+        hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+      } catch { /* Broad categories remain available where hashing is unsupported. */ }
+      if (!Array.isArray(result.points) || !Array.isArray(result.categories)) throw new Error('Invalid map data')
+      if (id !== activeRequest || terrainId.value !== region) return false
+      const preserveChoices = dataStatus.value === 'ready'
+      // The exact full bytes supersede any viewport metadata, including a stale manifest.
+      fullDataReady.value = true
+      pointDataHash.value = hash
+      fullRegionCache.delete(region)
+      fullRegionCache.set(region, { data: result, hash })
+      while (fullRegionCache.size > 2) fullRegionCache.delete(fullRegionCache.keys().next().value!)
+      stopViewport()
+      vectorRegion.value = null
+      viewportPoints.value = []
+      viewportError.value = false
+      applyRegionMetadata(result, preserveChoices)
+      return true
+    } catch {
+      if (id === activeRequest) {
+        fullError.value = true
+        if (!vectorMode.value) dataStatus.value = 'error'
+      }
+      return false
+    } finally {
+      if (id === activeRequest) fullLoading.value = false
+    }
+  })()
+  fullPromise = pending
+  try { return await pending } finally { if (fullPromise === pending) fullPromise = undefined }
+}
+
+async function loadData() {
+  request?.abort()
+  stopViewport()
+  const id = ++activeRequest, region = terrainId.value
+  dataStatus.value = 'loading'
+  fullDataReady.value = false
+  fullLoading.value = false
+  fullError.value = false
+  vectorRegion.value = null
+  viewportPoints.value = []
+  viewportError.value = false
+  pointDataHash.value = ''
+  resetCompatibility()
+  tiersEnabled.value = false
+  drawTiers()
+  data.value = emptyData()
+  enabledCategories.value = []
+  objectQuery.value = ''
+  selectionLayer?.clearLayers()
+  drawObjects()
+
+  const cached = fullRegionCache.get(region)
+  if (cached) {
+    fullRegionCache.delete(region)
+    fullRegionCache.set(region, cached)
+    fullDataReady.value = true
+    pointDataHash.value = cached.hash
+    applyRegionMetadata(cached.data)
+    return
+  }
+  // An overview typically spans most cells: use the compact full-region file.
+  // A direct detailed share link benefits from querying only visible shards first.
+  if (map && map.getZoom() >= -3) {
+    try {
+      const spec = parseVectorRegion(await vectorManifest(), region, terrain.value.size)
+      if (id !== activeRequest || terrainId.value !== region) return
+      if (spec) {
+        const tier = spec.tierOverlay as MapData['tierOverlay']
+        const tierOverlay = tier?.url === '/maps/data/' + region + '-tiers.webp' && Array.isArray(tier.legend) ? tier : undefined
+        vectorRegion.value = spec
+        applyRegionMetadata({ revision: spec.revision, categories: spec.categories, points: [], tierOverlay })
+        await loadViewport()
+        return
+      }
+    } catch { /* The full regional dataset is the fallback. */ }
+  }
+  if (id === activeRequest) await ensureFullData()
 }
 
 function drawTiers() {
@@ -826,6 +992,26 @@ function popupText(point: MapPoint) {
   const coords = document.createElement('div')
   coords.textContent = 'X ' + Math.round(point.x) + ' · Z ' + Math.round(point.z)
   wrapper.append(coords)
+  const compat = compatibilityData.value
+  if (compatibilityStatus.value === 'ready' && compat && fullDataReady.value && compat.classes[point.label]) {
+    const index = data.value.points.indexOf(point)
+    if (index >= 0) {
+      const area = compat.areaUsageKeys.filter((_, bit) => (compat.pointAreaUsages[index] & (1 << bit)) !== 0)
+      const tiers = compat.tierKeys.filter((_, bit) => (compat.pointTiers[index] & (1 << bit)) !== 0)
+      const rule = compat.classes[point.label]
+      const flags = document.createElement('div')
+      flags.className = 'popup-ce-flags'
+      for (const [label, values] of [['Usage группы', rule.usages], ['Usage области CE', area], ['Tier области CE', tiers]] as const) {
+        const row = document.createElement('div')
+        row.textContent = label + ': ' + (values.length ? values.join(', ') : 'не задан')
+        flags.append(row)
+      }
+      const note = document.createElement('small')
+      note.textContent = 'Флаги из проверенных конфигураций, не наличие лута.'
+      flags.append(note)
+      wrapper.append(flags)
+    }
+  }
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = 'Создать метку здесь'
@@ -926,11 +1112,14 @@ function renderObjects() {
   let circles = 0
   let visible = 0
   let clusters = 0
-  for (const [index, point] of data.value.points.entries()) {
+  const points = fullDataReady.value ? data.value.points.entries() : viewportPoints.value.map(point => [point.sourceIndex, point] as const)
+  for (const [index, point] of points) {
     if (refined && !refined.has(index)) continue
     if (!selected.has(point.category) || !inside(point.x, point.z)) continue
     const category = categoryById.value.get(point.category)
-    if (!category || !view.contains([point.z, point.x])) continue
+    if (!category) continue
+    const radius = point.radius ?? 0
+    if (point.x + radius < view.getWest() || point.x - radius > view.getEast() || point.z + radius < view.getSouth() || point.z - radius > view.getNorth()) continue
     visible++
     const key = Math.floor(point.x * meanScale / cellSize) + ':' + Math.floor(point.z * meanScale / cellSize)
     const group = groups.get(key) ?? { points: [], sumX: 0, sumZ: 0, counts: new Map<string, number>() }
@@ -1105,6 +1294,10 @@ function refreshMapView() {
   if (!map) return
   mapZoom.value = map.getZoom()
   syncTiles()
+  if (vectorMode.value && !fullDataReady.value) {
+    if (mapZoom.value < -3) ensureFullData()
+    else loadViewport()
+  }
   if (mapMode.value === 'satellite' && tileStatus.value === 'error' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   drawSchematicGrid()
   drawObjects()
@@ -1394,6 +1587,7 @@ watch(terrainId, () => {
   drawMarkers()
   loadData()
 })
+watch(objectQuery, value => { if (value.length >= 2 && !fullDataReady.value) ensureFullData() })
 watch([filteredMarkers, fromId, toId], drawMarkers)
 watch(tool, drawObjects)
 watch(enabledCategories, () => {
@@ -1462,6 +1656,10 @@ watch(mapElement, element => {
 onBeforeUnmount(() => {
   activeRequest++
   request?.abort()
+  stopViewport()
+  vectorManifestRequest?.abort()
+  viewportLoader.clear()
+  fullRegionCache.clear()
   itemRequestId++
   itemRequest?.abort()
   compatibilityRequestId++
@@ -1590,6 +1788,8 @@ onBeforeUnmount(() => {
 .route-points ol { max-height: 7rem; overflow: auto; display:grid; gap:.3rem; }
 .route-points li { display:flex; align-items:center; gap:.5rem; justify-content:space-between; }
 .field-map .route-points button { min-height:32px; min-width:32px; padding:.2rem; }
+.field-map :deep(.popup-ce-flags) { margin-top:.4rem; border-top:1px solid #b5c29a; padding-top:.35rem; font-size:.75rem; }
+.field-map :deep(.popup-ce-flags small) { display:block; margin-top:.25rem; }
 .field-map :deep(.popup-action) { display:block; margin-top:.4rem; border: 1px solid #626c51; border-radius:.35rem; padding:.45rem .6rem; color:#f0f3e7; background:#272e23; cursor:pointer; }
 .marker-panel { scroll-margin-top: 90px; }
 .field-map .copy-coords { min-height: 32px; padding: .25rem .5rem; margin-left: .5rem; font-size: .75rem; }
