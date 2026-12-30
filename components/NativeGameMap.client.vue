@@ -115,20 +115,20 @@
         <div ref="panelScrollElement" class="panel-content">
           <section v-show="panelTab==='search'" class="layer-panel search-panel">
             <h3>Найти объект</h3>
-            <div v-if="terrainId===quickSearchRegion" class="search-scope" role="group" aria-label="Область поиска">
+            <div v-if="isQuickSearchRegion(terrainId)" class="search-scope" role="group" aria-label="Область поиска">
               <button type="button" :aria-pressed="quickSearchActive" @click="searchScope='quick'">Быстрый поиск</button>
               <button type="button" :aria-pressed="!quickSearchActive" @click="searchScope='full'">Все объекты</button>
             </div>
             <p v-if="!quickSearchActive && dataStatus==='loading'" class="field-note" role="status">Загружаем данные объектов…</p>
             <p v-else-if="!quickSearchActive && dataStatus==='error'" class="field-note">Объекты временно недоступны. <button type="button" @click="loadData">Повторить</button></p>
             <template v-else>
-            <label>{{ quickSearchActive?'Район, вода, топливо или событие':'Поиск по объектам' }}
-              <input ref="objectSearchInput" v-model.trim="objectQuery" type="search" :placeholder="quickSearchActive?'Солнечный, вода, заправка…':'Название или тип объекта'" />
+            <label>{{ quickSearchActive?(quickSearchHasAreas(terrainId)?'Район, вода, топливо или событие':'Топливо, водная инфраструктура или событие'):'Поиск по объектам' }}
+              <input ref="objectSearchInput" v-model.trim="objectQuery" type="search" :placeholder="quickSearchActive?(terrainId==='chernarus'?'Солнечный, вода, заправка…':terrainId==='livonia'?'Тополин, вода, заправка…':'Заправка, водная инфраструктура…'):'Название или тип объекта'" />
             </label>
             <p v-if="objectQuery && objectQuery.length < 2" class="field-note">Введите не менее двух символов.</p>
             <p v-if="viewportError" class="field-note" role="status">Не удалось обновить видимые объекты. <button type="button" @click="retryViewport">Повторить загрузку</button></p>
             <template v-if="quickSearchActive">
-              <p class="field-note">Существующие ориентиры спавна и настроенные объекты CE; наличие ресурсов или событий не гарантировано.</p>
+              <p class="field-note"><template v-if="quickSearchHasAreas(terrainId)">Существующие ориентиры спавна и настроенные объекты CE; наличие ресурсов или событий не гарантировано.</template><template v-else>В быстром индексе только настроенные объекты и возможные события CE, без подтверждённых названий районов спавна и колонок. Водная инфраструктура не питьевой источник; наличие ресурсов и событий не гарантировано. Это не означает отсутствия воды в игре.</template></p>
               <p v-if="objectQuery.length>=2 && quickStatus==='loading'" class="field-note" role="status">Загружаем быстрый индекс…</p>
               <p v-else-if="objectQuery.length>=2 && quickStatus==='error'" class="field-note" role="status">Быстрый индекс недоступен. <button type="button" @click="loadQuickSearch">Повторить</button></p>
               <div v-else-if="objectQuery.length>=2 && quickStatus==='ready'" class="quick-result-groups">
@@ -259,12 +259,14 @@
               <button v-if="layerOverride!==null" type="button" @click="clearLayerOverride(true)">Мои слои</button>
             </div>
             <label class="category-row"><input v-model="rasterRoadPilotEnabled" type="checkbox" /><span class="road-pilot-sample" aria-hidden="true"></span> Ориентировочные дороги со снимка (пилот)</label>
-            <p class="field-note">36 независимо прослеженных участков на востоке, юге и севере Черноруси, центры исходных пикселей 7,5 м. Пробелы сохранены, нет полной сети, ширины или гарантии проходимости.</p>
+            <p class="field-note">Независимо прослеженные участки Черноруси, центры исходных пикселей 7,5 м. Пробелы сохранены, нет полной сети, ширины или гарантии проходимости.</p>
             <p v-if="rasterRoadPilotEnabled&&!isVectorMap" class="field-note">Показано в Картографии или Схеме объектов.</p>
             <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='loading'" class="field-note">Загружаем пилотную трассировку…</p>
             <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='error'" class="field-note">Трассировка недоступна. <button type="button" @click="retryRoadPilot">Повторить дороги</button></p>
             <div v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='ready'" class="layer-panel">
-              <p class="field-note">Пилот загружен · 36 независимых участков.</p>
+              <p class="field-note">Пилот загружен · всего участков: {{ roadPilotTotal }}.</p>
+              <p v-if="roadPilotVisible===0" data-testid="road-pilot-viewport" class="field-note" role="status">В этом окне нет участков пилота. Это участок карты без пилотной трассировки, а не ошибка загрузки.</p>
+              <p v-else-if="roadPilotVisible!==null" data-testid="road-pilot-viewport" class="field-note" role="status">Участков пилота в этом окне: {{ roadPilotVisible }} из {{ roadPilotTotal }}.</p>
               <label>Посмотреть проверенную область
                 <select v-model="roadPilotArea" aria-label="Район трассировки"><option v-for="area in roadPilotAreas" :key="area.id" :value="area.id">{{ area.label }}</option></select>
               </label>
@@ -617,7 +619,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch 
 import * as L from 'leaflet'
 import { LocateFixed,Share2,Maximize2,Minimize2,Search,Layers3,MousePointer2,Route as RouteIcon,Circle as CircleIcon,Copy,Info,X as XIcon,ChevronUp,ChevronDown } from 'lucide-vue-next'
 import 'leaflet/dist/leaflet.css'
-import { createQuickSearchLoader,findQuickSearchHits,quickSearchRegion,quickSearchGroupLabel,quickSearchDescription,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
+import { createQuickSearchLoader,findQuickSearchHits,isQuickSearchRegion,quickSearchHasAreas,quickSearchGroupLabel,quickSearchDescription,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
 import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
 import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
@@ -625,7 +627,8 @@ import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visible
 import { isSeasonalRegion, parseSeasonalPoints, seasonalDateStatus, seasonalLayerId, type SeasonalPoint } from '~/utils/map-seasonal-events'
 import { parseReferenceManifest, parseReferencePoints, type ReferenceManifest, type ReferenceKind, type ReferencePoint } from '~/utils/map-references'
 import {parseLootExtentManifest,visibleLootExtentKeys,parseLootExtentShard,type LootExtentManifest,type LootExtentFeature,type LootExtentShard} from '~/utils/map-loot-extents'
-import {parseRasterRoadPilotV2,type RasterRoadPilot} from '~/utils/map-raster-road-pilot'
+import {parseRasterRoadPilotV3,type RasterRoadPilot} from '~/utils/map-raster-road-pilot'
+import {visibleRoadChainCount} from '~/utils/map-road-viewport'
 import {parseWaterCells,type WaterCells} from '~/utils/map-water-cells'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
@@ -1266,10 +1269,20 @@ const roadPilotAreas=[
  {id:'southeast',label:'Юго-восточное побережье',x:12753.75,z:3648.75},
  {id:'south',label:'Южное побережье',x:4931.25,z:2268.75},
  {id:'southwest',label:'Юго-западное побережье',x:2808.75,z:2021.25},
- {id:'north',label:'Северная внутренняя дорога',x:6363.75,z:12708.75}
+ {id:'north',label:'Северная внутренняя дорога',x:6363.75,z:12708.75},
+ {id:'west-edge',label:'Западный край побережья',x:581.25,z:1743.75},
+ {id:'west-coast',label:'Западное побережье',x:1788.75,z:2201.25},
+ {id:'west-inland',label:'Западная внутренняя дорога',x:2478.75,z:11988.75},
+ {id:'south-bypass',label:'Южный городской обход',x:7548.75,z:3168.75},
+ {id:'southeast-harbor',label:'Юго-восточный прибрежный участок',x:11748.75,z:3431.25},
+ {id:'north-inland',label:'Северо-восточная внутренняя дорога',x:8628.75,z:12843.75},
+ {id:'central-west',label:'Центральная часть',x:7511.25,z:7541.25},
+ {id:'central-lower',label:'Центрально-южная часть',x:8561.25,z:6641.25}
 ] as const
 const roadPilotArea=ref<string>('benchmark')
 const roadPilotStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+const roadPilotTotal=ref(0)
+const roadPilotVisible=ref<number|null>(null)
 let roadPilotData:RasterRoadPilot|undefined
 let roadPilotRequest:AbortController|undefined
 let roadPilotLayer:L.LayerGroup|undefined
@@ -1277,23 +1290,32 @@ let roadPilotRenderer:L.Canvas|undefined
 let roadPilotStyle=''
 function stopRoadPilot(){
  roadPilotRequest?.abort();roadPilotRequest=undefined;roadPilotStyle='';roadPilotLayer?.clearLayers()
+ roadPilotVisible.value=null
  if(roadPilotStatus.value==='loading')roadPilotStatus.value='idle'
+}
+function refreshRoadPilotViewport(){
+ if(!map||terrainId.value!=='chernarus'||!isVectorMap.value||!rasterRoadPilotEnabled.value||!roadPilotData){roadPilotVisible.value=null;return}
+ const size=map.getSize()
+ if(size.x<=0||size.y<=0){roadPilotVisible.value=null;return}
+ const view=map.getBounds()
+ roadPilotVisible.value=visibleRoadChainCount(roadPilotData,{west:view.getWest(),south:view.getSouth(),east:view.getEast(),north:view.getNorth()})
 }
 function refreshRoadPilot(){
  if(!map||terrainId.value!=='chernarus'||!isVectorMap.value||!rasterRoadPilotEnabled.value){stopRoadPilot();return}
  if(!roadPilotData){
   if(roadPilotStatus.value==='loading'||roadPilotStatus.value==='error')return
   const req=new AbortController();roadPilotRequest=req;roadPilotStatus.value='loading'
-  fetch('/maps/data/natural/chernarus-raster-road-pilot-v2.geojson',{signal:req.signal}).then(response=>{
+  fetch('/maps/data/natural/chernarus-raster-road-pilot-v3.geojson',{signal:req.signal}).then(response=>{
    if(!response.ok)throw new Error('Raster road pilot unavailable')
    return response.json()
   }).then(value=>{
-   const lines=parseRasterRoadPilotV2(value)
+   const lines=parseRasterRoadPilotV3(value)
    if(roadPilotRequest!==req||req.signal.aborted)return
-   roadPilotData=lines;roadPilotStatus.value='ready';refreshRoadPilot()
+   roadPilotData=lines;roadPilotTotal.value=lines.length;roadPilotStatus.value='ready';refreshRoadPilot()
   }).catch(()=>{if(roadPilotRequest===req&&!req.signal.aborted)roadPilotStatus.value='error'})
   return
  }
+ refreshRoadPilotViewport()
  const mode=mapMode.value
  if(roadPilotStyle===mode)return
  roadPilotStyle=mode;roadPilotLayer?.clearLayers()
@@ -1871,7 +1893,7 @@ function focusReference(point:ReferencePoint) {
 watch(enabledReferences,loadReferences,{deep:true})
 const objectQuery = ref('')
 const searchScope=ref<'quick'|'full'>('quick')
-const quickSearchActive=computed(()=>terrainId.value===quickSearchRegion&&searchScope.value==='quick')
+const quickSearchActive=computed(()=>isQuickSearchRegion(terrainId.value)&&searchScope.value==='quick')
 const quickIndex=shallowRef<QuickSearchIndex|null>(null)
 const quickStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
 const quickLoader=createQuickSearchLoader()
@@ -1890,7 +1912,7 @@ async function loadQuickSearch(){
   quickIndex.value=result;quickStatus.value='ready'
  }catch{if(id===quickEpoch&&terrainId.value===region)quickStatus.value='error'}
 }
-const quickGroups=computed(()=>quickSearchActive.value&&quickIndex.value?findQuickSearchHits(quickIndex.value,objectQuery.value,centerCoordinates.value):[])
+const quickGroups=computed(()=>quickSearchActive.value&&quickIndex.value&&quickIndex.value.region===terrainId.value?findQuickSearchHits(quickIndex.value,objectQuery.value,centerCoordinates.value):[])
 
 const layerQuery=ref('')
 const filteredLayerCategories=computed(()=>{const q=layerQuery.value.toLocaleLowerCase('ru-RU');return data.value.categories.filter(category=>!q||category.label.toLocaleLowerCase('ru-RU').includes(q)||category.id.includes(q))})
@@ -2817,7 +2839,7 @@ function setMapMode(value: typeof mapMode.value) {
 }
 
 function focusQuickObject(hit:QuickSearchHit){
-  if(terrainId.value!==quickSearchRegion||!quickSearchActive.value)return
+  if(!isQuickSearchRegion(terrainId.value)||quickIndex.value?.region!==terrainId.value||!quickSearchActive.value)return
   focusObject(hit.point,hit)
 }
 function focusObject(point: MapPoint, quick?:QuickSearchHit) {
@@ -3249,6 +3271,7 @@ watch([mapElement, workspaceReady], ([element, ready]) => {
   measureLayer = L.layerGroup().addTo(map)
   markerLayer = L.layerGroup().addTo(map)
   map.on('moveend zoomend', refreshMapView)
+  map.on('resize', refreshRoadPilotViewport)
   L.control.scale({ imperial: false, maxWidth: 140 }).addTo(map)
   map.on('click', event => {
     const x = Math.round(event.latlng.lng)

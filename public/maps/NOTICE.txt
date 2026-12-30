@@ -270,3 +270,25 @@ Pixel chain lengths total about 12.80 km; not measured road length.
 Reproduce with scripts/build-raster-road-pilot-v2.py; use --proof-dir to inspect
 native pixel crops side-by-side with accepted pixel-center overlay. No XAM data,
 third-party extraction, inferred junctions, interpolated shape or new imagery.
+
+Livonia/Sakhal/Nasdara quick-search indexes: © Bohemia Interactive a.s.; ADPL-SA. Derived by filtering and deduplicating existing published regional CE point files at revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f. Livonia named-spawn anchors are actual CE point medoids (not towns); Sakhal/Nasdara have no named anchors or potable pump entries in published CE quick index. Events are configured possible positions by class, not live sightings. No new geography; see docs/chernarus-quick-search.md and generator scripts/build-quick-search.mjs.
+
+Chernarus expanded limited visible road-like raster bands / Расширение пилота (v3)
+
+Same copyright © Bohemia Interactive a.s., pinned CE source and ADPL-SA license
+as v1/v2 above. Native source 2048², 7.5 m/px. V1 and v2 assets stay byte-identical;
+`chernarus-raster-road-pilot-v3.geojson` preserves all 36 v2 chains and adds 41
+independent chains across 14 newly visually reviewed strips (77 total, 2,443
+native pixel centres). All spans retain approximate classification and original
+source pixels. Summed pixel-chain length ~20.177 km, not measured road length.
+Standard v1 thresholds remain in use on most added strips. Four visibly distinct
+but dimmer inland strips use a separately recorded profile: gray score ≥42,
+contrast against BOTH sides ≥9, mean RGB ≥63, channel spread ≤35. Search remains
+within one pixel of manually read guides, with exact continuity and minimum six
+points per run. Both source-mask hashes are revalidated; any native pixel whose
+four 3.75 m cells include classified fresh/sea water is excluded. No interpolation
+across rejected points, guessed connections, surveyed road type/width/centreline,
+current passability, full road coverage, HD or new imagery. The final crop/overlay
+pairs were independently visually reviewed. Reproduce with
+scripts/build-raster-road-pilot-v3.py (optional --proof-dir).
+V3 SHA256 812372dca5d8f4467de4744c5e0e30d113e6a26a1fc7ca2df6d669b827848a5d.

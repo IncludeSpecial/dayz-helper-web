@@ -98,3 +98,64 @@ export function parseRasterRoadPilotV2(value:unknown):RasterRoadPilot {
   if(seenPixels.size!==V2_POINTS)return fail()
   return result
 }
+
+// v3 adds independent, manually reviewed strips only; preserve strict v1/v2 parsers
+// and keep both earlier asset URLs available to cached clients.
+const v3Strips=[
+ {"name":"west-edge-coast","axis":"column","bounds":[0,1770,145,1840],"start":10,"end":124,"lengths":[21,40],"profile":"standard"},
+ {"name":"west-coastal-arc","axis":"column","bounds":[142,1718,299,1765],"start":148,"end":290,"lengths":[14,17,8,18,17,18],"profile":"standard"},
+ {"name":"southeast-harbor-approach","axis":"column","bounds":[1490,1565,1635,1625],"start":1500,"end":1630,"lengths":[26,7,87,8],"profile":"standard"},
+ {"name":"southeast-coast-steep","axis":"row","bounds":[1435,1605,1510,1710],"start":1613,"end":1700,"lengths":[10,7,29],"profile":"standard"},
+ {"name":"northern-inland-approach","axis":"column","bounds":[1098,265,1240,357],"start":1110,"end":1230,"lengths":[22,8,46],"profile":"dim-reviewed-inland"},
+ {"name":"western-inland-diagonal","axis":"column","bounds":[245,410,375,520],"start":250,"end":370,"lengths":[33,40,6],"profile":"standard"},
+ {"name":"south-city-bypass","axis":"column","bounds":[875,1605,1128,1655],"start":885,"end":1120,"lengths":[19,8,8,13,16,24,92],"profile":"standard"},
+ {"name":"north-city-south-road","axis":"column","bounds":[1300,380,1458,425],"start":1310,"end":1450,"lengths":[16,26,23],"profile":"dim-reviewed-inland"},
+ {"name":"central-road-west","axis":"column","bounds":[957,1015,1118,1135],"start":970,"end":1110,"lengths":[6,30],"profile":"dim-reviewed-inland"},
+ {"name":"west-edge-steep","axis":"row","bounds":[119,1724,151,1781],"start":1732,"end":1774,"lengths":[10],"profile":"standard"},
+ {"name":"west-coast-gap","axis":"column","bounds":[437,1690,585,1755],"start":442,"end":579,"lengths":[6],"profile":"standard"},
+ {"name":"south-bay-east","axis":"row","bounds":[1105,1650,1180,1748],"start":1658,"end":1740,"lengths":[6,15],"profile":"standard"},
+ {"name":"south-bay-slope","axis":"column","bounds":[1166,1734,1288,1786],"start":1171,"end":1280,"lengths":[22,21,21],"profile":"standard"},
+ {"name":"central-road-lower","axis":"column","bounds":[1118,1130,1203,1203],"start":1125,"end":1195,"lengths":[19],"profile":"dim-reviewed-inland"},
+] as const
+const v3Expected=v3Strips.flatMap(strip=>strip.lengths.map(length=>({strip,length})))
+const V3_POINTS=2443
+const V2_SHA='582dbbb1bea2a4ea0e18fd418106cb59b090d79430e5783d59ecc8c302ef0ff8'
+const dimThresholds={grayScoreMin:42,sideContrastMin:9,meanRgbMin:63,channelSpreadMax:35,maxColumnStep:1,minRun:6}
+export function parseRasterRoadPilotV3(value:unknown):RasterRoadPilot {
+  if(!record(value)||value.type!=='FeatureCollection'||!record(value.metadata)||!Array.isArray(value.features)||value.features.length!==v2Expected.length+v3Expected.length)return fail()
+  const m=value.metadata
+  if(m.schema!=='dayz-ce-raster-road-pilot-v3'||m.sourcePixelCount!==V3_POINTS||m.spanCount!==value.features.length||m.baselineV2Sha256!==V2_SHA||
+     m.baselineV2SpanCount!==v2Expected.length||m.baselineV2PixelCount!==V2_POINTS||!record(m.reviewedStrips)||Object.keys(m.reviewedStrips).length!==v2Strips.length+v3Strips.length||
+     JSON.stringify(m.dimInlandThresholds)!==JSON.stringify(dimThresholds))return fail()
+  const reviewed=m.reviewedStrips
+  // Validate preserved prefix with the existing v2 strict parser (including all
+  // source/region/world/water provenance and source pixel/coordinate checks).
+  const result=parseRasterRoadPilotV2({type:'FeatureCollection',metadata:{...m,schema:'dayz-ce-raster-road-pilot-v2',spanCount:v2Expected.length,sourcePixelCount:V2_POINTS,
+    reviewedStrips:Object.fromEntries(v2Strips.map(strip=>[strip.name,reviewed[strip.name]]))},features:value.features.slice(0,v2Expected.length)})
+  const seenPixels=new Set<number>(result.flatMap(line=>line.map(([x,z])=>( (15360-z)/7.5-.5)*2048+x/7.5-.5)))
+  for(const strip of v3Strips){
+    const entry=reviewed[strip.name]
+    if(!record(entry)||entry.scanAxis!==strip.axis||entry.contrastProfile!==strip.profile||JSON.stringify(entry.cropPixelBounds)!==JSON.stringify(strip.bounds))return fail()
+  }
+  const lastScan=new Map<string,number>()
+  for(let i=0;i<v3Expected.length;i++){
+    const f=value.features[v2Expected.length+i],{strip,length}=v3Expected[i]
+    if(!record(f)||f.type!=='Feature'||!record(f.properties)||!record(f.geometry)||f.geometry.type!=='LineString')return fail()
+    const p=f.properties,g=f.geometry
+    if(p.id!==`pilot-${v2Expected.length+i+1}`||p.kind!=='raster-traced-visible-road-band'||p.approximate!==true||p.sourceResolutionM!==7.5||p.reviewedStrip!==strip.name||
+       !Array.isArray(p.sourcePixels)||!Array.isArray(g.coordinates)||p.sourcePixels.length!==length||g.coordinates.length!==length)return fail()
+    const line:RasterRoadPoint[]=[];let previous:RasterRoadPoint|undefined
+    const [left,top,right,bottom]=strip.bounds,axis=strip.axis==='row'?1:0
+    for(let j=0;j<p.sourcePixels.length;j++){
+      const pixel=p.sourcePixels[j],world=g.coordinates[j]
+      if(!Array.isArray(pixel)||pixel.length!==2||!pixel.every(Number.isInteger)||!Array.isArray(world)||world.length!==2)return fail()
+      const [x,y]=pixel as RasterRoadPoint,scan=pixel[axis],key=y*2048+x
+      if(x<left||x>=right||y<top||y>=bottom||scan<strip.start||scan>strip.end||seenPixels.has(key)||scan<=(lastScan.get(strip.name)??-1)||
+         (previous&&(scan!==previous[axis]+1||Math.abs(pixel[1-axis]-previous[1-axis])>1))||world[0]!==7.5*(x+.5)||world[1]!==15360-7.5*(y+.5))return fail()
+      seenPixels.add(key);lastScan.set(strip.name,scan);previous=[x,y];line.push([world[0],world[1]])
+    }
+    result.push(line)
+  }
+  if(seenPixels.size!==V3_POINTS)return fail()
+  return result
+}

@@ -75,7 +75,8 @@ def normal(browser,width,height):
         page.get_by_role("combobox",name="Регион",exact=True).select_option("livonia")
         if width<880:
             page.get_by_role("button",name="Поиск на карте",exact=True).click()
-        expect(page.get_by_role("button",name="Быстрый поиск",exact=True)).to_have_count(0)
+        expect(page.get_by_role("button",name="Быстрый поиск",exact=True)).to_have_attribute("aria-pressed","true")
+        page.get_by_role("button",name="Все объекты",exact=True).click()
         box.fill("Водяная колонка")
         expect(page.locator(".search-panel .object-results button").first).to_contain_text("Водяная колонка",timeout=30000)
         assert "/maps/data/livonia.json" in requests

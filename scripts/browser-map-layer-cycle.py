@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
 BASE=os.environ.get('DAYZ_BASE_URL','http://127.0.0.1:3100').rstrip('/')
 EXE=os.environ.get('DAYZ_CHROMIUM','/tmp/chromium')
-ROAD='/maps/data/natural/chernarus-raster-road-pilot-v2.geojson'
+ROAD='/maps/data/natural/chernarus-raster-road-pilot-v3.geojson'
 OLD_ROAD='/maps/data/natural/chernarus-raster-road-pilot.geojson'
 SEASON='/maps/data/seasonal-christmas-2026.json'
 PREF='dayz-map-christmas-2026-v1'
@@ -41,16 +41,16 @@ def roads(p,w,h):
         # Old published link remains usable and loads new versioned asset.
         page.goto(BASE+'/map?region=chernarus&mode=cartographic&x=13418&z=6480&zoom=0&layers=roads%3Araster-pilot%2Cnatural%3Asea%2Cce%3Arail',wait_until='domcontentloaded')
         expect(page.locator('.coordinate-value')).to_contain_text('13418',timeout=30000);assert_canvas(page)
-        layers(page);expect(page.get_by_text('Пилот загружен · 36 независимых участков.')).to_be_visible(timeout=30000)
+        layers(page);expect(page.get_by_text('Пилот загружен · всего участков: 77.')).to_be_visible(timeout=30000)
         assert ROAD in requests and OLD_ROAD not in requests
         before=page.evaluate("localStorage.getItem('dayz-map-road-pilot-v1')")
         # Visit 3 new source-confirmed bands via the map's own controls.
-        for area,x in [('east-south','13496'),('southwest','2809'),('north','6364')]:
+        for area,x in [('east-south','13496'),('southwest','2809'),('north','6364'),('central-west','7511'),('south-bypass','7549'),('west-inland','2479')]:
             layers(page);page.get_by_role('combobox',name='Район трассировки').select_option(area);page.get_by_role('button',name='К району пилота').click();expect(page.locator('.coordinate-value')).to_contain_text(x);assert_canvas(page)
         assert page.evaluate("localStorage.getItem('dayz-map-road-pilot-v1')")==before
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         assert not errors,errors
-        print(f'{w}x{h}: v2 roads rendered, 3 new areas, old link and saved preferences intact')
+        print(f'{w}x{h}: v3 roads rendered, 6 sample areas, old link and saved preferences intact')
     finally:browser.close()
 
 def season(p,region,x,z,tree,sleigh,archive=False):
