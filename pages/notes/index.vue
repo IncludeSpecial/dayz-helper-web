@@ -7,6 +7,13 @@
       back-label="На главную"
     />
 
+    <p v-if="feedback" role="status" class="mb-3 text-sm text-muted-foreground">{{ feedback }}</p>
+    <p v-if="storageError" role="alert" class="mb-3 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{{ storageError }}</p>
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <input ref="importInput" type="file" accept=".json,application/json" class="hidden" @change="importJson" />
+      <Button size="sm" variant="outline" @click="importInput?.click()">Восстановить из JSON</Button>
+      <span class="text-xs text-muted-foreground">Импорт добавляет заметки без удаления текущих. Файл содержит открытый текст.</span>
+    </div>
     <!-- Форма добавления -->
     <section class="rounded-xl border border-border bg-card p-5 dark:border-primary/20 mb-6" aria-labelledby="new-note-title">
       <h2 id="new-note-title" class="text-lg font-semibold text-foreground mb-1">Новая заметка</h2>
@@ -16,6 +23,7 @@
           <Label for="new-title" class="text-muted-foreground text-sm">Заголовок</Label>
           <Input
             id="new-title"
+            maxlength="300"
             v-model="newTitle"
             placeholder="Например: База, Код от гаража"
             class="mt-1.5"
@@ -26,6 +34,7 @@
         <Label for="new-content" class="text-muted-foreground text-sm">Текст</Label>
         <textarea
           id="new-content"
+          maxlength="20000"
           v-model="newContent"
           placeholder="Координаты, код, IP сервера, заметка..."
           rows="3"
@@ -88,7 +97,7 @@
               {{ note.title || 'Без названия' }}
               <span v-if="note.pinned" class="ml-1 text-primary" aria-label="Закреплено">📌</span>
             </h3>
-            <div class="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div class="flex items-center gap-0.5 shrink-0 opacity-100">
               <Button
                 variant="ghost"
                 size="icon"
@@ -157,12 +166,13 @@
         <div class="space-y-4 py-4">
           <div>
             <Label for="edit-title" class="text-muted-foreground text-sm">Заголовок</Label>
-            <Input id="edit-title" v-model="editForm.title" class="mt-1.5" />
+            <Input id="edit-title" maxlength="300" v-model="editForm.title" class="mt-1.5" />
           </div>
           <div>
             <Label for="edit-content" class="text-muted-foreground text-sm">Текст</Label>
             <textarea
               id="edit-content"
+              maxlength="20000"
               v-model="editForm.content"
               rows="4"
               class="mt-1.5 flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -171,7 +181,7 @@
         </div>
         <DialogFooter>
           <Button variant="outline" @click="editOpen = false">Отмена</Button>
-          <Button @click="saveEdit">Сохранить</Button>
+          <Button :disabled="!editForm.content.trim()" @click="saveEdit">Сохранить</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -180,7 +190,8 @@
 
 <script setup lang="ts">
 import type { Note } from '~/types/notes'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { backup, downloadText, mergeNotes, parseNotes, readBackup } from '~/utils/personal-data'
 import { Plus, Copy, Pencil, Trash2, StickyNote, Pin } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -197,6 +208,12 @@ useSeoMeta({
 })
 
 const STORAGE_KEY = 'dayz-notes'
+const DRAFT_KEY = 'dayz-notes-draft'
+const importInput = ref<HTMLInputElement | null>(null)
+const feedback = ref('')
+const storageError = ref('')
+let loaded = false
+let blocked = false
 const notes = ref<Note[]>([])
 const newTitle = ref('')
 const newContent = ref('')
@@ -208,21 +225,46 @@ const copyFeedbackId = ref<string | null>(null)
 const { copy: copyToClipboard } = useClipboard()
 
 function load () {
-  if (import.meta.client && typeof localStorage !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      const parsed = raw ? JSON.parse(raw) : []
-      notes.value = Array.isArray(parsed) ? parsed : []
-    } catch {
-      notes.value = []
-    }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    notes.value = raw ? parseNotes(JSON.parse(raw)) : []
+  } catch {
+    blocked = true
+    storageError.value = 'Не удалось прочитать заметки. Исходная запись сохранена; экспортируйте изменения этой сессии перед закрытием страницы.'
   }
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
+    if (draft && typeof draft.title === 'string' && typeof draft.content === 'string') {
+      newTitle.value = draft.title.slice(0,300); newContent.value = draft.content.slice(0,20000)
+    }
+  } catch { storageError.value ||= 'Не удалось восстановить черновик.' }
+  loaded = true
 }
 
 function save () {
-  if (import.meta.client) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notes.value))
-  }
+  if (blocked) return
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(notes.value)) }
+  catch { storageError.value = 'Не удалось сохранить заметки. Экспортируйте JSON перед закрытием страницы.' }
+}
+watch([newTitle,newContent], () => {
+  if (!loaded) return
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({title:newTitle.value,content:newContent.value})) }
+  catch { storageError.value ||= 'Не удалось сохранить черновик.' }
+})
+
+function newId () { return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` }
+async function importJson (event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    const imported = parseNotes(await readBackup(file))
+    const merged = mergeNotes(notes.value, imported, newId)
+    feedback.value = `Импорт: добавлено ${merged.length - notes.value.length}, дубликаты пропущены.`
+    notes.value = merged
+    save()
+  } catch { feedback.value = 'Неверный формат JSON. Текущие заметки не изменены.' }
+  finally { input.value = '' }
 }
 
 function formatDate (iso: string) {
@@ -252,8 +294,9 @@ const sortedNotes = computed(() => {
 function addNote () {
   const content = newContent.value.trim()
   if (!content) return
+  if (notes.value.length >= 10000) { feedback.value = 'Список заполнен. Экспортируйте JSON и освободите место.'; return }
   const note: Note = {
-    id: crypto.randomUUID?.() ?? String(Date.now()),
+    id: newId(),
     title: newTitle.value.trim(),
     content,
     createdAt: new Date().toISOString()
@@ -265,7 +308,8 @@ function addNote () {
 }
 
 async function copyNote (note: Note) {
-  await copyToClipboard(note.content)
+  try { await copyToClipboard(note.content) }
+  catch { feedback.value = 'Не удалось скопировать заметку.'; return }
   copyFeedbackId.value = note.id
   setTimeout(() => { copyFeedbackId.value = null }, 2000)
 }
@@ -282,7 +326,7 @@ function openEdit (note: Note) {
 
 function saveEdit () {
   const idx = notes.value.findIndex(n => n.id === editForm.value.id)
-  if (idx === -1) return
+  if (idx === -1 || !editForm.value.content.trim()) return
   const now = new Date().toISOString()
   notes.value[idx] = {
     ...notes.value[idx],
@@ -305,19 +349,11 @@ function exportTxt () {
     const head = n.title ? `${n.title}\n` : ''
     return `${head}${n.content}\n\n— ${formatDate(n.createdAt)}`
   })
-  const blob = new Blob([lines.join('\n---\n\n')], { type: 'text/plain' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = 'dayz-notes.txt'
-  a.click()
+  downloadText(lines.join('\n---\n\n'), 'dayz-notes.txt', 'text/plain')
 }
 
 function exportJson () {
-  const data = JSON.stringify(notes.value, null, 2)
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-  a.download = 'dayz-notes.json'
-  a.click()
+  downloadText(backup('dayz-notes', notes.value), 'dayz-notes.json', 'application/json')
 }
 
 onMounted(load)

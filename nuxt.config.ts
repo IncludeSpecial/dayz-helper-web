@@ -24,8 +24,9 @@ export default defineNuxtConfig({
       ]
     },
     workbox: {
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}', '**/_payload.json', 'images/dayz-*.webp'],
       navigateFallback: '/',
+      globIgnores: ['**/maps/**'],
       cleanupOutdatedCaches: true,
       runtimeCaching: [
         { urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i, handler: 'CacheFirst', options: { cacheName: 'google-fonts-cache', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 } } },
@@ -92,6 +93,11 @@ export default defineNuxtConfig({
     '/': { prerender: true },
     '/map': { prerender: true },
     '/timer': { prerender: true },
+    '/radio': { prerender: true },
+    '/generator': { prerender: true },
+    '/history': { prerender: true },
+    '/notes': { prerender: true },
+    '/raid': { prerender: true },
     '/checklist': { prerender: true },
     '/wiki': { prerender: true }
   },

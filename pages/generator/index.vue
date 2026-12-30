@@ -7,6 +7,13 @@
       back-label="На главную"
     />
 
+    <p v-if="storageError" role="alert" class="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{{ storageError }}</p>
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <input id="jsonImport" type="file" accept=".json,application/json" class="hidden" @change="importJson" />
+      <Button variant="outline" size="sm" @click="triggerImport">Восстановить из JSON</Button>
+      <NuxtLink to="/history" class="text-sm underline underline-offset-4">История и резервная копия</NuxtLink>
+      <span class="text-xs text-muted-foreground">JSON содержит коды в открытом виде. Храните файл в безопасном месте.</span>
+    </div>
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <!-- Форма -->
       <aside class="lg:col-span-1" aria-label="Параметры генерации">
@@ -55,6 +62,7 @@
               type="number"
               min="1"
               max="100"
+              step="1"
               class="mt-2"
               aria-label="Количество паролей"
             />
@@ -65,6 +73,7 @@
             <Label for="source" class="text-muted-foreground">Подпись (опционально)</Label>
             <Input
               id="source"
+              maxlength="300"
               v-model="source"
               placeholder="Напр. дверь, гараж"
               class="mt-1.5"
@@ -175,8 +184,7 @@
               <Button as-child variant="outline" size="sm">
                 <a :href="jsonLink.href" :download="jsonLink.download">JSON</a>
               </Button>
-              <input id="jsonImport" type="file" accept="application/json" class="hidden" @change="importJson" />
-              <Button variant="outline" size="sm" @click="triggerImport">Импорт</Button>
+
               <Button variant="outline" size="sm" @click="copyAll">
                 <Copy class="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
                 Копировать все
@@ -292,14 +300,14 @@
         <div class="space-y-4 pt-2">
           <div class="space-y-2">
             <Label for="edit-password">Пароль</Label>
-            <Input id="edit-password" v-model="editForm.password" />
+            <Input id="edit-password" v-model="editForm.password" inputmode="numeric" maxlength="6" />
           </div>
           <div class="space-y-2">
             <Label for="edit-source">Подпись</Label>
-            <Input id="edit-source" v-model="editForm.source" />
+            <Input id="edit-source" v-model="editForm.source" maxlength="300" />
           </div>
           <DialogFooter class="gap-2 sm:gap-0">
-            <Button @click="saveEdit">Сохранить</Button>
+            <Button :disabled="!/^\d{3,6}$/.test(editForm.password)" @click="saveEdit">Сохранить</Button>
             <Button variant="outline" @click="closeEditModal">Отмена</Button>
           </DialogFooter>
         </div>
@@ -310,12 +318,13 @@
 
 <script setup lang="ts">
 import type { PasswordEntry } from '~/types/generator'
+import { backup, csvCell, generateCodes, mergePasswords, parsePasswords, readBackup } from '~/utils/personal-data'
 
 definePageMeta({ layout: 'default' })
 
 import { Copy, KeyRound, Pencil, Sparkles, Trash2 } from 'lucide-vue-next'
 
-const { passwords, history, defaults, load, savePasswords, saveHistory, saveDefaults } = usePasswordStorage()
+const { passwords, history, defaults, storageError, load, savePasswords, saveHistory, saveDefaults } = usePasswordStorage()
 
 const length = ref<number>(3)
 const count = ref<number>(1)
@@ -391,7 +400,7 @@ const visibleEntries = computed(() => {
   return sorted
 })
 
-const allSelected = computed(() => selectedIndexes.value.size > 0 && selectedIndexes.value.size === visibleEntries.value.length)
+const allSelected = computed(() => visibleEntries.value.length > 0 && visibleEntries.value.every(e => selectedIndexes.value.has(e.originalIndex)))
 
 const toggleSelectAll = (e: Event) => {
   const checked = (e.target as HTMLInputElement).checked
@@ -400,6 +409,8 @@ const toggleSelectAll = (e: Event) => {
 }
 
 const totalPages = computed(() => Math.max(1, Math.ceil(visibleEntries.value.length / pageSize.value)))
+
+watch([visibleEntries, pageSize], () => { page.value = Math.min(page.value, totalPages.value); selectedIndexes.value = new Set() })
 
 const pagedEntries = computed(() => {
   const start = (page.value - 1) * pageSize.value
@@ -455,9 +466,9 @@ function updateExportLinks() {
   content += borderLine + '\n'
   downloadLink.value = { href: URL.createObjectURL(new Blob([content], { type: 'text/plain' })), download: `dayz-passwords-${date}.txt` }
   const rows = [['№', 'Пароль', 'Источник', 'Дата'], ...list.map((p, i) => [String(i + 1), p.password, p.source || 'Без источника', p.date || ''])]
-  const csv = rows.map(r => r.map(f => `"${(f ?? '').toString().replaceAll('"', '""')}"`).join(',')).join('\n')
+  const csv = rows.map(r => r.map(csvCell).join(',')).join('\n')
   csvLink.value = { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `dayz-passwords-${date}.csv` }
-  jsonLink.value = { href: URL.createObjectURL(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' })), download: `dayz-passwords-${date}.json` }
+  jsonLink.value = { href: URL.createObjectURL(new Blob([backup('dayz-passwords', list)], { type: 'application/json' })), download: `dayz-passwords-${date}.json` }
 }
 
 watch(passwords, updateExportLinks, { deep: true })
@@ -465,30 +476,30 @@ onBeforeUnmount(revokeExportUrls)
 
 const generatePasswords = () => {
   const now = new Date().toISOString()
-  const newPasswords = Array.from({ length: count.value }, () => ({
-    password: Array.from({ length: length.value }, () => Math.floor(Math.random() * 10)).join(''),
+  const newPasswords = generateCodes(length.value, count.value).map(password => ({
+    password,
     source: source.value,
     date: now
   }))
-  passwords.value = [...passwords.value, ...newPasswords]
-  savePasswords(passwords.value)
+  if (passwords.value.length + newPasswords.length > 10000 || history.value.length + newPasswords.length > 10000) { errors.value = ['Список заполнен. Экспортируйте резервную копию и освободите место.']; return false }
+  savePasswords([...passwords.value, ...newPasswords])
   saveHistory([...history.value, ...newPasswords])
   showResults.value = true
   showSuccess('Пароли сгенерированы')
+  return true
 }
 
 const validateForm = () => {
   errors.value = []
   if (![3, 4, 5, 6].includes(length.value)) errors.value.push('Длина: от 3 до 6 цифр')
-  if (count.value < 1 || count.value > 100) errors.value.push('Количество: от 1 до 100')
+  if (!Number.isInteger(count.value) || count.value < 1 || count.value > 100) errors.value.push('Количество: от 1 до 100')
   return errors.value.length === 0
 }
 
 const submitForm = () => {
   if (!validateForm()) return
-  generatePasswords()
+  if (!generatePasswords()) return
   saveDefaults({ length: length.value, count: count.value, source: source.value })
-  source.value = ''
   nextTick(() => resultsSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 
@@ -496,7 +507,7 @@ const copyToClipboard = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text)
     showSuccess('Скопировано')
-  } catch (e) { console.error(e) }
+  } catch { errors.value = ['Не удалось скопировать. Проверьте разрешение на буфер обмена.'] }
 }
 
 const copyAll = async () => {
@@ -505,7 +516,7 @@ const copyAll = async () => {
   try {
     await navigator.clipboard.writeText(text)
     showSuccess('Все пароли скопированы')
-  } catch (e) { console.error(e) }
+  } catch { errors.value = ['Не удалось скопировать. Проверьте разрешение на буфер обмена.'] }
 }
 
 const showSuccess = (msg: string) => {
@@ -520,16 +531,14 @@ const importJson = async (e: Event) => {
   const file = target.files?.[0]
   if (!file) return
   try {
-    const data = JSON.parse(await file.text())
-    if (!Array.isArray(data)) throw new Error('invalid')
-    passwords.value = data.map((p: any) => ({
-      password: String(p.password ?? ''),
-      source: String(p.source ?? ''),
-      date: p.date ? String(p.date) : undefined
-    }))
-    savePasswords(passwords.value)
-    showResults.value = passwords.value.length > 0
-    showSuccess('Импорт выполнен')
+    const imported = parsePasswords(await readBackup(file))
+    const merged = mergePasswords(passwords.value, imported)
+    const added = merged.length - passwords.value.length
+    savePasswords(merged)
+    selectedIndexes.value = new Set()
+    showResults.value = merged.length > 0
+    errors.value = []
+    showSuccess(`Импорт: добавлено ${added}, дубликаты пропущены`)
   } catch {
     errors.value = ['Неверный формат JSON']
   }
@@ -537,11 +546,14 @@ const importJson = async (e: Event) => {
 }
 
 const clearPasswords = () => {
+  if (!confirm('Очистить список паролей? История останется.')) return
+  selectedIndexes.value = new Set()
   savePasswords([])
   showResults.value = false
 }
 
 const deletePassword = (index: number) => {
+  selectedIndexes.value = new Set()
   passwords.value.splice(index, 1)
   savePasswords(passwords.value)
   if (!passwords.value.length) showResults.value = false
@@ -563,7 +575,7 @@ const editPassword = (index: number) => {
 }
 
 const saveEdit = () => {
-  if (editIndex.value === null) return
+  if (editIndex.value === null || !/^\d{3,6}$/.test(editForm.value.password)) return
   const prev = passwords.value[editIndex.value]
   passwords.value[editIndex.value] = { ...prev, ...editForm.value, date: prev.date || editForm.value.date }
   savePasswords(passwords.value)

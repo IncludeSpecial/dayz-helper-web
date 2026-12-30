@@ -1,23 +1,8 @@
-/** Ссылка на раздел сайта (навигация, футер, карточки на главной) */
-export interface NavLink {
-  path: string
-  label: string
-}
-
-/** Пункты навигации в хедере (без главной) */
-export const headerNavItems: NavLink[] = [
-  { path: '/generator', label: 'Генератор' },
-  { path: '/raid', label: 'Рейд' },
-  { path: '/map', label: 'Карта' },
-  { path: '/history', label: 'История' },
-  { path: '/notes', label: 'Заметки' },
-  { path: '/timer', label: 'Таймер' },
-  { path: '/checklist', label: 'Чек-лист' },
-  { path: '/wiki', label: 'Справка' }
-]
-
-/** Ссылки в футере (с главной) */
-export const footerNavItems: NavLink[] = [
-  { path: '/', label: 'Главная' },
-  ...headerNavItems
-]
+import { toolCatalog } from './tool-catalog'
+export interface NavLink { path: string; label: string }
+const order = ['/generator','/raid','/map','/history','/notes','/timer','/checklist','/wiki','/radio']
+export const headerNavItems: NavLink[] = order.flatMap(path => {
+  const tool = toolCatalog.find(item => item.path === path)
+  return tool ? [{ path: tool.path, label: tool.label }] : []
+})
+export const footerNavItems: NavLink[] = [{ path: '/', label: 'Главная' }, ...headerNavItems]

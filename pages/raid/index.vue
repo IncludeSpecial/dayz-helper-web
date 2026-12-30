@@ -12,17 +12,19 @@
       Таблица использует прежние значения урона и прочности: они не проверены для DayZ 1.30, построек Badlands или модифицированных серверов.
     </aside>
 
+    <p v-if="linkError" class="mb-4 text-sm text-destructive" role="status">{{ linkError }}</p>
+    <p v-if="storageError" class="mb-4 text-sm text-destructive" role="status">{{ storageError }}</p>
+
     <!-- Режимы -->
     <div class="flex justify-center mb-8">
       <div
         class="inline-flex rounded-full border border-border bg-muted/30 p-1 dark:border-primary/25"
-        role="tablist"
+        role="group"
         aria-label="Режим расчёта"
       >
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'single'"
+          :aria-pressed="activeTab === 'single'"
           :class="activeTab === 'single' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-full px-4 py-2 text-sm font-medium transition-colors"
           @click="activeTab = 'single'"
@@ -31,8 +33,7 @@
         </button>
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'multi'"
+          :aria-pressed="activeTab === 'multi'"
           :class="activeTab === 'multi' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-full px-4 py-2 text-sm font-medium transition-colors"
           @click="activeTab = 'multi'"
@@ -122,8 +123,9 @@
             id="single_health_multiplier"
             v-model.number="singleHealthMultiplier"
             type="number"
-            step="0.01"
+            step="any"
             min="1"
+            :max="MAX_RAID_MULT"
             required
             class="mt-1.5 max-w-[120px]"
           />
@@ -236,10 +238,10 @@
                 </button>
               </div>
             </div>
-            <div class="md:col-span-3">
+            <div class="min-w-0 md:col-span-4">
               <Label :for="'ammo_count_' + index" class="text-xs text-muted-foreground">Количество</Label>
               <div class="mt-1 flex items-center gap-2">
-                <Button type="button" size="sm" variant="outline" class="h-9 w-9 p-0" :aria-label="'Уменьшить'" @click="decrementAmmo(index)">
+                <Button type="button" size="sm" variant="outline" class="h-11 w-11 p-0" :aria-label="`Уменьшить количество, строка ${index + 1}`" @click="decrementAmmo(index)">
                   −
                 </Button>
                 <Input
@@ -247,10 +249,12 @@
                   v-model.number="ammo.count"
                   type="number"
                   min="1"
+                  :max="MAX_RAID_COUNT"
+                  inputmode="numeric"
                   required
-                  class="w-20 text-center"
+                  class="w-20 min-w-0 flex-1 text-center"
                 />
-                <Button type="button" size="sm" variant="outline" class="h-9 w-9 p-0" :aria-label="'Увеличить'" @click="incrementAmmo(index)">
+                <Button type="button" size="sm" variant="outline" class="h-11 w-11 p-0" :aria-label="`Увеличить количество, строка ${index + 1}`" @click="incrementAmmo(index)">
                   +
                 </Button>
               </div>
@@ -259,13 +263,13 @@
                 <span v-if="isMaxContributor(index)" class="ml-1 text-primary">MAX</span>
               </p>
             </div>
-            <div class="md:col-span-4 flex justify-end">
+            <div class="md:col-span-3 flex justify-end">
               <Button type="button" variant="ghost" size="sm" class="text-destructive hover:text-destructive" :disabled="multiAmmoList.length === 1" @click="removeAmmo(index)">
                 Удалить
               </Button>
             </div>
           </div>
-          <Button type="button" variant="outline" class="w-full" @click="addAmmo">
+          <Button type="button" variant="outline" class="w-full" :disabled="multiAmmoList.length >= MAX_RAID_ROWS" @click="addAmmo">
             + Добавить тип патронов
           </Button>
         </div>
@@ -290,8 +294,9 @@
               id="multi_health_multiplier"
               v-model.number="multiHealthMultiplier"
               type="number"
-              step="0.01"
+              step="any"
               min="1"
+              :max="MAX_RAID_MULT"
               required
               class="mt-1.5 max-w-[120px]"
             />
@@ -314,6 +319,42 @@
           </ul>
         </div>
       </form>
+
+      <section class="mt-8 space-y-3 rounded-lg border border-border p-4" aria-labelledby="raid-plans-title">
+        <h3 id="raid-plans-title" class="font-semibold">Локальные сценарии</h3>
+        <p class="text-sm text-muted-foreground">Сценарии хранятся в этом браузере. Сохраните параметры, чтобы вернуться к ним позже.</p>
+        <form class="flex flex-col gap-2 sm:flex-row sm:items-end" @submit.prevent="saveCurrentPlan">
+          <div class="min-w-0 flex-1">
+            <Label for="raid-plan-name">Название сценария</Label>
+            <Input id="raid-plan-name" v-model="planName" :maxlength="MAX_PLAN_NAME" placeholder="Например, тренировка команды" />
+          </div>
+          <Button type="submit">Сохранить новый</Button>
+        </form>
+        <div v-if="plans.length" class="space-y-2">
+          <Label for="raid-plan-select">Сохранённый сценарий</Label>
+          <select id="raid-plan-select" v-model="selectedPlanId" class="block min-h-11 w-full rounded-md border border-input bg-background px-2">
+            <option value="">Выберите сценарий</option>
+            <option v-for="plan in plans" :key="plan.id" :value="plan.id">{{ plan.name }}</option>
+          </select>
+          <div v-if="activePlan" class="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" @click="restorePlan">Восстановить</Button>
+            <Button type="button" variant="outline" @click="exportSavedPlan">Экспорт JSON</Button>
+            <Button type="button" variant="outline" @click="confirmPlanId = activePlan.id">Удалить сценарий</Button>
+          </div>
+          <div v-if="activePlan && confirmPlanId === activePlan.id" class="flex flex-wrap items-center gap-2" role="group" aria-label="Подтверждение удаления">
+            <span class="break-all text-sm">Удалить «{{ activePlan.name }}»?</span>
+            <Button type="button" variant="destructive" @click="deletePlan">Да, удалить</Button>
+            <Button type="button" variant="ghost" @click="confirmPlanId = ''">Отмена</Button>
+          </div>
+        </div>
+        <div>
+          <Label for="raid-plan-import">Импорт сценария из JSON</Label>
+          <input id="raid-plan-import" class="mt-1 block min-h-11 w-full max-w-full rounded-md border border-input p-2 text-sm" type="file" accept=".json,application/json" @change="importSavedPlan" />
+          <p class="mt-1 text-xs text-muted-foreground">Файл обрабатывается в браузере, существующие сценарии не перезаписываются.</p>
+        </div>
+        <p v-if="planError" class="text-sm text-destructive" role="alert">{{ planError }}</p>
+        <p v-if="planMessage" class="text-sm text-muted-foreground" role="status">{{ planMessage }}</p>
+      </section>
 
       <!-- Результат мульти -->
       <div v-if="multiResultVisible" class="mt-8 rounded-lg border border-border bg-muted/20 dark:border-primary/15 overflow-hidden">
@@ -358,10 +399,11 @@
           <div v-if="multiFullWallsDestroyed > 0 || multiRemainingDamage > 0" class="mt-6 pt-5 border-t border-border">
             <h4 class="font-semibold text-sm text-foreground mb-3">Прогресс разрушения</h4>
             <div class="space-y-4">
-              <div v-for="n in multiFullWallsDestroyed" :key="'full-' + n" class="space-y-1">
+              <div v-for="n in Math.min(multiFullWallsDestroyed, 5)" :key="'full-' + n" class="space-y-1">
                 <p class="text-sm text-muted-foreground">Стена {{ n }}: 100%</p>
                 <UiProgressBar :value="100" class="h-2" />
               </div>
+              <p v-if="multiFullWallsDestroyed > 5" class="text-sm text-muted-foreground">И ещё {{ multiFullWallsDestroyed - 5 }} · 100%</p>
               <div v-if="multiRemainingDamage > 0" class="space-y-1">
                 <p class="text-sm text-muted-foreground">
                   Стена {{ multiFullWallsDestroyed + 1 }}: {{ nextWallProgress }}%
@@ -394,7 +436,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import type { Weapon } from '~/types/weapon'
 import type { Ammo, RaidPlan } from '~/types/raid'
 import { Button } from '~/components/ui/button'
@@ -402,8 +444,13 @@ import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '~/components/ui/select'
 import WeaponSelect from '~/components/WeaponSelect.vue'
+import UiProgressBar from '~/components/ui/ProgressBar/index.vue'
 import { useClipboard } from '@vueuse/core'
 import { useRoute } from '#imports'
+import {
+  MAX_RAID_ROWS, MAX_RAID_COUNT, MAX_RAID_MULT, MAX_RAID_PLANS, MAX_PLAN_NAME, MAX_RAID_QUERY,
+  parseRaidJson, readRaidSingle, readRaidMulti, readRaidPlans, withinRaidRange
+} from '~/utils/raid-state'
 
 const wallTypes: Record<string, { name: string; health: number }> = {
   wooden: { name: 'Деревянная', health: 16000 },
@@ -462,7 +509,22 @@ const planName = ref('')
 const selectedPlanId = ref('')
 const plans = ref<RaidPlan[]>([])
 const route = useRoute()
-const raidState = useRaidState()
+const choices = { walls: new Set(Object.keys(wallTypes)), weapons: new Set(weapons.value.map(w => w.name)) }
+const raidState = useRaidState(choices)
+const { storageError } = raidState
+const linkError = ref('')
+const planMessage = ref('')
+const planError = ref('')
+const confirmPlanId = ref('')
+const activePlan = computed(() => plans.value.find(plan => plan.id === selectedPlanId.value))
+const DATA_NOTICE = 'Приблизительный расчёт только для DayZ. Исходные значения не проверены для версии 1.30.'
+watch(selectedPlanId, () => { confirmPlanId.value = ''; planError.value = ''; planMessage.value = '' }, { flush: 'sync' })
+watch([singleSelectedWeapon, singleWallType, singleHealthMultiplier], () => {
+  singleResultVisible.value = false; singleErrors.value = []; copyFeedbackSingle.value = ''
+}, { flush: 'sync' })
+watch([multiAmmoList, multiWallType, multiHealthMultiplier], () => {
+  multiResultVisible.value = false; multiErrors.value = []; copyFeedbackMulti.value = ''
+}, { deep: true, flush: 'sync' })
 
 const singleWallTypeText = computed(() => wallTypes[singleWallType.value].name)
 const multiWallTypeText = computed(() => wallTypes[multiWallType.value].name)
@@ -472,7 +534,7 @@ const nextWallProgress = computed(() => {
 })
 
 function addAmmo () {
-  multiAmmoList.value.push({ weapon: '', count: 1 })
+  if (multiAmmoList.value.length < MAX_RAID_ROWS) multiAmmoList.value.push({ weapon: '', count: 1 })
 }
 function removeAmmo (index: number) {
   if (multiAmmoList.value.length > 1) multiAmmoList.value.splice(index, 1)
@@ -482,7 +544,7 @@ function getWeaponDamage (weaponName: string) {
   return w ? w.damage : 0
 }
 function getRowDamage (ammo: Ammo) {
-  return getWeaponDamage(ammo.weapon) * (ammo.count || 0)
+  return withinRaidRange(ammo.count, MAX_RAID_COUNT, true) ? getWeaponDamage(ammo.weapon) * ammo.count : 0
 }
 function isMaxContributor (index: number) {
   const damages = multiAmmoList.value.map(getRowDamage)
@@ -492,9 +554,10 @@ function isMaxContributor (index: number) {
 
 function calculateSingleRaid () {
   singleErrors.value = []
-  if (!singleSelectedWeapon.value) singleErrors.value.push('Выберите оружие')
-  if (!singleWallType.value) singleErrors.value.push('Выберите тип стены')
-  if (singleHealthMultiplier.value < 1) singleErrors.value.push('Коэффициент здоровья должен быть ≥ 1')
+  singleResultVisible.value = false
+  if (!choices.weapons.has(singleSelectedWeapon.value)) singleErrors.value.push('Выберите оружие')
+  if (!choices.walls.has(singleWallType.value)) singleErrors.value.push('Выберите тип стены')
+  if (!withinRaidRange(singleHealthMultiplier.value, MAX_RAID_MULT)) singleErrors.value.push(`Введите коэффициент от 1 до ${MAX_RAID_MULT}`)
   if (singleErrors.value.length) return
   const weapon = weapons.value.find(w => w.name === singleSelectedWeapon.value)
   if (!weapon) return
@@ -510,14 +573,17 @@ function resetSingle () {
   singleHealthMultiplier.value = 1
   singleShotsNeeded.value = 0
   singleResultVisible.value = false
+  singleErrors.value = []
+  copyFeedbackSingle.value = ''
+  raidState.clearSingle()
 }
 
 const { copy: copyToClipboardSingle } = useClipboard()
 async function copySingle () {
   if (!singleResultVisible.value) return
   const text = `Оружие: ${singleSelectedWeapon.value}\nСтена: ${singleWallTypeText.value}\nКоэфф.: ${singleHealthMultiplier.value}\nВыстрелов: ${singleShotsNeeded.value}`
-  await copyToClipboardSingle(text)
-  copyFeedbackSingle.value = 'Скопировано!'
+  try { await copyToClipboardSingle(`${DATA_NOTICE}\n${text}`); copyFeedbackSingle.value = 'Скопировано!' }
+  catch { copyFeedbackSingle.value = 'Не удалось скопировать' }
   setTimeout(() => { copyFeedbackSingle.value = '' }, 2000)
 }
 
@@ -533,18 +599,16 @@ function exportSinglePlan () {
     `Урон/пуля: ${dmg}`,
     `Выстрелов нужно: ${singleShotsNeeded.value}`
   ].join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-  a.download = 'dayz-raid-single.txt'
-  a.click()
+  download(`${DATA_NOTICE}\n${text}`, 'dayz-raid-single.txt', 'text/plain')
 }
 
 function calculateMultiRaid () {
   multiErrors.value = []
-  if (!multiWallType.value) multiErrors.value.push('Выберите тип стены')
-  if (multiHealthMultiplier.value < 1) multiErrors.value.push('Коэффициент здоровья должен быть ≥ 1')
-  if (multiAmmoList.value.some(a => !a.weapon)) multiErrors.value.push('Укажите оружие для каждого элемента')
-  if (multiAmmoList.value.some(a => a.count < 1)) multiErrors.value.push('Количество патронов ≥ 1')
+  multiResultVisible.value = false
+  if (!choices.walls.has(multiWallType.value)) multiErrors.value.push('Выберите тип стены')
+  if (!withinRaidRange(multiHealthMultiplier.value, MAX_RAID_MULT)) multiErrors.value.push(`Введите коэффициент от 1 до ${MAX_RAID_MULT}`)
+  if (!multiAmmoList.value.length || multiAmmoList.value.length > MAX_RAID_ROWS || multiAmmoList.value.some(a => !choices.weapons.has(a.weapon))) multiErrors.value.push('Укажите оружие для каждого элемента')
+  if (multiAmmoList.value.some(a => !withinRaidRange(a.count, MAX_RAID_COUNT, true))) multiErrors.value.push(`Количество должно быть целым числом от 1 до ${MAX_RAID_COUNT.toLocaleString('ru-RU')}`)
   if (multiErrors.value.length) return
   multiWallHealth.value = wallTypes[multiWallType.value].health * multiHealthMultiplier.value
   multiTotalDamage.value = multiAmmoList.value.reduce((sum, a) => {
@@ -568,6 +632,9 @@ function resetMulti () {
   multiFullWallsDestroyed.value = 0
   multiRemainingDamage.value = 0
   multiResultVisible.value = false
+  multiErrors.value = []
+  copyFeedbackMulti.value = ''
+  raidState.clearMulti()
 }
 
 const { copy: copyToClipboardMulti } = useClipboard()
@@ -580,19 +647,22 @@ async function copyMulti () {
     `Здоровье стены: ${multiWallHealth.value}`
   ]
   if (multiAdditionalDamageNeeded.value > 0) lines.push(`Не хватает урона: ${multiAdditionalDamageNeeded.value}`)
-  await copyToClipboardMulti(lines.join('\n'))
-  copyFeedbackMulti.value = 'Скопировано!'
+  try { await copyToClipboardMulti([DATA_NOTICE, ...lines].join('\n')); copyFeedbackMulti.value = 'Скопировано!' }
+  catch { copyFeedbackMulti.value = 'Не удалось скопировать' }
   setTimeout(() => { copyFeedbackMulti.value = '' }, 2000)
 }
 
 function incrementAmmo (index: number) {
-  multiAmmoList.value[index].count += 1
+  const row = multiAmmoList.value[index]
+  if (row && !withinRaidRange(row.count, MAX_RAID_COUNT, true)) row.count = 1
+  else if (row && row.count < MAX_RAID_COUNT) row.count += 1
 }
 function decrementAmmo (index: number) {
   if (multiAmmoList.value[index].count > 1) multiAmmoList.value[index].count -= 1
 }
 
 function exportPlan () {
+  if (!multiResultVisible.value) return
   const lines: string[] = [
     `Тип стены: ${multiWallTypeText.value} (HP: ${wallTypes[multiWallType.value].health})`,
     `Коэффициент: x${multiHealthMultiplier.value}`,
@@ -605,49 +675,156 @@ function exportPlan () {
   lines.push('--- Итог ---', `Общий урон: ${multiTotalDamage.value}`, `HP стены: ${multiWallHealth.value}`)
   if (multiTotalDamage.value >= multiWallHealth.value) lines.push('Достаточно урона для разрушения стены')
   else lines.push(`Не хватает урона: ${multiAdditionalDamageNeeded.value}`)
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }))
-  a.download = 'dayz-raid-plan.txt'
-  a.click()
+  download([DATA_NOTICE, ...lines].join('\n'), 'dayz-raid-plan.txt', 'text/plain')
 }
 
-async function copyShareLink (mode: 'single' | 'multi') {
-  const url = new URL(window.location.href)
-  if (mode === 'single') {
-    url.searchParams.set('single', JSON.stringify({ weapon: singleSelectedWeapon.value, wall: singleWallType.value, mult: singleHealthMultiplier.value }))
-  } else {
-    url.searchParams.set('multi', JSON.stringify({ wall: multiWallType.value, mult: multiHealthMultiplier.value, ammo: multiAmmoList.value }))
+function download(text: string, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function saveCurrentPlan() {
+  planError.value = ''
+  planMessage.value = ''
+  const name = planName.value.trim()
+  const plan = readRaidMulti({ wall: multiWallType.value, mult: multiHealthMultiplier.value, ammo: multiAmmoList.value }, choices)
+  if (!name || name.length > MAX_PLAN_NAME) {
+    planError.value = `Введите название до ${MAX_PLAN_NAME} символов`
+    return
   }
-  await navigator.clipboard.writeText(url.toString())
-  copyFeedbackMulti.value = 'Ссылка скопирована'
-  setTimeout(() => { copyFeedbackMulti.value = '' }, 1500)
+  if (!plan) {
+    planError.value = 'Проверьте тип стены, коэффициент, оружие и целое количество в каждой строке'
+    return
+  }
+  if (plans.value.length >= MAX_RAID_PLANS) {
+    planError.value = 'Слишком много сценариев. Чтобы сохранить новый, удалите один из старых.'
+    return
+  }
+  savePlan({ ...plan, name }, 'Сценарий сохранён')
+}
+
+function savePlan(plan: Omit<RaidPlan, 'id'>, message: string) {
+  let fallbackSequence = 0
+  let id: string
+  do {
+    id = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now().toString(36)}-${fallbackSequence++}`
+  } while (plans.value.some(item => item.id === id))
+  const next = [...plans.value, { ...plan, id }]
+  if (!raidState.savePlans(next)) return
+  plans.value = next
+  selectedPlanId.value = id
+  planMessage.value = message
+}
+
+function restorePlan() {
+  if (!activePlan.value) return
+  const plan = activePlan.value
+  applyMulti(plan)
+  planName.value = plan.name
+  calculateMultiRaid()
+  planMessage.value = 'Сценарий восстановлен и рассчитан заново'
+}
+
+function exportSavedPlan() {
+  if (!activePlan.value) return
+  const payload = { schema: 'dayz-raid-scenario-v1', notice: DATA_NOTICE, scenario: activePlan.value }
+  download(JSON.stringify(payload, null, 2), 'dayz-raid-scenario.json', 'application/json')
+}
+
+async function importSavedPlan(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  planError.value = ''
+  planMessage.value = ''
+  if (file.size > 64_000) {
+    planError.value = 'Файл сценария слишком большой (максимум 64 КБ)'
+    return
+  }
+  try {
+    const raw = parseRaidJson(await file.text(), 64_000) as { schema?: unknown; scenario?: unknown } | null
+    const plan = raw?.schema === 'dayz-raid-scenario-v1' ? readRaidPlans([raw.scenario], choices)[0] : undefined
+    if (!plan) {
+      planError.value = 'Файл не является корректным сценарием DayZ Helper'
+      return
+    }
+    if (plans.value.length >= MAX_RAID_PLANS) {
+      planError.value = 'Слишком много сценариев. Освободите одно место перед импортом.'
+      return
+    }
+    savePlan({ name: plan.name, wall: plan.wall, mult: plan.mult, ammo: plan.ammo }, 'Сценарий импортирован; исходные данные сохранены')
+  } catch {
+    planError.value = 'Не удалось прочитать файл сценария'
+  }
+}
+
+function deletePlan() {
+  if (!activePlan.value || confirmPlanId.value !== activePlan.value.id) return
+  const next = plans.value.filter(plan => plan.id !== confirmPlanId.value)
+  if (!raidState.savePlans(next)) return
+  plans.value = next
+  selectedPlanId.value = ''
+  planMessage.value = 'Сценарий удалён'
+}
+
+async function copyShareLink(mode: 'single' | 'multi') {
+  if (mode === 'single' ? !singleResultVisible.value : !multiResultVisible.value) return
+  const feedback = mode === 'single' ? copyFeedbackSingle : copyFeedbackMulti
+  const url = new URL(window.location.pathname, window.location.origin)
+  const data = mode === 'single'
+    ? { weapon: singleSelectedWeapon.value, wall: singleWallType.value, mult: singleHealthMultiplier.value }
+    : { wall: multiWallType.value, mult: multiHealthMultiplier.value, ammo: multiAmmoList.value }
+  url.searchParams.set(mode, JSON.stringify(data))
+  if (url.toString().length > MAX_RAID_QUERY) {
+    feedback.value = 'Ссылка слишком длинная. Воспользуйтесь экспортом.'
+    return
+  }
+  try { await navigator.clipboard.writeText(url.toString()); feedback.value = 'Ссылка скопирована' }
+  catch { feedback.value = 'Не удалось скопировать ссылку' }
+}
+
+function applySingle(s: NonNullable<ReturnType<typeof readRaidSingle>>) {
+  singleSelectedWeapon.value = s.weapon
+  singleWallType.value = s.wall
+  singleHealthMultiplier.value = s.mult
+}
+
+function applyMulti(s: NonNullable<ReturnType<typeof readRaidMulti>>) {
+  multiAmmoList.value = s.ammo.map(row => ({ ...row }))
+  multiWallType.value = s.wall
+  multiHealthMultiplier.value = s.mult
+}
+
+function applyQuery() {
+  linkError.value = ''
+  const single = route.query.single
+  const multi = route.query.multi
+  if (single === undefined && multi === undefined) return
+  if (single !== undefined && multi === undefined) {
+    const state = readRaidSingle(parseRaidJson(single, MAX_RAID_QUERY), choices)
+    if (state) { applySingle(state); activeTab.value = 'single'; return }
+  }
+  if (multi !== undefined && single === undefined) {
+    const state = readRaidMulti(parseRaidJson(multi, MAX_RAID_QUERY), choices)
+    if (state) { applyMulti(state); activeTab.value = 'multi'; return }
+  }
+  linkError.value = 'Параметры ссылки некорректны. Ваши локальные данные не изменены.'
 }
 
 onMounted(() => {
   const s = raidState.loadSingle()
-  if (s?.weapon) singleSelectedWeapon.value = s.weapon
-  if (s?.wall) singleWallType.value = s.wall
-  if (s?.mult != null) singleHealthMultiplier.value = Number(s.mult)
+  if (s) applySingle(s)
   const m = raidState.loadMulti()
-  if (m?.ammo?.length) multiAmmoList.value = m.ammo
-  if (m?.wall) multiWallType.value = m.wall
-  if (m?.mult != null) multiHealthMultiplier.value = Number(m.mult)
+  if (m) applyMulti(m)
   plans.value = raidState.loadPlans()
-  try {
-    if (route.query.single) {
-      const s = JSON.parse(String(route.query.single)) as { weapon?: string; wall?: string; mult?: number }
-      if (s.weapon) singleSelectedWeapon.value = s.weapon
-      if (s.wall) singleWallType.value = s.wall
-      if (s.mult != null) singleHealthMultiplier.value = Number(s.mult)
-    }
-  } catch {}
-  try {
-    if (route.query.multi) {
-      const m = JSON.parse(String(route.query.multi)) as { ammo?: Ammo[]; wall?: string; mult?: number }
-      if (Array.isArray(m.ammo)) multiAmmoList.value = m.ammo.map(a => ({ weapon: String(a.weapon ?? ''), count: Number(a.count ?? 0) }))
-      if (m.wall) multiWallType.value = m.wall
-      if (m.mult != null) multiHealthMultiplier.value = Number(m.mult)
-    }
-  } catch {}
+  applyQuery()
 })
+watch(() => [route.query.single, route.query.multi], applyQuery)
 </script>
