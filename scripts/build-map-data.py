@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 from ce_area_flags import AreaFlags, render_tiers
+from ce_named_events import enrich_points
 
 REV = "7d5a0298ed1382d36e1d95c86f4b88b981961a5f"
 SOURCE = f"https://raw.githubusercontent.com/BohemiaInteractive/DayZ-Central-Economy/{REV}"
@@ -153,6 +154,9 @@ def build(source_dir, out):
         image_path=out/f"{region}-tiers.webp"
         with AreaFlags(fetch("areaflags.map"),size,usage_keys,tier_keys) as flags:
             legend=render_tiers(flags,image_path)
+        if region=="chernarus":
+            fetch("cfgeventgroups.xml")
+            enrich_points(points,source_dir/world)
         counts=Counter(p["category"] for p in points)
         categories=[{"id":k,"label":v[0],"color":v[1],"count":counts[k]} for k,v in CATEGORIES.items() if counts[k]]
         data={"revision":REV,"categories":categories,"points":points,"tierOverlay":{"url":f"/maps/data/{region}-tiers.webp","legend":legend}}

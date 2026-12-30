@@ -197,3 +197,30 @@ upper native WebP tiles. Original spatial resolution unchanged: 2048² for
 Chernarus/Sakhal/Nasdara, 4096² Livonia. Overzoom is visual context only.
 Exact vegetation positions and updated model-derived road contours are
 separate derivative ADPL-SA data; see VEGETATION-NOTICE.txt and CLUSTERS-NOTICE.txt.
+
+Chernarus named event aliases and building labels:
+- 83 existing CE event bases, joined by raw event ID and rounded X/Z; active fixed events only, with matching named group definitions. Source order, coordinates, category and raw class IDs unchanged. These are possible event bases, not actual occurrences or settlement centres. displayLabel is an editorial Russian alias; eventGroup is the raw CE ID.
+- Pinned source revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f: dayzOffline.chernarusplus/cfgeventspawns.xml SHA256 c90d4ff987c98094a30fc088d8050258ba3d1a82677d97b86c0b466a0af349b8; cfgeventgroups.xml SHA256 8957770d8b5a45c4b10514800ab955a866639b55729fc11ec50730dc4e99f531; db/events.xml SHA256 4089710dfa15515261167dc769206059b426ab9c7a28b06cb3af505195f869a6. Derived under ADPL-SA.
+- Reproduce with scripts/build-map-data.py or in-place metadata enrichment scripts/ce_named_events.py --source-dir <local pinned Chernarus CE folder>.
+
+Chernarus CE water mask cell-vector boundaries / Границы ячеек водных масок CE
+
+Copyright © Bohemia Interactive a.s.; ADPL-SA.
+Source: official pinned DayZ Central Economy revision
+7d5a0298ed1382d36e1d95c86f4b88b981961a5f, CETool/ChernarusPlus/layers:
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/CETool/ChernarusPlus/layers
+water-sea.tga (Git blob 4134e3829462e06b2e9e2bb73d428aaf02c71829)
+water-fresh.tga (Git blob ad0b0792ceaa82b9ed60a1e572126eb9cc6cb729)
+Changes: decode the binary 4096×4096 RLE masks; trace only exposed cell
+edges, split diagonal-touch walks into simple rings, remove redundant
+collinear vertices, assign holes to enclosing exterior rings and project
+native mask cell edges into game X/Z metres (world extent 15360 m, each
+cell 3.75 m). No smoothing, interpolation or surveyed coastline asserted.
+An independent cell-center polygon rasterization is bit-identical to both
+original masks and existing lossless natural water overlay alpha channels.
+Sea: 31 polygons/51 holes, 3,912,116 classified cells.
+Fresh: 502 polygons/20 holes, 172,676 classified cells.
+Derivative /maps/data/natural/chernarus-water-cells.geojson retains ADPL-SA;
+generator scripts/build-chernarus-water-vector.py.
+These are CE water classification mask boundaries at native cell resolution,
+not complete hydrology, verified drinkability or actual surveyed shoreline.

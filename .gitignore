@@ -46,3 +46,8 @@ __pycache__/
 /public/maps/vegetation/
 /public/maps/.vegetation-stage-*/
 /public/maps/.vegetation-backup-*/
+
+# Licensed Chernarus CE point-centre geometry expanded offline at build time
+/public/maps/loot-extents/
+/public/maps/loot-extents.stage-*/
+/public/maps/loot-extents.backup-*/

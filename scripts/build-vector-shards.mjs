@@ -46,6 +46,8 @@ export function shardDataset(region, worldSize, input, { cellSize = CELL_SIZE, p
     maxRadius = Math.max(maxRadius, radius)
     requireString(p.label, 'point label')
     if (p.detail !== undefined) requireString(p.detail, 'point detail')
+    if (p.displayLabel !== undefined) requireString(p.displayLabel, 'point display label')
+    if (p.eventGroup !== undefined && (p.category !== 'events' || typeof p.eventGroup !== 'string' || !/^[A-Za-z0-9_]{1,128}$/.test(p.eventGroup))) throw new Error('Invalid event group')
     counts.set(p.category, counts.get(p.category) + 1)
     index?.add(x-radius, z-radius, x+radius, z+radius)
     // Preserve source order and exact x/z float values for compatible lookup.
