@@ -526,7 +526,7 @@ function load() {
 }
 
 function fitMap() {
-  map?.fitBounds(bounds(), { padding: [14, 14] })
+  map?.fitBounds(bounds(), { padding: [14, 14], animate: false })
 }
 
 async function toggleFullscreen() {
@@ -548,8 +548,8 @@ function drawBasemap() {
   detailLayer?.remove()
   detailLayer = undefined
   detailStatus.value = 'idle'
-  map.setMaxZoom(mapMode.value === 'satellite' ? satelliteMaxZoom.value : 2)
   overlayStatus.value = 'loading'
+  map.setMaxZoom(mapMode.value === 'satellite' ? satelliteMaxZoom.value : 2)
   const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', alt: 'Карта: ' + terrain.value.label, opacity: mapMode.value === 'satellite' ? 1 : 0 })
   imageLayer = layer
   layer
