@@ -54,3 +54,24 @@ Community servers can differ. The database is not a comprehensive place
 name, water source, or building listing. Water pump points are only
 included for explicitly named pumps present in this official CE export.
 Generated categories may share locations (multiple usage flags).
+
+Livonia / Enoch relative relief rendering
+
+Copyright © Bohemia Interactive a.s.; ADPL-SA, same pinned revision.
+Sources:
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/CETool/Enoch/layers
+elevation.tga (8-bit relative elevation values, 4096 x 4096)
+enoch_water.tga (binary water mask, 4096 x 4096)
+
+Changes: decoded TGA, one-pixel smoothing for shading, relative
+hypsometric colors and directional terrain-gradient shading, contour
+bands in grayscale source units (NOT metre altitude intervals), water
+mask fill, high-quality WebP at original source resolution. No invented
+roads, buildings or absolute elevation values. See scripts/build-relief.py.
+The derivative livonia-relief.webp retains ADPL-SA.
+
+Searchable named spawn groups in Chernarus and Livonia use the group
+names from official cfgplayerspawnpoints.xml. Translated/normalized
+display aliases were added; coordinates are exact base spawn points
+rounded to 0.1 m and NOT geographic settlement centres. No complete
+settlement gazetteer is claimed.

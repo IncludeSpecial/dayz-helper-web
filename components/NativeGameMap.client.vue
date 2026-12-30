@@ -17,9 +17,11 @@
       </label>
       <div class="map-mode" role="group" aria-label="Вид карты">
         <button type="button" :aria-pressed="mapMode === 'satellite'" @click="setMapMode('satellite')">Спутник</button>
+        <button v-if="terrainId === 'livonia'" type="button" :aria-pressed="mapMode === 'relief'" @click="setMapMode('relief')">Рельеф</button>
         <button type="button" :aria-pressed="mapMode === 'schematic'" @click="setMapMode('schematic')">Схема объектов</button>
       </div>
       <button type="button" class="field-secondary" @click="fitMap">Вся область</button>
+      <button type="button" class="field-secondary" @click="shareView">Ссылка на карту</button>
       <button v-if="canFullscreen" type="button" class="field-secondary" @click="toggleFullscreen">
         {{ fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран' }}
       </button>
@@ -31,16 +33,25 @@
         <button v-if="detailStatus === 'error'" type="button" @click="loadDetail">Повторить улучшение</button>
         <button v-if="atSatelliteLimit && detailStatus !== 'loading'" type="button" @click="setMapMode('schematic')">Приблизить объекты</button>
       </template>
+      <template v-else-if="mapMode === 'relief'">
+        Относительный рельеф Ливонии · 4096 × 4096 px · {{ metresPerPixel }} м/px. Без абсолютных высот и дорог.
+      </template>
       <template v-else>
         Векторная схема CE: точки объектов и координатная сетка без растягивания спутника. Это не план зданий или дорог.
       </template>
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
+    <div v-if="sharedUrl" class="share-box">
+      <label>Ссылка на текущий вид (без личных меток)
+        <input :value="sharedUrl" readonly @focus="($event.target as HTMLInputElement).select()" />
+      </label>
+      <button type="button" @click="sharedUrl = ''">Закрыть</button>
+    </div>
 
     <div class="map-grid" :class="{ 'panel-closed': !panelOpen }">
       <div ref="mapFrame" class="map-frame">
         <div class="map-tools">
-          <button type="button" class="field-secondary" :aria-expanded="panelOpen" aria-controls="map-panel" @click="panelOpen = !panelOpen">{{ panelOpen ? 'Скрыть панель' : 'Слои и метки' }}</button>
+          <button type="button" class="field-secondary" :aria-expanded="panelOpen" aria-controls="map-panel" @click="togglePanel">{{ panelOpen ? 'Скрыть панель' : 'Слои и метки' }}</button>
           <div class="tool-group" role="group" aria-label="Инструменты карты">
             <button type="button" :aria-pressed="tool === 'select'" @click="changeTool('select')">Точка</button>
             <button type="button" :aria-pressed="tool === 'route'" @click="changeTool('route')">Маршрут</button>
@@ -52,10 +63,28 @@
         <div v-if="tool !== 'select'" class="measure-toolbar" role="status">
           {{ tool === 'route' ? 'Нажимайте точки маршрута' : 'Нажмите центр, затем край круга' }}
           <strong>{{ tool === 'circle' ? 'Радиус: ' : 'Дистанция: ' }}{{ formatMetres(measureTotal) }}</strong>
+          <details v-if="tool === 'route' && measurePoints.length" class="route-points">
+            <summary>Точки маршрута ({{ measurePoints.length }})</summary>
+            <ol>
+              <li v-for="(point, index) in measurePoints" :key="index">
+                <span>{{ index + 1 }}. X {{ Math.round(point.lng) }} · Z {{ Math.round(point.lat) }}</span>
+                <span v-if="index > 0">{{ formatMetres(Math.hypot(point.lng - measurePoints[index - 1].lng, point.lat - measurePoints[index - 1].lat)) }}</span>
+                <button type="button" :aria-label="'Удалить точку маршрута ' + (index + 1)" @click="removeRoutePoint(index)">×</button>
+              </li>
+            </ol>
+          </details>
         </div>
         <div class="map-stage">
           <button v-if="fullscreen" type="button" class="close-fullscreen" @click="toggleFullscreen">Выйти</button>
           <div ref="mapElement" class="native-map" :class="{ 'schematic-map': mapMode === 'schematic' }" :aria-label="(mapMode === 'schematic' ? 'Схема: ' : 'Карта: ') + terrain.label" tabindex="0"></div>
+          <div v-if="mapMode === 'relief' && reliefStatus !== 'ready'" class="map-message">
+            <p v-if="reliefStatus === 'loading'" role="status">Загружаем рельеф Ливонии…</p>
+            <template v-else>
+              <p role="status">Рельеф не загрузился.</p>
+              <button type="button" @click="drawRelief">Повторить рельеф</button>
+              <button type="button" @click="setMapMode('satellite')">Открыть спутник</button>
+            </template>
+          </div>
           <div v-if="mapMode === 'satellite' && overlayStatus !== 'ready'" class="map-message">
             <p v-if="overlayStatus === 'loading'" role="status">Загружаем карту: {{ terrain.label }}…</p>
             <template v-else>
@@ -72,7 +101,7 @@
           <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
         </div>
       </div>
-      <aside v-show="panelOpen" id="map-panel" class="marker-panel">
+      <aside ref="panelElement" v-show="panelOpen" id="map-panel" class="marker-panel">
         <div class="panel-tabs" role="group" aria-label="Раздел панели">
           <button type="button" :aria-pressed="panelTab === 'layers'" @click="panelTab = 'layers'">Слои</button>
           <button type="button" :aria-pressed="panelTab === 'markers'" @click="panelTab = 'markers'">Метки</button>
@@ -109,7 +138,10 @@
             <ul v-if="data.tierOverlay && tiersEnabled" class="tier-legend">
               <li v-for="tier in data.tierOverlay.legend" :key="tier.label"><span class="category-dot" :style="{ backgroundColor: tier.color }" aria-hidden="true"></span>{{ tier.label }}</li>
             </ul>
-            <div class="layer-actions"><button type="button" @click="enableSparse">Основные</button><button type="button" @click="enabledCategories = []">Скрыть все</button></div>
+            <div class="layer-actions" role="group" aria-label="Наборы слоёв">
+              <button v-for="preset in layerPresets" :key="preset.label" type="button" @click="applyPreset(preset.ids)">{{ preset.label }}</button>
+              <button type="button" @click="enabledCategories = []">Скрыть все</button>
+            </div>
             <ul class="category-list">
               <li v-for="category in data.categories" :key="category.id">
                 <label class="category-row">
@@ -169,6 +201,16 @@
           <p v-else class="field-note">Метки не найдены.</p>
         </div>
 
+        <div class="marker-transfer">
+          <h3>Резервная копия меток</h3>
+          <p class="field-note">Только личные метки текущего региона. Файл не отправляется на сервер и не содержит подложку карты.</p>
+          <div class="layer-actions">
+            <button type="button" :disabled="!personal.markers.length" @click="exportMarkers">Экспорт меток</button>
+            <button type="button" @click="markerFileInput?.click()">Импорт меток</button>
+            <input ref="markerFileInput" type="file" accept=".json,application/json" hidden aria-label="Импорт личных меток JSON" @change="importMarkers" />
+          </div>
+          <p class="field-note">Импорт добавляет новые метки, не удаляя существующие.</p>
+        </div>
         <div class="distance-box">
           <h3>Прямая дистанция</h3>
           <label>От
@@ -192,11 +234,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { dayzTerrains } from '~/utils/dayz-version'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
+import { buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, encodeMarkerFile, decodeMarkerFile, markerFileLimit, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
 const terrain = computed(() => dayzTerrains.find(item => item.id === terrainId.value) ?? dayzTerrains[0])
@@ -214,11 +257,24 @@ const search = ref('')
 const fromId = ref('')
 const toId = ref('')
 const notice = ref('')
-const mapMode = ref<'satellite' | 'schematic'>('satellite')
+const sharedUrl = ref('')
+const panelElement = ref<HTMLElement | null>(null)
+const markerFileInput = ref<HTMLInputElement | null>(null)
+let initialView: SharedMapView | null = null
+let pendingDetailZoom: number | null = null
+const layerPresets = [
+  { label: 'Основные', ids: ['water', 'medic', 'police', 'firefighter', 'contamination'] },
+  { label: 'Лут', ids: ['water', 'medic', 'police', 'military', 'firefighter', 'hunting', 'industrial', 'farm', 'town', 'village', 'coast', 'office', 'school', 'prison', 'underground', 'special', 'historical'] },
+  { label: 'События', ids: ['vehicles', 'events', 'wreck', 'contamination', 'contamination-event', 'fresh', 'hop', 'travel'] },
+  { label: 'Природа', ids: ['water', 'animal-predator', 'animal-game', 'animal-domestic', 'animal-ambient'] },
+]
+const mapMode = ref<MapMode>('satellite')
+const reliefStatus = ref<'loading' | 'ready' | 'error'>('loading')
+let reliefLayer: L.ImageOverlay | undefined
 const mapZoom = ref(-12)
 const detailStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 let detailLayer: L.ImageOverlay | undefined
-const activePixels = computed(() => detailStatus.value === 'ready' ? terrain.value.basemapPixels : 2048)
+const activePixels = computed(() => mapMode.value === 'relief' ? 4096 : detailStatus.value === 'ready' ? terrain.value.basemapPixels : 2048)
 const satelliteMaxZoom = computed(() => Math.floor(Math.log2(activePixels.value / terrain.value.size) * 4) / 4)
 const metresPerPixel = computed(() => (terrain.value.size / activePixels.value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }))
 const atSatelliteLimit = computed(() => mapZoom.value >= satelliteMaxZoom.value - 0.001)
@@ -277,8 +333,96 @@ function formatMetres(value: number) {
   return value >= 1000 ? (value / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км' : Math.round(value).toLocaleString('ru-RU') + ' м'
 }
 
-function enableSparse() {
-  enabledCategories.value = data.value.categories.filter(category => ['water', 'medic', 'police', 'firefighter', 'contamination'].includes(category.id) && category.count > 0).map(category => category.id)
+function applyPreset(ids: string[]) {
+  enabledCategories.value = data.value.categories.filter(category => ids.includes(category.id) && category.count > 0).map(category => category.id)
+}
+function enableSparse() { applyPreset(layerPresets[0].ids) }
+
+async function togglePanel() {
+  panelOpen.value = !panelOpen.value
+  if (panelOpen.value && window.innerWidth < 880 && !fullscreen.value) {
+    await nextTick()
+    panelElement.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }
+}
+
+function persistWorkspace() {
+  try { localStorage.setItem('dayz-map-workspace-v1', JSON.stringify({ region: terrainId.value, mode: mapMode.value })) } catch { /* optional preferences */ }
+}
+
+function restoreWorkspace() {
+  initialView = parseSharedView(new URLSearchParams(window.location.search))
+  try {
+    const saved = JSON.parse(localStorage.getItem('dayz-map-workspace-v1') ?? 'null')
+    if (isTerrainId(saved?.region)) terrainId.value = saved.region
+    if (isMapMode(saved?.mode)) mapMode.value = saved.mode
+  } catch { /* optional preferences */ }
+  if (initialView) {
+    terrainId.value = initialView.region
+    mapMode.value = initialView.mode
+  }
+  if (mapMode.value === 'relief' && terrainId.value !== 'livonia') mapMode.value = 'satellite'
+}
+
+function restoreSharedView() {
+  const view = initialView
+  initialView = null
+  if (!view || !map) return
+  const zoom = Math.min(view.zoom, map.getMaxZoom())
+  if (mapMode.value === 'satellite' && view.zoom > zoom) pendingDetailZoom = view.zoom
+  map.setView([view.z, view.x], zoom, { animate: false })
+  setCoordinates(view.x, view.z)
+}
+
+async function shareView() {
+  if (!map) return
+  const center = map.getCenter()
+  const size = terrain.value.size
+  sharedUrl.value = buildSharedViewUrl(window.location.href, { region: terrainId.value, mode: mapMode.value, x: Math.max(0, Math.min(center.lng, size)), z: Math.max(0, Math.min(center.lat, size)), zoom: map.getZoom() })
+  try {
+    await navigator.clipboard.writeText(sharedUrl.value)
+    notice.value = 'Ссылка скопирована. Личные метки не включены.'
+  } catch { notice.value = 'Скопируйте ссылку из поля. Личные метки не включены.' }
+}
+
+function exportMarkers() {
+  const content = encodeMarkerFile(terrainId.value, personal.value.markers)
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'dayz-helper-' + terrainId.value + '-markers.json'
+  anchor.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  notice.value = 'Файл меток подготовлен. Он содержит координаты и названия ваших меток.'
+}
+
+async function importMarkers(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const region = terrainId.value
+  try {
+    if (file.size > markerFileLimit) throw new Error('Файл превышает 256 КБ.')
+    const imported = decodeMarkerFile(await file.text(), region)
+    if (terrainId.value !== region) throw new Error('Регион изменился. Повторите импорт.')
+    const markers = personal.value.markers
+    const keys = new Set(markers.map(mark => JSON.stringify([mark.label, mark.x, mark.y])))
+    const added: PersonalMarker[] = []
+    for (const mark of imported) {
+      const key = JSON.stringify([mark.label, mark.x, mark.z])
+      if (keys.has(key)) continue
+      keys.add(key)
+      added.push({ id: crypto.randomUUID(), label: mark.label, x: mark.x, y: mark.z })
+    }
+    if (markers.length + added.length > 1000) throw new Error('Импорт превысит предел в 1000 меток. Существующие метки не изменены.')
+    personal.value.markers.push(...added)
+    save()
+    drawMarkers()
+    notice.value = 'Добавлено меток: ' + added.length + '. Дубликаты пропущены: ' + (imported.length - added.length) + '.'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : 'Не удалось прочитать файл меток.'
+  }
 }
 
 async function loadData() {
@@ -311,6 +455,7 @@ async function loadData() {
     if (saved) enabledCategories.value = saved
     else enableSparse()
     dataStatus.value = 'ready'
+    try { tiersEnabled.value = !!result.tierOverlay && localStorage.getItem('dayz-map-tiers:' + terrainId.value) === 'true' } catch { /* optional preferences */ }
     drawObjects()
   } catch {
     if (id === activeRequest) dataStatus.value = 'error'
@@ -331,7 +476,11 @@ function drawTiers() {
     tiersEnabled.value = false
   }).addTo(map)
 }
-watch(tiersEnabled, drawTiers)
+watch(tiersEnabled, () => {
+  drawTiers()
+  if (dataStatus.value !== 'ready') return
+  try { localStorage.setItem('dayz-map-tiers:' + terrainId.value, String(tiersEnabled.value)) } catch { /* optional preferences */ }
+})
 
 function popupText(point: MapPoint) {
   const wrapper = document.createElement('div')
@@ -339,8 +488,27 @@ function popupText(point: MapPoint) {
   heading.textContent = point.label
   wrapper.append(heading)
   const detail = document.createElement('div')
-  detail.textContent = (point.detail ? point.detail + ' · ' : '') + 'X ' + Math.round(point.x) + ' · Z ' + Math.round(point.z)
+  const category = document.createElement('div')
+  category.textContent = categoryById.value.get(point.category)?.label ?? point.category
+  wrapper.append(category)
+  detail.textContent = point.detail ? 'Класс: ' + point.detail : 'Объект CE'
   wrapper.append(detail)
+  const coords = document.createElement('div')
+  coords.textContent = 'X ' + Math.round(point.x) + ' · Z ' + Math.round(point.z)
+  wrapper.append(coords)
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = 'Создать метку здесь'
+  button.className = 'popup-action'
+  button.addEventListener('click', () => {
+    setCoordinates(Math.round(point.x), Math.round(point.z))
+    panelTab.value = 'markers'
+    markerLabel.value = point.label.slice(0, 80)
+    panelOpen.value = true
+    map?.closePopup()
+    nextTick(() => markerNameInput.value?.focus({ preventScroll: false }))
+  })
+  wrapper.append(button)
   return wrapper
 }
 
@@ -417,7 +585,11 @@ function loadDetail() {
     imageLayer = layer
     detailLayer = undefined
     layer.setOpacity(mapMode.value === 'satellite' ? 1 : 0)
-    if (mapMode.value === 'satellite') map?.setMaxZoom(satelliteMaxZoom.value)
+    if (mapMode.value === 'satellite') {
+      map?.setMaxZoom(satelliteMaxZoom.value)
+      if (pendingDetailZoom !== null) map?.setZoom(Math.min(pendingDetailZoom, satelliteMaxZoom.value), { animate: false })
+    }
+    pendingDetailZoom = null
     refreshMapView()
   }).on('error', () => {
     if (detailLayer !== layer) return
@@ -427,19 +599,32 @@ function loadDetail() {
   }).addTo(map)
 }
 
+function drawRelief() {
+  reliefLayer?.remove()
+  reliefLayer = undefined
+  if (!map || mapMode.value !== 'relief' || terrainId.value !== 'livonia') return
+  reliefStatus.value = 'loading'
+  const layer = L.imageOverlay('/maps/detail/livonia-relief.webp', bounds(), {
+    pane: 'tilePane', alt: 'Относительный рельеф Ливонии'
+  })
+  reliefLayer = layer
+  layer.on('load', () => { if (reliefLayer === layer) reliefStatus.value = 'ready' })
+    .on('error', () => { if (reliefLayer === layer) reliefStatus.value = 'error' })
+    .addTo(map)
+}
+
 function setMapMode(value: typeof mapMode.value) {
-  if (mapMode.value === value) return
+  if (mapMode.value === value || (value === 'relief' && terrainId.value !== 'livonia')) return
   mapMode.value = value
+  pendingDetailZoom = null
+  persistWorkspace()
   if (!map) return
-  if (value === 'satellite') {
-    map.setView(map.getCenter(), Math.min(map.getZoom(), satelliteMaxZoom.value), { animate: false })
-    map.setMaxZoom(satelliteMaxZoom.value)
-    imageLayer?.setOpacity(1)
-  } else {
-    imageLayer?.setOpacity(0)
-    map.setMaxZoom(2)
-    map.setZoom(Math.max(-1, map.getZoom()), { animate: false })
-  }
+  const max = value === 'schematic' ? 2 : satelliteMaxZoom.value
+  map.setView(map.getCenter(), Math.min(map.getZoom(), max), { animate: false })
+  map.setMaxZoom(max)
+  imageLayer?.setOpacity(value === 'satellite' ? 1 : 0)
+  drawRelief()
+  if (value === 'schematic') map.setZoom(Math.max(-1, map.getZoom()), { animate: false })
   refreshMapView()
 }
 
@@ -486,6 +671,7 @@ function changeTool(value: typeof tool.value) {
   tool.value = value
 }
 function clearMeasure() { measurePoints.value = []; drawMeasure() }
+function removeRoutePoint(index: number) { measurePoints.value = measurePoints.value.filter((_, position) => position !== index); drawMeasure() }
 function undoMeasure() { measurePoints.value = measurePoints.value.slice(0, -1); drawMeasure() }
 function drawMeasure() {
   measureLayer?.clearLayers()
@@ -544,12 +730,13 @@ function onFullscreenChange() {
 
 function drawBasemap() {
   if (!map) return
+  pendingDetailZoom = null
   imageLayer?.remove()
   detailLayer?.remove()
   detailLayer = undefined
   detailStatus.value = 'idle'
   overlayStatus.value = 'loading'
-  map.setMaxZoom(mapMode.value === 'satellite' ? satelliteMaxZoom.value : 2)
+  map.setMaxZoom(mapMode.value === 'schematic' ? 2 : satelliteMaxZoom.value)
   const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'tilePane', alt: 'Карта: ' + terrain.value.label, opacity: mapMode.value === 'satellite' ? 1 : 0 })
   imageLayer = layer
   layer
@@ -557,6 +744,7 @@ function drawBasemap() {
     .on('error', () => { if (imageLayer === layer) overlayStatus.value = 'error' })
     .addTo(map)
   map.setMaxBounds(bounds().pad(0.35))
+  drawRelief()
   fitMap()
 }
 
@@ -616,7 +804,11 @@ function focusMarker(mark: PersonalMarker) {
 }
 
 watch(terrainId, () => {
+  if (!map) return
   notice.value = ''
+  sharedUrl.value = ''
+  if (mapMode.value === 'relief' && terrainId.value !== 'livonia') mapMode.value = 'satellite'
+  persistWorkspace()
   load()
   drawBasemap()
   drawMarkers()
@@ -630,6 +822,7 @@ watch(enabledCategories, () => {
 }, { deep: true })
 
 onMounted(() => {
+  restoreWorkspace()
   load()
   panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
@@ -642,7 +835,7 @@ watch(mapElement, element => {
   map = L.map(element, {
     crs: L.CRS.Simple,
     minZoom: -12,
-    maxZoom: satelliteMaxZoom.value,
+    maxZoom: mapMode.value === 'schematic' ? 2 : satelliteMaxZoom.value,
     zoomSnap: 0.25,
     zoomDelta: 0.5,
     attributionControl: false,
@@ -661,7 +854,7 @@ watch(mapElement, element => {
   map.on('click', event => {
     const x = Math.round(event.latlng.lng)
     const y = Math.round(event.latlng.lat)
-    if ((mapMode.value === 'schematic' || overlayStatus.value === 'ready') && inside(x, y)) {
+    if ((mapMode.value === 'schematic' || (mapMode.value === 'relief' ? reliefStatus.value === 'ready' : overlayStatus.value === 'ready')) && inside(x, y)) {
       setCoordinates(x, y)
       if (tool.value !== 'select') {
         if (tool.value === 'circle' && measurePoints.value.length >= 2) measurePoints.value = []
@@ -671,6 +864,7 @@ watch(mapElement, element => {
     }
   })
   drawBasemap()
+  restoreSharedView()
   drawMarkers()
   loadData()
   if (typeof ResizeObserver !== 'undefined') {
@@ -687,6 +881,7 @@ onBeforeUnmount(() => {
   map = undefined
   imageLayer = undefined
   detailLayer = undefined
+  reliefLayer = undefined
   markerLayer = undefined
   objectsLayer = undefined
   gridLayer = undefined
@@ -755,6 +950,17 @@ onBeforeUnmount(() => {
 .native-map.schematic-map { background: #19221c; }
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
+
+.share-box { display:flex; gap:.5rem; align-items:flex-end; padding:.45rem 0; }
+.share-box label { flex:1; min-width:0; }
+.marker-transfer { border-top: 1px solid #49533f; padding-top:.7rem; }
+.route-points { flex-basis:100%; }
+.route-points summary { cursor:pointer; padding:.25rem; }
+.route-points ol { max-height: 7rem; overflow: auto; display:grid; gap:.3rem; }
+.route-points li { display:flex; align-items:center; gap:.5rem; justify-content:space-between; }
+.field-map .route-points button { min-height:32px; min-width:32px; padding:.2rem; }
+.field-map :deep(.popup-action) { display:block; margin-top:.4rem; border: 1px solid #626c51; border-radius:.35rem; padding:.45rem .6rem; color:#f0f3e7; background:#272e23; cursor:pointer; }
+.marker-panel { scroll-margin-top: 90px; }
 .field-map .copy-coords { min-height: 32px; padding: .25rem .5rem; margin-left: .5rem; font-size: .75rem; }
 .layer-panel, .personal-panel { display: grid; gap: .7rem; }
 .category-list, .object-results { display: grid; gap: .25rem; padding: .2rem; max-height: 43vh; overflow-y: auto; }

@@ -36,6 +36,31 @@ ANIMALS = {
 TIERS = [("Tier1","#77aeca"),("Tier2","#f0d16a"),("Tier3","#f09450"),("Tier4","#e36472"),("Unique","#cf8bf4")]
 EVENT_LABELS = {"VehicleCivilianSedan":"Седан", "VehicleSedan02":"Седан 02", "VehicleHatchback02":"Хэтчбек 02", "VehicleOffroadHatchback":"Внедорожный хэтчбек", "VehicleOffroad02":"Внедорожник", "VehicleTruck01":"Грузовик", "VehicleBoat":"Лодка", "VehicleMilitaryBoat":"Военная лодка", "VehicleMotorbike":"Мотоцикл", "StaticHeliCrash":"Крушение вертолёта", "StaticHeliCrashBig":"Крушение большого вертолёта", "StaticMilitaryConvoy":"Военный конвой", "StaticTrain":"Поезд", "StaticPoliceSituation":"Полицейское событие", "StaticContaminatedArea":"Динамическое заражение", "StaticContainerLocked":"Запертый контейнер", "StaticWaterTruck":"Водовоз", "StaticAmbulance":"Скорая помощь", "StaticPoliceCar":"Полицейская машина", "StaticBoatFishing":"Рыбацкая лодка", "StaticBoatMilitary":"Военная лодка", "StaticScientist":"Учёный", "StaticAirplaneCrate":"Ящик самолёта"}
 
+# Readable aliases for explicitly named official CE spawn groups.
+# These describe the group vicinity rather than surveyed town coordinates.
+SPAWN_ALIASES={
+    "WestCherno":"Черногорск · запад", "EastCherno":"Черногорск · восток", "Cherno":"Черногорск",
+    "WestElektro":"Электрозаводск · запад", "EastElektro":"Электрозаводск · восток",
+    "Kamyshovo":"Камышово", "Solnechny":"Солнечный", "Nizhnee":"Нижнее",
+    "SouthBerezino":"Березино · юг", "NorthBerezino":"Березино · север", "Berezino":"Березино",
+    "Svetlojarsk":"Светлоярск", "Orlovets":"Орловец", "Balota":"Балота", "Pusta":"Пуста",
+    "Olsha":"Ольша", "Dobroye":"Доброе",
+    "EastTopolin":"Topolin · Тополин · восток", "WestTopolin":"Topolin · Тополин · запад",
+    "Radacz":"Radacz", "EastGliniska":"Gliniska · восток", "WestGliniska":"Gliniska · запад",
+    "Brena":"Brena · Брена", "Kolembrody":"Kolembrody",
+    "EastGrabin":"Grabin · восток", "WestGrabin":"Grabin · запад", "Grabin":"Grabin",
+    "EastStinik":"Stinik · восток", "WestStinik":"Stinik · запад", "Stinik":"Stinik",
+    "Sobotka":"Sobotka", "Bielawa":"Bielawa", "Lukow":"Lukow",
+}
+def spawn_label(mode,name):
+    label=CATEGORIES[mode][0]
+    detail="Базовая точка генерации"
+    if name and name not in {"Zones","AllSpawnpoints"}:
+        label += " · " + SPAWN_ALIASES.get(name,name)
+        detail += " · группа CE: " + name
+    return label,detail
+
+
 def read_tga(path):
     b = path.read_bytes()
     # Official CE 8-bit RLE grayscale TGA, top-left origin. Some consumers reject runs crossing row boundaries.
@@ -96,10 +121,15 @@ def build(source_dir, out):
             cat="vehicles" if name.startswith("Vehicle") else "contamination-event" if name=="StaticContaminatedArea" else "events"
             for pos in e.findall("pos"):
                 if pos.get("x") and pos.get("z"):add(cat,pos.get("x"),pos.get("z"),EVENT_LABELS.get(name,name),name)
-        for group in xml("cfgplayerspawnpoints.xml").getroot():
-            if group.tag not in {"fresh","hop","travel"}:continue
-            for pos in group.findall(".//pos"):
-                if pos.get("x") and pos.get("z"):add(group.tag,pos.get("x"),pos.get("z"),CATEGORIES[group.tag][0],"Базовая точка генерации")
+        for mode in xml("cfgplayerspawnpoints.xml").getroot():
+            if mode.tag not in {"fresh","hop","travel"}:continue
+            # Preserve the official spawn group name for searchable vicinity,
+            # never claim an exact settlement centre.
+            group_names={id(pos):g.get("name") for g in mode.findall(".//group") for pos in g.findall(".//pos")}
+            for pos in mode.findall(".//pos"):
+                if not pos.get("x") or not pos.get("z"):continue
+                label,detail=spawn_label(mode.tag,group_names.get(id(pos)))
+                add(mode.tag,pos.get("x"),pos.get("z"),label,detail)
         effect=fetch("cfgEffectArea.json",optional=True)
         if effect:
             for a in json.loads(effect.read_text()).get("Areas",[]):
