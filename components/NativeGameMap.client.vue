@@ -715,7 +715,7 @@ onBeforeUnmount(() => {
 .map-frame:fullscreen .map-stage { flex: 1; min-height: 0; }
 .map-frame:fullscreen .native-map { height: 100%; min-height: 0; }
 .close-fullscreen { position: absolute; z-index: 2; top: .65rem; right: .65rem; }
-.map-stage { position: relative; }
+.map-stage { position: relative; overflow: hidden; }
 .map-message { position: absolute; inset: 0; z-index: 1; background: #262f22; display: flex; flex-flow: column wrap; align-content: center; align-items: center; justify-content: center; gap: .65rem; text-align: center; padding: 1rem; }
 .map-message a, .map-caption a { color: #f5cb6b; text-decoration: underline; text-underline-offset: .15em; }
 .map-caption a { display: block; margin-top: .28rem; width: fit-content; }
@@ -742,7 +742,7 @@ onBeforeUnmount(() => {
 
 .map-grid.panel-closed { grid-template-columns: minmax(0,1fr); }
 .map-tools, .tool-group, .panel-tabs, .layer-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
-.map-tools { padding: .5rem; border-bottom: 1px solid #49533f; }
+.map-tools { position: relative; z-index: 1; scroll-margin-top: 80px; padding: .5rem; border-bottom: 1px solid #49533f; }
 .tool-group button, .panel-tabs button { flex: 1; }
 .field-map button[aria-pressed="true"] { background: #c3cc91; color: #172019; border-color: #c3cc91; font-weight: 700; }
 .field-map button:disabled { opacity: .5; cursor: not-allowed; }
