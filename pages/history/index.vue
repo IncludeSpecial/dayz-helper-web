@@ -2,12 +2,20 @@
   <PageContainer>
     <PageHeader
       title="История паролей"
-      description="Пароли за выбранный период (7, 14 или 30 дней). Фильтр, сортировка и экспорт."
+      description="Пароли за выбранный период или всё время. Фильтр, сортировка и экспорт."
       back-to="/"
       back-label="На главную"
     />
 
-    <template v-if="allEntries.length">
+    <p v-if="storageError" role="alert" class="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{{ storageError }}</p>
+    <p v-if="feedback" role="status" class="mb-3 text-sm">{{ feedback }}</p>
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <input ref="importInput" type="file" accept=".json,application/json" class="hidden" @change="importJson" />
+      <Button variant="outline" size="sm" @click="importInput?.click()">Восстановить JSON</Button>
+      <Button variant="outline" size="sm" :disabled="!history.length" @click="downloadJson">Резервная копия всей истории</Button>
+      <span class="text-xs text-muted-foreground">JSON содержит коды в открытом виде.</span>
+    </div>
+    <template v-if="history.length">
       <!-- Панель фильтров -->
       <div class="rounded-xl border border-border bg-card p-5 dark:border-primary/20 mb-6">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -21,16 +29,17 @@
                 <SelectItem :value="7">Последние 7 дней</SelectItem>
                 <SelectItem :value="14">Последние 14 дней</SelectItem>
                 <SelectItem :value="30">Последние 30 дней</SelectItem>
+                <SelectItem :value="0">Всё время</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div>
-            <Label for="filter-source" class="text-muted-foreground text-sm">Фильтр по источнику</Label>
+            <Label for="filter-source" class="text-muted-foreground text-sm">Поиск по коду или подписи</Label>
             <Input
               id="filter-source"
               :value="filterSource"
               @input="onFilterInput"
-              placeholder="Например: дверь"
+              placeholder="Например: дверь или 0123"
               class="mt-1.5"
             />
           </div>
@@ -66,8 +75,7 @@
           <div class="flex flex-wrap gap-2" role="toolbar" aria-label="Действия с историей">
             <Button size="sm" variant="outline" @click="clearOld">Удалить старше 30 дней</Button>
             <Button size="sm" variant="outline" @click="clearAll">Очистить всё</Button>
-            <Button size="sm" variant="outline" @click="downloadCsv">CSV</Button>
-            <Button size="sm" variant="outline" @click="downloadJson">JSON</Button>
+            <Button size="sm" variant="outline" @click="downloadCsv" :disabled="!filteredEntries.length">CSV · выборка</Button>
           </div>
         </div>
       </div>
@@ -85,11 +93,12 @@
               </TableRow>
             </TableHeader>
             <TableBody>
+              <TableRow v-if="!pagedEntries.length"><TableCell colspan="4" class="py-8 text-center text-muted-foreground">Нет записей в выбранном периоде. Попробуйте «Всё время».</TableCell></TableRow>
               <TableRow v-for="(item, index) in pagedEntries" :key="item.date + '-' + index">
                 <TableCell class="text-muted-foreground">{{ (page - 1) * pageSize + index + 1 }}</TableCell>
                 <TableCell class="font-mono break-all">{{ item.password }}</TableCell>
                 <TableCell class="truncate max-w-[200px]" :title="item.source || '—'">{{ item.source || '—' }}</TableCell>
-                <TableCell class="text-muted-foreground whitespace-nowrap">{{ formatDate(item.date) }}</TableCell>
+                <TableCell class="text-muted-foreground whitespace-nowrap">{{ item.date ? formatDate(item.date) : 'Без даты' }}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
@@ -133,8 +142,8 @@
 </template>
 
 <script setup lang="ts">
-import type { PasswordEntry } from '~/types/generator'
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
+import { backup, csvCell, downloadText, mergePasswords, parsePasswords, readBackup } from '~/utils/personal-data'
 import { KeyRound } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -147,10 +156,12 @@ useSeoMeta({
   description: 'Последние 7–30 дней сгенерированных паролей с фильтрами и экспортом.'
 })
 
-const { history, load, saveHistory } = usePasswordStorage()
+const { history, storageError, load, saveHistory } = usePasswordStorage()
 
 const filterSource = ref('')
-const dateRangeDays = ref<7 | 14 | 30>(30)
+const dateRangeDays = ref<0 | 7 | 14 | 30>(30)
+const importInput = ref<HTMLInputElement | null>(null)
+const feedback = ref('')
 const sortBy = ref<'date' | 'password' | 'source'>('date')
 const sortDir = ref<'asc' | 'desc'>('desc')
 const page = ref(1)
@@ -163,10 +174,11 @@ const allEntries = computed(() => {
   const now = Date.now()
   const maxDays = dateRangeDays.value
   return history.value.filter(item => {
+    if (!maxDays) return true
     if (!item.date) return false
     const d = new Date(item.date).getTime()
     return (now - d) / (1000 * 60 * 60 * 24) <= maxDays
-  }) as Array<PasswordEntry & { date: string }>
+  })
 })
 
 const formatDate = (dateStr: string) => new Date(dateStr).toLocaleString()
@@ -182,7 +194,7 @@ function onFilterInput (e: Event) {
 
 const filteredEntries = computed(() => {
   let list = allEntries.value.filter(item =>
-    !filterSource.value || (item.source || '').toLowerCase().includes(filterSource.value.toLowerCase())
+    !filterSource.value || (item.source || '').toLowerCase().includes(filterSource.value.toLowerCase()) || item.password.includes(filterSource.value.trim())
   )
   const key = sortBy.value
   list = [...list].sort((a, b) =>
@@ -193,6 +205,8 @@ const filteredEntries = computed(() => {
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredEntries.value.length / pageSize.value)))
+
+watch([filteredEntries,pageSize], () => { page.value = Math.min(page.value,totalPages.value) })
 
 const pagedEntries = computed(() => {
   const start = (page.value - 1) * pageSize.value
@@ -211,9 +225,10 @@ function clearAll () {
 }
 
 function clearOld () {
+  if (!confirm('Удалить записи старше 30 дней? Записи без даты останутся.')) return
   const now = Date.now()
   const kept = history.value.filter(item => {
-    if (!item.date) return false
+    if (!item.date) return true
     const d = new Date(item.date).getTime()
     return (now - d) / (1000 * 60 * 60 * 24) <= 30
   })
@@ -223,22 +238,26 @@ function clearOld () {
 function downloadCsv () {
   const header = ['№', 'Пароль', 'Источник', 'Дата']
   const rows = filteredEntries.value.map((p, i) =>
-    [String(i + 1), p.password, p.source || '—', formatDate(p.date)]
+    [String(i + 1), p.password, p.source || '—', p.date ? formatDate(p.date) : '']
   )
   const csv = [header, ...rows]
-    .map(r => r.map(f => `"${String(f).replaceAll('"', '""')}"`).join(','))
+    .map(r => r.map(csvCell).join(','))
     .join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-  a.download = 'dayz-passwords-history.csv'
-  a.click()
+  downloadText(csv, 'dayz-passwords-history.csv', 'text/csv')
 }
-
 function downloadJson () {
-  const data = JSON.stringify(filteredEntries.value, null, 2)
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-  a.download = 'dayz-passwords-history.json'
-  a.click()
+  downloadText(backup('dayz-passwords',history.value),'dayz-passwords-history.json','application/json')
+}
+async function importJson(event:Event) {
+  const input=event.target as HTMLInputElement
+  const file=input.files?.[0]
+  if (!file) return
+  try {
+    const merged=mergePasswords(history.value,parsePasswords(await readBackup(file)))
+    feedback.value=`Добавлено: ${merged.length-history.value.length}. Дубликаты пропущены.`
+    saveHistory(merged)
+    dateRangeDays.value=0
+  } catch { feedback.value='Неверный формат JSON. История не изменена.' }
+  finally { input.value='' }
 }
 </script>

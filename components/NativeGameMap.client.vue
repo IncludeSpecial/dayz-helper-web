@@ -67,7 +67,8 @@
           <button v-if="tool !== 'select'" type="button" class="field-secondary" @click="clearMeasure" :disabled="!measurePoints.length">Очистить</button>
         </div>
         <div v-if="tool !== 'select'" class="measure-toolbar" role="status">
-          {{ tool === 'route' ? 'Нажимайте точки маршрута' : 'Нажмите центр, затем край круга' }}
+          {{ tool === 'route' ? 'Добавляйте точки на карту' : 'Нажмите центр, затем край круга' }}
+          <button v-if="tool === 'route'" type="button" @click="openRoutePanel">Назвать / сохранить маршрут</button>
           <strong>{{ tool === 'circle' ? 'Радиус: ' : 'Дистанция: ' }}{{ formatMetres(measureTotal) }}</strong>
           <details v-if="tool === 'route' && measurePoints.length" class="route-points">
             <summary>Точки маршрута ({{ measurePoints.length }})</summary>
@@ -136,6 +137,7 @@
           <button type="button" :aria-pressed="panelTab === 'layers'" @click="panelTab = 'layers'">Слои</button>
           <button type="button" :aria-pressed="panelTab === 'loot'" @click="panelTab = 'loot'">Лут</button>
           <button type="button" :aria-pressed="panelTab === 'markers'" @click="panelTab = 'markers'">Метки</button>
+          <button type="button" :aria-pressed="panelTab === 'routes'" @click="panelTab = 'routes'">Маршруты</button>
         </div>
         <form @submit.prevent="goToCoordinates" class="marker-form">
           <h3>Перейти по координатам</h3>
@@ -301,9 +303,57 @@
             </div>
           </template>
         </section>
+        <section v-show="panelTab === 'routes'" class="personal-panel">
+          <h3>{{ routeDraft.id ? 'Редактирование маршрута' : 'Новый маршрут' }}</h3>
+          <p class="field-note">Точки и маршруты сохраняются в этом браузере для текущего региона. Дистанция по прямым отрезкам, без автоматического поиска дорог.</p>
+          <label>Название маршрута<input v-model.trim="routeDraft.name" maxlength="80" placeholder="Например, за припасами" /></label>
+          <strong>{{ routeDraft.points.length }} точек · {{ formatMetres(draftDistance) }}</strong>
+          <p class="field-note" v-if="routeDirty">Черновик сохранён автоматически. Нажмите «Сохранить маршрут», чтобы обновить список.</p>
+          <div class="layer-actions">
+            <button type="button" :aria-pressed="tool === 'route'" @click="changeTool('route')">Добавлять на карте</button>
+            <button type="button" :disabled="routeDraft.points.length < 2 || !routeDraft.name.trim()" class="field-primary" @click="saveRoute">Сохранить маршрут</button>
+            <button type="button" @click="newRoute">Новый черновик</button>
+          </div>
+          <form class="marker-form" @submit.prevent="submitRoutePoint">
+            <h3>{{ routeEditIndex === null ? 'Добавить точку по координатам' : 'Изменить точку ' + (routeEditIndex + 1) }}</h3>
+            <div class="coords">
+              <label>X<input v-model.number="routeX" type="number" min="0" :max="terrain.size" step="any" required /></label>
+              <label>Z<input v-model.number="routeZ" type="number" min="0" :max="terrain.size" step="any" required /></label>
+            </div>
+            <button type="submit">{{ routeEditIndex === null ? 'Добавить точку' : 'Обновить точку' }}</button>
+            <button v-if="routeEditIndex !== null" type="button" @click="routeEditIndex = null">Отменить изменение точки</button>
+          </form>
+          <ol class="route-edit-list" v-if="routeDraft.points.length">
+            <li v-for="(point, index) in routeDraft.points" :key="index">
+              <button type="button" class="marker-focus" @click="editRoutePoint(index)">
+                <strong>{{ index + 1 }}. X {{ point.x }} · Z {{ point.z }}</strong>
+                <span v-if="index">{{ formatMetres(Math.hypot(point.x - routeDraft.points[index-1].x, point.z - routeDraft.points[index-1].z)) }} от предыдущей</span>
+                <span v-else>Начало</span>
+              </button>
+              <div class="layer-actions">
+                <button type="button" :disabled="index === 0" :aria-label="'Выше точка ' + (index+1)" @click="reorderRoutePoint(index, -1)">↑</button>
+                <button type="button" :disabled="index === routeDraft.points.length-1" :aria-label="'Ниже точка ' + (index+1)" @click="reorderRoutePoint(index, 1)">↓</button>
+                <button type="button" :aria-label="'Убрать точку ' + (index+1)" @click="removeRoutePoint(index)">×</button>
+              </div>
+            </li>
+          </ol>
+          <div class="marker-list">
+            <h3>Сохранённые маршруты ({{ routeWorkspace.routes.length }})</h3>
+            <ul v-if="routeWorkspace.routes.length">
+              <li v-for="route in routeWorkspace.routes" :key="route.id">
+                <button type="button" class="marker-focus" @click="loadRoute(route)">
+                  <strong>{{ route.name }}</strong>
+                  <span>{{ route.points.length }} точек · {{ formatMetres(routeDistance(route.points)) }}</span>
+                </button>
+                <button type="button" :aria-label="'Удалить маршрут ' + route.name" @click="deleteRoute(route.id)">×</button>
+              </li>
+            </ul>
+            <p v-else class="field-note">Сохранённых маршрутов пока нет.</p>
+          </div>
+        </section>
         <div v-show="panelTab === 'markers'" class="personal-panel">
         <form @submit.prevent="addMarker" class="marker-form">
-          <h3>Новая метка</h3>
+          <h3>{{ editingMarker ? 'Редактирование метки' : 'Новая метка' }}</h3>
           <label>Название
             <input ref="markerNameInput" v-model.trim="markerLabel" maxlength="80" placeholder="Например, лагерь" required />
           </label>
@@ -315,7 +365,8 @@
               <input v-model.number="markerZ" type="number" min="0" :max="terrain.size" required />
             </label>
           </div>
-          <button type="submit" class="field-primary">Добавить метку</button>
+          <button type="submit" class="field-primary">{{ editingMarker ? "Сохранить метку" : "Добавить метку" }}</button>
+          <button v-if="editingMarker" type="button" @click="cancelMarkerEdit">Отменить редактирование</button>
         </form>
 
         <details v-if="legacyMarkers.length" class="legacy-markers">
@@ -342,7 +393,7 @@
                 <strong>{{ mark.label }}</strong>
                 <span>X {{ mark.x }} · Z {{ mark.y }}</span>
               </button>
-              <button type="button" class="field-secondary" :aria-label="'Удалить ' + mark.label" @click="deleteMarker(mark.id)">×</button>
+              <div class="layer-actions"><button type="button" :aria-label="'Изменить ' + mark.label" @click="editMarker(mark)">✎</button><button type="button" :aria-label="'Добавить к маршруту ' + mark.label" @click="appendMarkerRoute(mark)">＋</button><button type="button" class="field-secondary" :aria-label="'Удалить ' + mark.label" @click="deleteMarker(mark.id)">×</button></div>
             </li>
           </ul>
           <p v-else class="field-note">Метки не найдены.</p>
@@ -387,6 +438,7 @@ import 'leaflet/dist/leaflet.css'
 import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails } from '~/utils/map-clusters'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
+import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, type SavedRoute } from '~/utils/map-routes'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
@@ -400,6 +452,14 @@ const canFullscreen = ref(false)
 const fullscreen = ref(false)
 const mapElement = ref<HTMLDivElement | null>(null)
 const markerLabel = ref('')
+const editingMarker = ref<string | null>(null)
+const routeWorkspace = ref(blankRoutes())
+const routeDraft = computed(() => routeWorkspace.value.draft)
+const routeX = ref(0)
+const routeZ = ref(0)
+const routeEditIndex = ref<number | null>(null)
+const draftDistance = computed(() => routeDistance(routeDraft.value.points))
+const routeDirty = computed(() => { const stored = routeWorkspace.value.routes.find(r => r.id === routeDraft.value.id); return stored ? JSON.stringify([stored.name, stored.points]) !== JSON.stringify([routeDraft.value.name, routeDraft.value.points]) : !!(routeDraft.value.name || routeDraft.value.points.length) })
 const markerNameInput = ref<HTMLInputElement | null>(null)
 const legacyMarkers = ref<PersonalMarker[]>([])
 const markerX = ref(0)
@@ -480,7 +540,7 @@ let viewportKey = ''
 let fullPromise: Promise<boolean> | undefined
 let fullPromiseId = -1
 const panelOpen = ref(true)
-const panelTab = ref<'layers' | 'loot' | 'markers'>('layers')
+const panelTab = ref<'layers' | 'loot' | 'markers' | 'routes'>('layers')
 const enabledCategories = ref<string[]>([])
 const tiersEnabled = ref(false)
 let tierLayer: L.ImageOverlay | undefined
@@ -1047,7 +1107,8 @@ const objectResults = computed(() => {
 const coordinateInput = ref('')
 const displayCoordinates = ref({ x: 0, z: 0 })
 const tool = ref<'select' | 'route' | 'circle'>('select')
-const measurePoints = ref<L.LatLng[]>([])
+const circlePoints = ref<L.LatLng[]>([])
+const measurePoints = computed(() => tool.value === 'route' ? routeDraft.value.points.map(p => L.latLng(p.z,p.x)) : circlePoints.value)
 const measureTotal = computed(() => measurePoints.value.slice(1).reduce((sum, point, index) => sum + Math.hypot(point.lng - measurePoints.value[index].lng, point.lat - measurePoints.value[index].lat), 0))
 let objectsLayer: L.LayerGroup | undefined
 let selectionLayer: L.LayerGroup | undefined
@@ -1809,21 +1870,89 @@ async function copyCoordinates() {
   } catch { notice.value = 'Копирование недоступно. Координаты указаны под картой.' }
 }
 
-function changeTool(value: typeof tool.value) {
-  if (tool.value !== value) clearMeasure()
-  tool.value = value
+function persistRoutes() {
+  try { localStorage.setItem('dayz-map-routes-v1:' + terrainId.value, JSON.stringify(routeWorkspace.value)) }
+  catch { notice.value = 'Не удалось сохранить маршруты в браузере.' }
 }
-function clearMeasure() { measurePoints.value = []; drawMeasure() }
-function removeRoutePoint(index: number) { measurePoints.value = measurePoints.value.filter((_, position) => position !== index); drawMeasure() }
-function undoMeasure() { measurePoints.value = measurePoints.value.slice(0, -1); drawMeasure() }
+function openRoutePanel() { panelTab.value = 'routes'; panelOpen.value = true; if (window.innerWidth < 880) nextTick(() => panelElement.value?.scrollIntoView({ block: 'start' })) }
+function changeTool(value: typeof tool.value) {
+  tool.value = value
+  drawMeasure()
+}
+function clearMeasure() {
+  if (tool.value === 'route') { routeDraft.value.points = []; routeEditIndex.value = null; persistRoutes() }
+  else circlePoints.value = []
+  drawMeasure()
+}
+function appendRoutePoint(x:number, z:number) {
+  if (!inside(x,z) || routeDraft.value.points.length >= maxRoutePoints) { notice.value = 'Проверьте координаты; не более 200 точек на маршрут.'; return }
+  routeDraft.value.points.push({x,z}); persistRoutes(); drawMeasure()
+}
+function submitRoutePoint() {
+  if (!inside(routeX.value, routeZ.value)) { notice.value = 'Координаты вне карты.'; return }
+  if (routeEditIndex.value !== null) {
+    routeDraft.value.points[routeEditIndex.value] = {x:routeX.value,z:routeZ.value}
+    routeEditIndex.value = null; persistRoutes(); drawMeasure()
+  } else appendRoutePoint(routeX.value, routeZ.value)
+}
+function editRoutePoint(index:number) {
+  const point = routeDraft.value.points[index]
+  if (!point) return
+  routeX.value = point.x; routeZ.value = point.z; routeEditIndex.value = index
+  map?.panTo([point.z,point.x])
+}
+function reorderRoutePoint(index:number, direction:-1|1) {
+  routeDraft.value.points = moveRoutePoint(routeDraft.value.points,index,direction)
+  routeEditIndex.value = null; persistRoutes(); drawMeasure()
+}
+function removeRoutePoint(index: number) {
+  routeDraft.value.points = routeDraft.value.points.filter((_, position) => position !== index)
+  routeEditIndex.value = null; persistRoutes(); drawMeasure()
+}
+function undoMeasure() {
+  if (tool.value === 'route') removeRoutePoint(routeDraft.value.points.length - 1)
+  else { circlePoints.value = circlePoints.value.slice(0,-1); drawMeasure() }
+}
+function saveRoute() {
+  const draft = routeDraft.value
+  if (draft.points.length < 2 || !draft.name.trim()) return
+  if (!draft.id && routeWorkspace.value.routes.length >= maxSavedRoutes) { notice.value = 'Не более 50 сохранённых маршрутов на регион.'; return }
+  const route: SavedRoute = { id: draft.id || crypto.randomUUID(), name: draft.name.trim().slice(0,80), points: draft.points.map(p => ({...p})) }
+  const i = routeWorkspace.value.routes.findIndex(r=>r.id===route.id)
+  if (i >= 0) routeWorkspace.value.routes[i] = route
+  else routeWorkspace.value.routes.push(route)
+  draft.id = route.id; draft.name = route.name; persistRoutes(); notice.value = 'Маршрут сохранён.'
+}
+function confirmDraftReplacement() { return !routeDirty.value || window.confirm('Заменить текущий несохранённый черновик маршрута?') }
+function newRoute() {
+  if (!confirmDraftReplacement()) return
+  routeWorkspace.value.draft = {id:null,name:'',points:[]}
+  routeEditIndex.value = null; persistRoutes(); changeTool('route')
+}
+function loadRoute(route:SavedRoute) {
+  if (!confirmDraftReplacement()) return
+  routeWorkspace.value.draft = {id:route.id,name:route.name,points:route.points.map(p => ({...p}))}
+  routeEditIndex.value = null; persistRoutes(); changeTool('route')
+  map?.fitBounds(L.latLngBounds(route.points.map(p=>[p.z,p.x])),{padding:[40,40],animate:false,maxZoom:mapMode.value==='schematic'?0:satelliteMaxZoom.value})
+}
+function deleteRoute(id:string) {
+  if (!window.confirm('Удалить сохранённый маршрут?')) return
+  routeWorkspace.value.routes = routeWorkspace.value.routes.filter(r=>r.id!==id)
+  if (routeDraft.value.id===id) routeDraft.value.id=null
+  persistRoutes()
+}
+function appendMarkerRoute(mark:PersonalMarker) { appendRoutePoint(mark.x,mark.y); changeTool('route'); openRoutePanel() }
 function drawMeasure() {
   measureLayer?.clearLayers()
   if (!measureLayer) return
-  const points = measurePoints.value
-  for (const point of points) L.circleMarker(point, { radius: 5, color: '#111', fillColor: '#f5cb6b', fillOpacity: 1, interactive: false }).addTo(measureLayer)
-  if (points.length < 2) return
-  L.polyline(points, { color: '#f5cb6b', weight: 3, dashArray: '6 5', interactive: false }).addTo(measureLayer)
-  if (tool.value === 'circle') L.circle(points[0], { radius: measureTotal.value, color: '#f5cb6b', fillColor: '#f5cb6b', fillOpacity: 0.12, interactive: false }).addTo(measureLayer)
+  const route = routeDraft.value.points.map(p=>L.latLng(p.z,p.x))
+  route.forEach((point,index) => L.circleMarker(point,{radius:6,color:'#111',fillColor:'#f5cb6b',fillOpacity:1,interactive:false}).bindTooltip(String(index+1),{permanent:true,direction:'right',offset:[6,0],className:'route-number',interactive:false}).addTo(measureLayer!))
+  if (route.length>=2) L.polyline(route,{color:'#f5cb6b',weight:3,interactive:false}).addTo(measureLayer)
+  const circle = circlePoints.value
+  if (tool.value==='circle') {
+    for (const point of circle) L.circleMarker(point,{radius:5,color:'#111',fillColor:'#93d4e4',fillOpacity:1,interactive:false}).addTo(measureLayer)
+    if (circle.length>=2) L.circle(circle[0],{radius:measureTotal.value,color:'#93d4e4',fillOpacity:.12,interactive:false}).addTo(measureLayer)
+  }
 }
 
 function save() {
@@ -1851,7 +1980,13 @@ function load() {
   search.value = ''
   coordinateInput.value = ''
   displayCoordinates.value = { x: 0, z: 0 }
-  clearMeasure()
+  try { routeWorkspace.value = parseRoutes(localStorage.getItem('dayz-map-routes-v1:' + terrainId.value), terrain.value.size) }
+  catch { routeWorkspace.value = blankRoutes() }
+  editingMarker.value = null
+  routeEditIndex.value = null
+  routeX.value = 0; routeZ.value = 0
+  circlePoints.value = []
+  drawMeasure()
 }
 
 function fitMap() {
@@ -1924,17 +2059,27 @@ function addMarker() {
     notice.value = 'Введите название и координаты внутри области.'
     return
   }
-  if (personal.value.markers.length >= 1000) {
+  if (!editingMarker.value && personal.value.markers.length >= 1000) {
     notice.value = 'Достигнут предел в 1000 меток для региона.'
     return
   }
-  personal.value.markers.push({ id: crypto.randomUUID(), label: markerLabel.value.slice(0, 80), x: markerX.value, y: markerZ.value })
+  const editing = personal.value.markers.find(m => m.id === editingMarker.value)
+  if (editing) Object.assign(editing, {label:markerLabel.value.slice(0,80),x:markerX.value,y:markerZ.value})
+  else personal.value.markers.push({ id: crypto.randomUUID(), label: markerLabel.value.slice(0, 80), x: markerX.value, y: markerZ.value })
+  editingMarker.value = null
   markerLabel.value = ''
-  notice.value = 'Метка добавлена.'
+  notice.value = editing ? 'Метка обновлена.' : 'Метка добавлена.'
   save()
   drawMarkers()
 }
+function editMarker(mark:PersonalMarker) {
+  editingMarker.value = mark.id; markerLabel.value = mark.label
+  markerX.value = mark.x; markerZ.value = mark.y
+  nextTick(() => markerNameInput.value?.focus())
+}
+function cancelMarkerEdit() { editingMarker.value = null; markerLabel.value = '' }
 function deleteMarker(id: string) {
+  if (editingMarker.value === id) cancelMarkerEdit()
   personal.value.markers = personal.value.markers.filter(mark => mark.id !== id)
   if (fromId.value === id) fromId.value = ''
   if (toId.value === id) toId.value = ''
@@ -1969,6 +2114,7 @@ watch(terrainId, () => {
 })
 watch(objectQuery, value => { if (value.length >= 2 && !fullDataReady.value) ensureFullData() })
 watch([filteredMarkers, fromId, toId], drawMarkers)
+watch(() => routeDraft.value.name, persistRoutes)
 watch(tool, drawObjects)
 watch(enabledCategories, () => {
   if (dataStatus.value !== 'ready') return
@@ -2026,9 +2172,8 @@ watch(mapElement, element => {
     if ((mapMode.value === 'schematic' || tileStatus.value === 'ready' || (mapMode.value === 'relief' ? reliefStatus.value === 'ready' : overlayStatus.value === 'ready')) && inside(x, y)) {
       setCoordinates(x, y)
       if (tool.value !== 'select') {
-        if (tool.value === 'circle' && measurePoints.value.length >= 2) measurePoints.value = []
-        measurePoints.value = [...measurePoints.value, L.latLng(y, x)]
-        drawMeasure()
+        if (tool.value === 'route') appendRoutePoint(x,y)
+        else { if (circlePoints.value.length >= 2) circlePoints.value = []; circlePoints.value.push(L.latLng(y,x)); drawMeasure() }
       }
     }
   })
@@ -2038,6 +2183,7 @@ watch(mapElement, element => {
   if (enabledClusters.value.length) loadClusterManifest()
   loadEstimated()
   restoreSharedView()
+  drawMeasure()
   drawMarkers()
   loadData()
   if (typeof ResizeObserver !== 'undefined') {
@@ -2128,7 +2274,7 @@ onBeforeUnmount(() => {
 .legacy-markers summary { cursor: pointer; color: #f5cb6b; }
 .legacy-markers li button { width: 100%; }
 .marker-list ul, .legacy-markers ul { display: grid; gap: .35rem; max-height: 14rem; overflow: auto; margin: .5rem 0; padding: .1rem; }
-.marker-list li { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: .35rem; }
+.marker-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .35rem; }
 .marker-focus { text-align: left; min-width: 0; display: grid; gap: .25rem; overflow-wrap: anywhere; }
 .marker-focus span { font-size: .75rem; color: #b8c0ab; }
 .distance { color: #f5cb6b; font-size: 1.3rem; font-weight: 700; }
@@ -2187,6 +2333,9 @@ onBeforeUnmount(() => {
 .share-box { display:flex; gap:.5rem; align-items:flex-end; padding:.45rem 0; }
 .share-box label { flex:1; min-width:0; }
 .marker-transfer { border-top: 1px solid #49533f; padding-top:.7rem; }
+.route-edit-list { display:grid; gap:.3rem; max-height:18rem; overflow:auto; }
+.route-edit-list li { display:grid; gap:.25rem; padding:.3rem 0; border-bottom:1px solid #49533f; }
+.field-map :deep(.route-number) { background:#25291e;color:#ffe299;border:1px solid #c8a44e;font-weight:700; }
 .route-points { flex-basis:100%; }
 .route-points summary { cursor:pointer; padding:.25rem; }
 .route-points ol { max-height: 7rem; overflow: auto; display:grid; gap:.3rem; }

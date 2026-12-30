@@ -15,12 +15,12 @@
       </NuxtLink>
 
       <!-- Десктоп: навигация -->
-      <nav class="hidden lg:flex items-center gap-0.5" aria-label="Навигация">
+      <nav class="hidden xl:flex items-center gap-0.5" aria-label="Навигация">
         <NuxtLink
           v-for="item in navItems"
           :key="item.path"
           :to="item.path"
-          class="relative px-2.5 py-2 rounded-md text-sm font-medium min-h-[40px] flex items-center transition-colors"
+          class="relative px-1.5 py-2 rounded-md text-sm font-medium min-h-[40px] flex items-center transition-colors"
           :class="isActive(item.path) ? 'text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
           :aria-current="isActive(item.path) ? 'page' : undefined"
         >
@@ -31,11 +31,12 @@
 
       <!-- Правая часть: тема + мобильное меню -->
       <div class="flex items-center gap-1 shrink-0">
+        <button type="button" class="workspace-icon" aria-label="Поиск инструментов" title="Поиск инструментов (Ctrl+K)" @click="showSearch"><Search class="h-5 w-5" aria-hidden="true" /></button>
         <ThemeToggle />
         <button
           ref="menuToggle"
           type="button"
-          class="lg:hidden p-2.5 rounded-md hover:bg-muted min-h-[44px] min-w-[44px] flex items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="xl:hidden p-2.5 rounded-md hover:bg-muted min-h-[44px] min-w-[44px] flex items-center justify-center text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :aria-expanded="menuOpen"
           aria-controls="mobile-menu"
           :aria-label="menuOpen ? 'Закрыть меню' : 'Открыть меню'"
@@ -51,7 +52,7 @@
     <Transition name="fade">
       <div
         v-if="menuOpen"
-        class="lg:hidden absolute inset-x-0 top-full z-40 h-[calc(100dvh-3.625rem)] bg-black/50"
+        class="xl:hidden absolute inset-x-0 top-full z-40 h-[calc(100dvh-3.625rem)] bg-black/50"
         aria-hidden="true"
         @click="menuOpen = false"
       />
@@ -62,19 +63,19 @@
       <nav
         v-if="menuOpen"
         id="mobile-menu"
-        class="lg:hidden absolute left-0 right-0 top-full z-50 max-h-[calc(100dvh-3.625rem)] overflow-y-auto border-b border-border bg-card shadow-lg"
+        class="xl:hidden absolute left-0 right-0 top-full z-50 max-h-[calc(100dvh-3.625rem)] overflow-y-auto border-b border-border bg-card shadow-lg"
         aria-label="Меню"
       >
-        <ul class="py-4 px-4 space-y-0.5" role="list">
+        <ul class="grid grid-cols-2 gap-2 py-4 px-4" role="list">
           <li v-for="item in navItems" :key="item.path">
             <NuxtLink
               :to="item.path"
-              class="flex items-center px-4 py-3.5 rounded-lg text-base font-medium min-h-[48px]"
+              class="flex items-center gap-2 px-3 py-3 rounded-sm text-sm font-medium min-h-[48px] border border-border"
               :class="isActive(item.path) ? 'bg-primary/15 text-primary' : 'text-foreground hover:bg-muted'"
               :aria-current="isActive(item.path) ? 'page' : undefined"
               @click="menuOpen = false"
             >
-              {{ item.label }}
+              <ToolIcon :name="toolForPath(item.path)?.icon || ''" class="h-4 w-4 shrink-0 text-primary" /> {{ item.label }}
             </NuxtLink>
           </li>
         </ul>
@@ -85,7 +86,9 @@
 
 <script setup lang="ts">
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
-import { Menu, X } from 'lucide-vue-next'
+import { Menu, Search, X } from 'lucide-vue-next'
+import { toolForPath } from '~/utils/tool-catalog'
+const { openSearch } = useToolWorkspace()
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
 const menuOpen = ref(false)
@@ -94,6 +97,7 @@ const route = useRoute()
 watch(() => route.path, () => { menuOpen.value = false })
 const isActive = (path: string) => route.path === path
 
+function showSearch() { menuOpen.value = false; openSearch() }
 function handleEscape(e: KeyboardEvent) {
   if (e.key === 'Escape' && menuOpen.value) {
     menuOpen.value = false

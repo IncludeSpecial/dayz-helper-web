@@ -229,3 +229,24 @@
   .field-coordinates { right:1rem;bottom:.6rem; }
   .field-card__image { aspect-ratio: 2.2; }
 }
+
+/* Local player workspace */
+.workspace-panel { border:1px solid hsl(var(--border));background:hsl(var(--card));padding:clamp(1rem,2vw,1.5rem);display:grid;gap:1.2rem; }
+.workspace-search { display:flex;align-items:center;gap:.65rem;min-height:44px;padding:.65rem .8rem;border:1px solid hsl(var(--primary)/.55);background:hsl(var(--background));color:hsl(var(--foreground));font-size:.875rem; }
+.workspace-search:hover,.workspace-icon:hover,.workspace-clear:hover { background:hsl(var(--muted)); }
+.workspace-search kbd { color:hsl(var(--muted-foreground));font:inherit;font-size:.7rem;border:1px solid hsl(var(--border));padding:.15rem .3rem; }
+.workspace-grid { display:grid;gap:1.25rem;grid-template-columns:repeat(2,minmax(0,1fr)); }
+.workspace-subtitle { display:flex;align-items:center;gap:.5rem;font-size:.95rem;font-weight:700;min-height:44px; }
+.workspace-empty { border:1px dashed hsl(var(--border));padding:.8rem;color:hsl(var(--muted-foreground));font-size:.8rem;line-height:1.5; }
+.workspace-icon { display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;flex-shrink:0;border:1px solid transparent;color:hsl(var(--foreground)); }
+.workspace-link { display:flex;align-items:center;border-top:1px solid hsl(var(--border)); }
+.workspace-link a { display:flex;align-items:center;gap:.65rem;min-height:44px;min-width:0;flex:1;padding:.55rem .25rem;font-size:.875rem; }
+.workspace-link a:hover { background:hsl(var(--muted)); }
+.workspace-clear { min-height:44px;padding:.3rem .55rem;font-size:.8rem;color:hsl(var(--muted-foreground)); }
+.workspace-status { color:hsl(var(--muted-foreground));border-top:1px solid hsl(var(--border));padding-top:.8rem;display:flex;align-items:flex-start;gap:.5rem;font-size:.8rem;line-height:1.45; }
+.field-tool-row { display:flex;align-items:center;border-top:1px solid hsl(var(--border));gap:.15rem; }
+.field-tool-row .field-tool-link { flex:1;min-width:0;border-top:0; }
+.field-favorite[aria-pressed="true"] { border-color:hsl(var(--primary)/.5);background:hsl(var(--primary)/.1); }
+@media(max-width:640px) { .workspace-grid{grid-template-columns:minmax(0,1fr)} .workspace-search{width:100%;justify-content:center} }
+.field-card__image--three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.field-card__tile--radio { background-image:linear-gradient(0deg,#15171166,transparent 65%),url('/images/dayz-tool-radio.webp'),linear-gradient(135deg,#454a38,#25281e);background-size:100% 100%,cover,100% 100%; }

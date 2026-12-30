@@ -1,324 +1,154 @@
 <template>
   <PageContainer>
-    <PageHeader
-      title="Таймер"
-      description="Респавн лута, проверка базы, длительность рейда — засекайте время и не пропустите момент."
-      back-to="/"
-      back-label="На главную"
-    />
-
-    <!-- Режимы -->
-    <div class="flex justify-center mb-8">
-      <div
-        class="inline-flex rounded-full border border-border bg-muted/30 p-1 dark:border-primary/25"
-        role="tablist"
-        aria-label="Режим таймера"
-      >
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="mode === 'countdown'"
-          :class="mode === 'countdown' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-          class="rounded-full px-4 py-2 text-sm font-medium transition-colors"
-          @click="mode = 'countdown'"
-        >
-          Обратный отсчёт
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="mode === 'stopwatch'"
-          :class="mode === 'stopwatch' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
-          class="rounded-full px-4 py-2 text-sm font-medium transition-colors"
-          @click="mode = 'stopwatch'"
-        >
-          Секундомер
-        </button>
-      </div>
+    <PageHeader title="Таймер" description="Параллельные отсчёты и секундомер. Состояние сохраняется при переходах и перезагрузке." back-to="/" back-label="На главную" />
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section class="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-4" aria-labelledby="countdown-title">
+        <h2 id="countdown-title" class="text-xl font-semibold">Обратные отсчёты</h2>
+        <p class="text-sm text-muted-foreground">Задайте собственные интервалы по правилам вашего сервера. Быстрые длительности не являются нормативами DayZ 1.30.</p>
+        <form class="space-y-3 rounded-lg border border-border p-3" @submit.prevent="addTimer">
+          <Label for="timer-name">Название</Label>
+          <Input id="timer-name" v-model="name" maxlength="80" placeholder="Например, проверка лагеря" />
+          <div class="flex flex-wrap gap-2" aria-label="Быстрые длительности" role="group">
+            <Button v-for="m in [1,5,15,30,60]" :key="m" type="button" :variant="minutes === m && seconds === 0 ? 'default' : 'outline'" class="min-h-11" @click="minutes = m; seconds = 0">{{ m }} мин</Button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><Label for="countdown-minutes">Минут</Label><Input id="countdown-minutes" v-model.number="minutes" type="number" inputmode="numeric" min="0" max="999" step="1" /></div>
+            <div><Label for="countdown-seconds">Секунд</Label><Input id="countdown-seconds" v-model.number="seconds" type="number" inputmode="numeric" min="0" max="59" step="1" /></div>
+          </div>
+          <Button type="submit" class="min-h-11 w-full" :disabled="!duration || state.timers.length >= MAX_TIMERS">Добавить таймер</Button>
+          <p v-if="state.timers.length >= MAX_TIMERS" class="text-xs text-muted-foreground">Не более {{ MAX_TIMERS }} таймеров.</p>
+        </form>
+        <article v-for="timer in state.timers" :key="timer.id" class="space-y-3 rounded-lg border border-border p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="font-medium break-words">{{ timer.name }}</h3>
+              <p class="text-sm text-muted-foreground">{{ timer.done ? 'Время вышло' : timer.deadline !== null ? 'Идёт отсчёт' : timer.remaining < timer.duration ? 'На паузе' : 'Готов к запуску' }}</p>
+            </div>
+            <Button type="button" variant="ghost" class="min-h-11 min-w-11" :aria-label="'Удалить таймер: ' + timer.name" @click="removeTimer(timer.id)">×</Button>
+          </div>
+          <div class="font-mono text-4xl tabular-nums" :class="timer.done ? 'text-primary font-bold' : ''" role="timer" :aria-label="'Осталось ' + formatTime(remainingTime(timer, now))">{{ formatTime(remainingTime(timer, now)) }}</div>
+          <progress :value="timer.duration - remainingTime(timer, now)" :max="timer.duration" :aria-label="'Прогресс ' + timer.name" class="w-full h-2 accent-primary" />
+          <div class="flex flex-wrap gap-2">
+            <Button v-if="timer.deadline === null" class="min-h-11" @click="start(timer)">{{ timer.done ? 'Повторить' : timer.remaining < timer.duration ? 'Продолжить' : 'Старт' }}</Button>
+            <Button v-else variant="outline" class="min-h-11" @click="pause(timer)">Пауза</Button>
+            <Button variant="outline" class="min-h-11" @click="reset(timer)">Сброс</Button>
+          </div>
+        </article>
+        <p v-if="!state.timers.length" class="text-sm text-muted-foreground">Добавьте первый таймер.</p>
+      </section>
+      <section class="rounded-xl border border-border bg-card p-4 sm:p-6 space-y-4 self-start" aria-labelledby="stopwatch-title">
+        <h2 id="stopwatch-title" class="text-xl font-semibold">Секундомер</h2>
+        <div class="font-mono text-4xl tabular-nums break-all" role="timer">{{ formatTime(elapsedTime(state.stopwatch, now), true) }}</div>
+        <div class="flex flex-wrap gap-2">
+          <Button v-if="state.stopwatch.started === null" class="min-h-11" @click="startWatch">{{ state.stopwatch.accumulated ? 'Продолжить' : 'Старт' }}</Button>
+          <template v-else>
+            <Button variant="outline" class="min-h-11" @click="stopWatch">Пауза</Button>
+            <Button variant="secondary" class="min-h-11" :disabled="state.stopwatch.laps.length >= MAX_LAPS" @click="lap">Круг</Button>
+          </template>
+          <Button variant="outline" class="min-h-11" @click="clearWatch">Сброс</Button>
+        </div>
+        <div v-if="state.stopwatch.laps.length" class="max-h-64 overflow-auto">
+          <table class="w-full text-sm text-left">
+            <caption class="text-left font-medium mb-2">Круги</caption>
+            <thead><tr><th>№</th><th>Круг</th><th>Всего</th></tr></thead>
+            <tbody><tr v-for="(value,i) in state.stopwatch.laps" :key="i" class="border-t border-border"><td class="py-2">{{ i+1 }}</td><td class="font-mono">{{ formatTime(value - (state.stopwatch.laps[i-1] ?? 0), true) }}</td><td class="font-mono">{{ formatTime(value, true) }}</td></tr></tbody>
+          </table>
+        </div>
+      </section>
     </div>
-
-    <!-- Обратный отсчёт -->
-    <section
-      v-if="mode === 'countdown'"
-      class="rounded-xl border border-border bg-card p-6 dark:border-primary/20 dark:shadow-glow"
-      aria-labelledby="countdown-title"
-    >
-      <h2 id="countdown-title" class="sr-only">Обратный отсчёт</h2>
-      <div class="text-center">
-        <div
-          class="text-5xl md:text-6xl font-mono font-bold tabular-nums text-foreground mb-6 min-h-[4rem] flex items-center justify-center"
-          aria-live="polite"
-          aria-atomic="true"
-          :aria-label="countdownRunning ? `Осталось ${countdownDisplay}` : countdownDone ? 'Время вышло' : countdownDisplay"
-        >
-          {{ countdownDisplay }}
-        </div>
-        <p v-if="countdownDone" class="text-primary font-semibold mb-4" role="status" aria-live="assertive">
-          Готово!
-        </p>
-
-        <template v-if="!countdownRunning && !countdownDone">
-          <Label for="countdown-minutes" class="text-muted-foreground text-sm">Минут</Label>
-          <div class="flex flex-wrap justify-center gap-1.5 mt-2 mb-4" role="group" aria-label="Быстрый выбор">
-            <button
-              v-for="m in countdownPresets"
-              :key="m"
-              type="button"
-              :aria-pressed="countdownMinutes === m"
-              :aria-label="`${m} минут`"
-              :class="countdownMinutes === m ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-background hover:bg-muted'"
-              class="h-9 min-w-[2.5rem] rounded-md border px-3 text-sm font-medium transition-colors"
-              @click="countdownMinutes = m"
-            >
-              {{ m }}
-            </button>
-          </div>
-          <Input
-            id="countdown-minutes"
-            v-model.number="countdownMinutes"
-            type="number"
-            min="1"
-            max="999"
-            class="max-w-[100px] mx-auto text-center text-lg font-mono"
-            aria-label="Количество минут"
-          />
-        </template>
-
-        <div class="flex flex-wrap justify-center gap-2 mt-6">
-          <template v-if="!countdownRunning && !countdownDone">
-            <Button :disabled="countdownMinutes < 1" @click="startCountdown">Старт</Button>
-          </template>
-          <template v-else-if="countdownRunning">
-            <Button variant="outline" @click="pauseCountdown">Пауза</Button>
-            <Button variant="destructive" @click="resetCountdown">Сброс</Button>
-          </template>
-          <template v-else>
-            <Button @click="resetCountdown">Заново</Button>
-          </template>
-        </div>
-
-        <p class="text-xs text-muted-foreground mt-6">
-          <button
-            v-if="canRequestNotification && notificationPermission === 'default'"
-            type="button"
-            class="underline hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-            @click="requestNotificationPermission"
-          >
-            Включить уведомления по окончании
-          </button>
-          <span v-else-if="notificationPermission === 'granted'">Уведомления включены — придёт сигнал по окончании.</span>
-          <span v-else>Разрешите уведомления в настройках браузера для сигнала по окончании.</span>
-        </p>
-      </div>
-    </section>
-
-    <!-- Секундомер -->
-    <section
-      v-if="mode === 'stopwatch'"
-      class="rounded-xl border border-border bg-card p-6 dark:border-primary/20 dark:shadow-glow"
-      aria-labelledby="stopwatch-title"
-    >
-      <h2 id="stopwatch-title" class="sr-only">Секундомер</h2>
-      <div class="text-center">
-        <div
-          class="text-5xl md:text-6xl font-mono font-bold tabular-nums text-foreground mb-6 min-h-[4rem] flex items-center justify-center"
-          aria-live="polite"
-          aria-atomic="true"
-          :aria-label="`Прошло времени: ${stopwatchDisplay}`"
-        >
-          {{ stopwatchDisplay }}
-        </div>
-
-        <div class="flex flex-wrap justify-center gap-2">
-          <template v-if="!stopwatchRunning">
-            <Button @click="startStopwatch">Старт</Button>
-          </template>
-          <template v-else>
-            <Button variant="outline" @click="pauseStopwatch">Пауза</Button>
-            <Button variant="secondary" @click="lapStopwatch">Круг</Button>
-          </template>
-          <Button
-            variant="outline"
-            :disabled="stopwatchElapsed === 0 && laps.length === 0"
-            @click="resetStopwatch"
-          >
-            Сброс
-          </Button>
-        </div>
-
-        <div v-if="laps.length" class="mt-8 text-left">
-          <h3 class="text-sm font-semibold text-foreground mb-3">Круги</h3>
-          <div class="rounded-lg border border-border bg-muted/20 max-h-40 overflow-auto">
-            <ul class="divide-y divide-border" role="list">
-              <li
-                v-for="(lap, i) in laps"
-                :key="i"
-                class="flex justify-between items-center px-4 py-2.5 text-sm font-mono"
-              >
-                <span class="text-muted-foreground">Круг {{ laps.length - i }}</span>
-                <span class="text-foreground font-medium">{{ formatMs(lap) }}</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
+    <section class="mt-4 rounded-lg border border-border p-4 space-y-2" aria-label="Уведомления">
+      <p class="text-sm font-semibold">Уведомления</p>
+      <p class="text-sm text-muted-foreground">Отсчёт учитывает прошедшее время даже в фоновой вкладке. Если страница закрыта или браузер приостановил её, сигнал появится только после возвращения; системные уведомления не гарантированы.</p>
+      <Button v-if="notificationPermission === 'default'" variant="outline" class="min-h-11" @click="requestPermission">Разрешить уведомления</Button>
+      <p v-else class="text-sm text-muted-foreground">{{ notificationPermission === 'granted' ? 'Уведомления разрешены.' : 'Системные уведомления недоступны или запрещены.' }}</p>
+      <p v-if="status" role="status" class="text-primary break-words">{{ status }}</p>
+      <p v-if="storageError" role="alert" class="text-sm text-destructive">{{ storageError }}</p>
     </section>
   </PageContainer>
 </template>
-
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { Button } from '~/components/ui/button'
-import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
-
+import { Input } from '~/components/ui/input'
+import { type Countdown, initialTimers, TIMER_KEY, MAX_TIMERS, MAX_LAPS, durationFromInputs, remainingTime, startTimer, pauseTimer, resetTimer, finishExpired, elapsedTime, pauseWatch, formatTime, parseTimers } from '~/utils/session-timers'
 definePageMeta({ layout: 'default' })
-
-useSeoMeta({
-  title: 'Таймер',
-  description: 'Обратный отсчёт и секундомер для респавна лута и проверки базы.'
-})
-
-const mode = ref<'countdown' | 'stopwatch'>('countdown')
-const countdownPresets = [5, 15, 30, 45, 60, 90, 120]
-
-// Обратный отсчёт
-const countdownMinutes = ref(30)
-const countdownSecondsLeft = ref(0)
-const countdownRunning = ref(false)
-const countdownDone = ref(false)
-let countdownTimer: ReturnType<typeof setInterval> | null = null
-
-const countdownDisplay = computed(() => {
-  if (countdownDone.value) return '0:00'
-  const total = countdownSecondsLeft.value
-  const m = Math.floor(total / 60)
-  const s = total % 60
-  return `${m}:${s.toString().padStart(2, '0')}`
-})
-
-const canRequestNotification = typeof Notification !== 'undefined'
-const notificationPermission = ref<NotificationPermission>(canRequestNotification ? Notification.permission : 'denied')
-
-function startCountdown () {
-  countdownSecondsLeft.value = Math.max(1, countdownMinutes.value) * 60
-  countdownDone.value = false
-  countdownRunning.value = true
-  if (countdownTimer) clearInterval(countdownTimer)
-  countdownTimer = setInterval(() => {
-    countdownSecondsLeft.value--
-    if (countdownSecondsLeft.value <= 0) {
-      countdownRunning.value = false
-      countdownDone.value = true
-      if (countdownTimer) {
-        clearInterval(countdownTimer)
-        countdownTimer = null
-      }
-      playFinishSound()
-      try {
-        if (canRequestNotification && notificationPermission.value === 'granted') {
-          new Notification('DayZ Helper — Таймер', { body: 'Время вышло!' })
-        }
-      } catch {}
-    }
-  }, 1000)
+useSeoMeta({ title: 'Таймер', description: 'Параллельные таймеры и секундомер для DayZ.' })
+const state = ref(initialTimers())
+const now = ref(0)
+const name = ref('')
+const minutes = ref(30)
+const seconds = ref(0)
+const duration = computed(() => durationFromInputs(minutes.value, seconds.value))
+const status = ref('')
+const storageError = ref('')
+const notificationPermission = ref<NotificationPermission>('denied')
+let tickHandle: ReturnType<typeof setInterval> | undefined
+let audio: AudioContext | undefined
+function save () {
+  try { localStorage.setItem(TIMER_KEY, JSON.stringify(state.value)); storageError.value = '' }
+  catch { storageError.value = 'Не удалось сохранить таймеры в браузере.' }
 }
-
-function pauseCountdown () {
-  countdownRunning.value = false
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-    countdownTimer = null
+function tick (signal = true) {
+  now.value = Date.now()
+  const expired = finishExpired(state.value, now.value)
+  if (!expired.length) return
+  save()
+  status.value = 'Время вышло: ' + expired.join(', ')
+  if (signal && notificationPermission.value === 'granted') {
+    try { new Notification('DayZ Helper — Таймер', { body: status.value }) } catch { /* browser may suspend notification delivery */ }
+  }
+  if (signal && audio?.state === 'running') {
+    const osc = audio.createOscillator()
+    const gain = audio.createGain()
+    osc.connect(gain); gain.connect(audio.destination)
+    osc.frequency.value = 880
+    gain.gain.setValueAtTime(0.1, audio.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.3)
+    osc.start(); osc.stop(audio.currentTime + 0.3)
   }
 }
-
-function resetCountdown () {
-  pauseCountdown()
-  countdownDone.value = false
-  countdownSecondsLeft.value = 0
+function addTimer () {
+  if (!duration.value || state.value.timers.length >= MAX_TIMERS) return
+  const ms = duration.value
+  state.value.timers.push({ id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), name: name.value.trim() || 'Таймер ' + (state.value.timers.length + 1), duration: ms, remaining: ms, deadline: null, done: false })
+  name.value = ''; save()
 }
-
-function requestNotificationPermission () {
-  if (canRequestNotification) {
-    Notification.requestPermission().then(p => {
-      notificationPermission.value = p
-    })
-  }
+function start (t: Countdown) {
+  try { if (typeof AudioContext !== 'undefined') { audio ??= new AudioContext(); void audio.resume().catch(() => {}) } } catch { /* optional sound */ }
+  tick(); startTimer(t, now.value); save()
 }
-
-// Короткий звук по окончании (опционально, не мешает если нет поддержки)
-function playFinishSound () {
-  if (import.meta.client && typeof AudioContext !== 'undefined') {
-    try {
-      const ctx = new AudioContext()
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.frequency.value = 880
-      osc.type = 'sine'
-      gain.gain.setValueAtTime(0.15, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3)
-      osc.start(ctx.currentTime)
-      osc.stop(ctx.currentTime + 0.3)
-    } catch {}
-  }
+function pause (t: Countdown) { tick(); pauseTimer(t, now.value); save() }
+function reset (t: Countdown) { resetTimer(t); save() }
+function removeTimer (id: string) { state.value.timers = state.value.timers.filter(t => t.id !== id); save() }
+function startWatch () { tick(); if (state.value.stopwatch.started === null) state.value.stopwatch.started = now.value; save() }
+function stopWatch () { tick(); pauseWatch(state.value.stopwatch, now.value); save() }
+function clearWatch () { state.value.stopwatch = { accumulated: 0, started: null, laps: [] }; save() }
+function lap () { tick(); if (state.value.stopwatch.started !== null && state.value.stopwatch.laps.length < MAX_LAPS) { state.value.stopwatch.laps.push(elapsedTime(state.value.stopwatch, now.value)); save() } }
+async function requestPermission () {
+  try { notificationPermission.value = await Notification.requestPermission() } catch { notificationPermission.value = 'denied' }
 }
-
-// Секундомер
-const stopwatchElapsed = ref(0)
-const stopwatchRunning = ref(false)
-const laps = ref<number[]>([])
-let stopwatchStart = 0
-let stopwatchAccum = 0
-let stopwatchTimer: ReturnType<typeof setInterval> | null = null
-
-const stopwatchDisplay = computed(() => formatMs(stopwatchElapsed.value))
-
-function formatMs (ms: number) {
-  const h = Math.floor(ms / 3600000)
-  const m = Math.floor((ms % 3600000) / 60000)
-  const s = Math.floor((ms % 60000) / 1000)
-  const tenths = Math.floor((ms % 1000) / 100)
-  if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-  return `${m}:${s.toString().padStart(2, '0')}.${tenths}`
+function handleVisibility () { if (!document.hidden) tick() }
+function handleStorage (event: StorageEvent) {
+  if (event.key !== TIMER_KEY || !event.newValue) return
+  const parsed = parseTimers(event.newValue)
+  if (parsed) { state.value = parsed; tick(false) }
 }
-
-function startStopwatch () {
-  stopwatchStart = Date.now()
-  stopwatchRunning.value = true
-  if (stopwatchTimer) clearInterval(stopwatchTimer)
-  stopwatchTimer = setInterval(() => {
-    stopwatchElapsed.value = stopwatchAccum + (Date.now() - stopwatchStart)
-  }, 100)
-}
-
-function pauseStopwatch () {
-  stopwatchRunning.value = false
-  stopwatchAccum = stopwatchElapsed.value
-  if (stopwatchTimer) {
-    clearInterval(stopwatchTimer)
-    stopwatchTimer = null
-  }
-}
-
-function lapStopwatch () {
-  laps.value = [stopwatchElapsed.value, ...laps.value]
-}
-
-function resetStopwatch () {
-  pauseStopwatch()
-  stopwatchElapsed.value = 0
-  stopwatchAccum = 0
-  laps.value = []
-}
-
 onMounted(() => {
-  if (canRequestNotification) notificationPermission.value = Notification.permission
+  try {
+    const raw = localStorage.getItem(TIMER_KEY)
+    if (raw) { const parsed = parseTimers(raw); if (parsed) state.value = parsed; else storageError.value = 'Не удалось прочитать сохранённые таймеры.' }
+  } catch { storageError.value = 'Хранилище браузера недоступно.' }
+  if (typeof Notification !== 'undefined') notificationPermission.value = Notification.permission
+  tick(false)
+  tickHandle = setInterval(tick, 100)
+  document.addEventListener('visibilitychange', handleVisibility)
+  window.addEventListener('storage', handleStorage)
 })
-
 onBeforeUnmount(() => {
-  if (countdownTimer) clearInterval(countdownTimer)
-  if (stopwatchTimer) clearInterval(stopwatchTimer)
+  clearInterval(tickHandle)
+  document.removeEventListener('visibilitychange', handleVisibility)
+  window.removeEventListener('storage', handleStorage)
+  void audio?.close().catch(() => {})
 })
 </script>

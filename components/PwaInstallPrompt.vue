@@ -10,7 +10,7 @@
           <img src="/icon.svg" alt="" class="w-12 h-12 rounded-xl shrink-0" width="48" height="48">
           <div class="flex-1 min-w-0 text-center sm:text-left">
             <p class="font-semibold text-foreground text-sm">Установить DayZ Helper</p>
-            <p class="text-xs text-muted-foreground mt-0.5">Доступ с главного экрана и офлайн</p>
+            <p class="text-xs text-muted-foreground mt-0.5">Доступ с главного экрана; некоторые инструменты работают без сети после загрузки</p>
           </div>
           <div class="flex gap-2 w-full sm:w-auto">
             <button
@@ -40,7 +40,7 @@
         class="fixed bottom-4 left-4 right-4 z-[100] max-w-md mx-auto rounded-xl border border-border bg-card p-4 shadow-lg dark:border-primary/20 flex flex-col gap-3"
       >
         <p class="text-sm font-medium text-foreground">
-          {{ isOfflineReady ? 'Готово к работе офлайн' : 'Доступна новая версия' }}
+          {{ isOfflineReady ? 'Оболочка сохранена для офлайн-доступа' : 'Доступна новая версия' }}
         </p>
         <div class="flex gap-2">
           <button

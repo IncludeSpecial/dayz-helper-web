@@ -22,10 +22,12 @@
     </section>
     <div class="field-statusbar">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <div class="flex items-center gap-2 text-sm font-medium"><span class="field-signal"></span> DayZ {{ dayzVersion.major }} <span class="text-muted-foreground">· инструменты доступны</span></div>
+        <div class="flex items-center gap-2 text-sm font-medium"><span class="field-signal"></span> DayZ {{ dayzVersion.major }} <span class="text-muted-foreground">· инструменты для игры</span></div>
         <span class="text-xs font-mono tracking-widest text-muted-foreground">{{ tools.length }} ИНСТРУМЕНТОВ / {{ dayzTerrains.length }} РЕГИОНА</span>
       </div>
     </div>
+
+    <div class="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8"><ToolWorkspacePanel /></div>
 
     <section class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14" aria-labelledby="tools-heading">
       <div class="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-border pb-5">
@@ -34,18 +36,21 @@
       </div>
       <div class="grid gap-4 sm:grid-cols-2 lg:gap-6">
         <article v-for="group in groups" :key="group.id" class="field-card">
-          <div class="field-card__image" aria-hidden="true">
-            <div v-for="tool in group.tools" :key="tool.link" :class="['field-card__tile', 'field-card__tile--' + tool.link.slice(1)]"></div>
+          <div class="field-card__image" :class="{ 'field-card__image--three': group.tools.length === 3 }" aria-hidden="true">
+            <div v-for="tool in group.tools" :key="tool.path" :class="['field-card__tile', 'field-card__tile--' + tool.path.slice(1)]"></div>
             <span>{{ group.index }}</span>
           </div>
           <div class="field-card__body">
             <h3 class="field-card__heading">{{ group.title }}</h3>
             <p class="mb-4 text-sm leading-relaxed text-muted-foreground">{{ group.description }}</p>
-            <NuxtLink v-for="tool in group.tools" :key="tool.link" :to="tool.link" class="field-tool-link group">
-              <component :is="tool.icon" class="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-              <span class="min-w-0 flex-1"><strong class="block text-sm">{{ tool.title }}</strong><span class="block text-xs leading-relaxed text-muted-foreground">{{ tool.description }}</span></span>
-              <ArrowRight class="h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-1" aria-hidden="true" />
-            </NuxtLink>
+            <div v-for="tool in group.tools" :key="tool.path" class="field-tool-row">
+              <NuxtLink :to="tool.path" class="field-tool-link group">
+                <ToolIcon :name="tool.icon" class="h-5 w-5 shrink-0 text-primary" />
+                <span class="min-w-0 flex-1"><strong class="block text-sm">{{ tool.title }}</strong><span class="block text-xs leading-relaxed text-muted-foreground">{{ tool.description }}</span></span>
+                <ArrowRight class="h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-1" aria-hidden="true" />
+              </NuxtLink>
+              <button type="button" class="workspace-icon field-favorite" :aria-pressed="favorites.includes(tool.path)" :aria-label="(favorites.includes(tool.path) ? 'Убрать из избранного: ' : 'Добавить в избранное: ') + tool.title" @click="toggleFavorite(tool.path)"><Star :class="['h-5 w-5 text-primary', favorites.includes(tool.path) ? 'fill-current' : '']" aria-hidden="true" /></button>
+            </div>
           </div>
         </article>
       </div>
@@ -73,20 +78,9 @@
 </template>
 
 <script setup lang="ts">
-import {
-  ArrowRight,
-  BookOpen,
-  Clock,
-  Crosshair,
-  History,
-  KeyRound,
-  ListChecks,
-  MapPin,
-  ShieldCheck,
-  Smartphone,
-  StickyNote,
-  Timer
-} from 'lucide-vue-next'
+import { ArrowRight, Clock, MapPin, ShieldCheck, Smartphone, Star } from 'lucide-vue-next'
+import { toolCatalog as tools, toolForPath } from '~/utils/tool-catalog'
+const { favorites, toggleFavorite } = useToolWorkspace()
 import { dayzVersion, dayzTerrains } from '~/utils/dayz-version'
 
 useSeoMeta({
@@ -98,23 +92,12 @@ useSeoMeta({
   twitterCard: 'summary'
 })
 
-const tools = [
-  { title: 'Генератор паролей', description: 'Цифровые пароли и экспорт в CSV/JSON/TXT.', link: '/generator', icon: KeyRound },
-  { title: 'Калькулятор рейда', description: 'Ориентировочная оценка игровых ресурсов; данные требуют сверки с текущей версией.', link: '/raid', icon: Crosshair },
-  { title: 'Карта', description: 'Четыре региона, включая Насдару.', link: '/map', icon: MapPin },
-  { title: 'История паролей', description: 'Просмотр и экспорт за 7–30 дней.', link: '/history', icon: History },
-  { title: 'Заметки', description: 'Координаты, коды, IP — в браузере.', link: '/notes', icon: StickyNote },
-  { title: 'Таймер', description: 'Обратный отсчёт и секундомер.', link: '/timer', icon: Timer },
-  { title: 'Чек-лист', description: 'Списки для вылазок и базы.', link: '/checklist', icon: ListChecks },
-  { title: 'Полевой справочник', description: 'Насдара, Badlands и актуальная версия игры.', link: '/wiki', icon: BookOpen }
-]
-
 const groups = [
-  { id: 'navigation', index: '01 / ОРИЕНТИРОВАНИЕ', title: 'На местности', description: 'Карта мира и справочные материалы.', paths: ['/map', '/wiki'] },
+  { id: 'navigation', index: '01 / ОРИЕНТИРОВАНИЕ', title: 'На местности', description: 'Карта мира и справочные материалы.', paths: ['/map', '/wiki', '/radio'] },
   { id: 'supplies', index: '02 / ПОДГОТОВКА', title: 'Собраться в путь', description: 'Списки и время для следующей игровой сессии.', paths: ['/checklist', '/timer'] },
   { id: 'journal', index: '03 / ПОЛЕВОЙ ЖУРНАЛ', title: 'Записать важное', description: 'Личные записи и сохранённые коды.', paths: ['/notes', '/history'] },
   { id: 'base', index: '04 / БАЗА', title: 'Работа с базой', description: 'Коды замков и игровые расчёты.', paths: ['/generator', '/raid'] }
-].map(group => ({ ...group, tools: group.paths.map(path => tools.find(tool => tool.link === path)!).filter(Boolean) }))
+].map(group => ({ ...group, tools: group.paths.flatMap(path => { const tool = toolForPath(path); return tool ? [tool] : [] }) }))
 
 const faq = [
   { q: 'Хранятся ли данные на сервере?', a: 'Коды, заметки и списки хранятся в этом браузере. Перед очисткой данных браузера экспортируйте то, что хотите сохранить.' },
