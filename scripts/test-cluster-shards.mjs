@@ -1,0 +1,118 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, mkdir, cp, readFile, writeFile, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
+const output=path.join(root,'public/maps/clusters')
+const expected={
+  chernarus:{counts:{vegetation:165206,fruit:28403,path:8744,rail:2652},segments:0},
+  livonia:{counts:{vegetation:198175,fruit:0,path:22066,rail:0},segments:7868},
+  sakhal:{counts:{vegetation:57827,fruit:0,path:8505,rail:0},segments:1299},
+  nasdara:{counts:{vegetation:0,fruit:89163,path:29652,rail:0},segments:7777},
+}
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
+const run=(file)=>spawnSync(process.execPath,[file],{encoding:'utf8'})
+const builder=path.join(root,'scripts/build-cluster-shards.mjs')
+const existsWithin=(n,lo,hi)=>Number.isFinite(n)&&n>=lo-.011&&n<=hi+.011
+
+test('official CE cluster counts, exact coordinates, model-derived geometry and hash-verified generated cells',async()=>{
+  const build=run(builder)
+  assert.equal(build.status,0,build.stderr)
+  const manifest=JSON.parse(await readFile(path.join(output,'manifest.json')))
+  assert.equal(manifest.schema,'dayz-ce-clusters-v1')
+  let grand=0
+  for(const [region,want] of Object.entries(expected)){
+    const info=manifest.regions[region]
+    assert.deepEqual(info.counts,want.counts)
+    assert.equal(info.segmentCount,want.segments)
+    const total=Object.values(want.counts).reduce((a,b)=>a+b,0)
+    grand+=total
+    const summaryRaw=await readFile(path.join(output,region,'summary.json'))
+    assert.equal(sha256(summaryRaw),info.summarySha256)
+    const summary=JSON.parse(summaryRaw)
+    for(const kind of Object.keys(want.counts))assert.equal(summary.cells.reduce((sum,c)=>sum+c[kind],0),want.counts[kind])
+    const all={vegetation:0,fruit:0,path:0,rail:0}
+    let segments=0
+    const models=new Map((info.roadModels??[]).map(model=>[model.path,model]))
+    for(const [key,cell] of Object.entries(info.cells)){
+      const [x,z]=key.split(':').map(Number)
+      const raw=await readFile(path.join(output,region,'x'+x,'z'+z+'.json'))
+      assert.equal(sha256(raw),cell.sha256)
+      const data=JSON.parse(raw)
+      assert.equal(data.cellX,x);assert.equal(data.cellZ,z)
+      assert.equal(data.region,region);assert.equal(data.revision,manifest.revision)
+      assert.equal(cell.count,data.points.length+data.vegetation.reduce((sum,v)=>sum+v.count,0))
+      for(const row of data.vegetation){
+        assert.ok(Number.isInteger(row.count)&&row.count>0)
+        assert.ok(row.x%64===0&&row.z%64===0)
+        assert.ok(existsWithin(row.x,x*2048, Math.min(info.worldSize,(x+1)*2048)))
+        assert.ok(existsWithin(row.z,z*2048, Math.min(info.worldSize,(z+1)*2048)))
+        all.vegetation+=row.count
+      }
+      for(const point of data.points){
+        assert.ok(['fruit','path','rail'].includes(point.kind))
+        assert.ok(existsWithin(point.x,x*2048,Math.min(info.worldSize,(x+1)*2048)))
+        assert.ok(existsWithin(point.z,z*2048,Math.min(info.worldSize,(z+1)*2048)))
+        assert.equal(typeof point.name,'string')
+        assert.ok(Number.isFinite(point.a))
+        all[point.kind]++
+        if(point.segment){
+          segments++
+          assert.equal(point.kind,'path')
+          assert.equal(point.segment.length,2)
+          const model=models.get(info.segmentModels[point.name])
+          assert.ok(model&&/^[a-f0-9]{64}$/.test(model.sha256),'licensed matching model')
+          const a=point.a*Math.PI/180
+          const c=Math.cos(a),s=Math.sin(a)
+          for(let i=0;i<2;i++){
+            const [lx,lz]=model.localEndpoints[i]
+            const expectedPoint=[point.x+lx*s+lz*c,point.z-lx*c+lz*s]
+            const endpoint=point.segment[i]
+            // Input positions, angles and endpoints have documented rounding only.
+            assert.ok(Math.hypot(endpoint[0]-expectedPoint[0],endpoint[1]-expectedPoint[1])<.025)
+            assert.ok(endpoint.every(v=>Number.isFinite(v)&&v>=0&&v<=info.worldSize))
+          }
+          const length=Math.hypot(point.segment[1][0]-point.segment[0][0],point.segment[1][1]-point.segment[0][1])
+          const [a0,a1]=model.localEndpoints
+          assert.ok(Math.abs(length-Math.hypot(a1[0]-a0[0],a1[1]-a0[1]))<.025)
+        }
+      }
+    }
+    assert.deepEqual(all,want.counts)
+    assert.equal(segments,want.segments)
+    if(region==='nasdara')assert.ok(info.sourceFiles.every(file=>!/(03|04|05)\.xml$/.test(file.path)))
+  }
+  assert.equal(grand,610393)
+})
+
+test('verified cache repairs edited output and rejects a corrupted compressed source even on cache hit',async()=>{
+  const temp=await mkdtemp(path.join(os.tmpdir(),'dayz-cluster-test-'))
+  try{
+    await mkdir(path.join(temp,'scripts'),{recursive:true})
+    await mkdir(path.join(temp,'data'),{recursive:true})
+    await cp(builder,path.join(temp,'scripts/build-cluster-shards.mjs'))
+    await cp(path.join(root,'data/cluster-packs'),path.join(temp,'data/cluster-packs'),{recursive:true})
+    const local=path.join(temp,'scripts/build-cluster-shards.mjs')
+    assert.equal(run(local).status,0)
+    assert.match(run(local).stdout,/all packs and generated files verified/)
+    const summary=path.join(temp,'public/maps/clusters/chernarus/summary.json')
+    const original=await readFile(summary)
+    await writeFile(summary,'{"bad":true}')
+    const repair=run(local)
+    assert.equal(repair.status,0,repair.stderr)
+    assert.match(repair.stdout,/Generated/)
+    assert.deepEqual(await readFile(summary),original)
+    const pack=path.join(temp,'data/cluster-packs/chernarus.json.gz')
+    const bytes=await readFile(pack)
+    bytes[10]^=1
+    await writeFile(pack,bytes)
+    const corrupt=run(local)
+    assert.notEqual(corrupt.status,0)
+    assert.match(corrupt.stderr,/Cluster source hash mismatch/)
+  }finally{await rm(temp,{recursive:true,force:true})}
+})

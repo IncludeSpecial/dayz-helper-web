@@ -1,0 +1,74 @@
+export const clusterKinds = ['vegetation', 'fruit', 'path', 'rail'] as const
+export type ClusterKind = typeof clusterKinds[number]
+export type Counts = Record<ClusterKind, number>
+export type ClusterCell = { url: string; count: number }
+export type ClusterRegion = { worldSize: number; cellSize: number; summaryUrl: string; cells: Record<string, ClusterCell>; counts: Counts }
+export type ClusterManifest = { revision: string; schema: 'dayz-ce-clusters-v1'; regions: Record<string, ClusterRegion> }
+export type ClusterSummary = { gridSize: number; cells: Array<{ x: number; z: number } & Counts> }
+export type ClusterDetails = { points: Array<{ x: number; z: number; kind: Exclude<ClusterKind, 'vegetation'>; name: string; segment?: [[number, number], [number, number]] }>; vegetation: Array<{ x: number; z: number; count: number }> }
+type RecordValue = Record<string, unknown>
+const record = (value: unknown): value is RecordValue => !!value && typeof value === 'object' && !Array.isArray(value)
+const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const coordinate = (value: unknown, world: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= world
+const counts = (value: unknown): value is Counts => record(value) && clusterKinds.every(kind => count(value[kind]))
+function fail(): never { throw new Error('Invalid CE cluster data') }
+
+export function parseClusterManifest(value: unknown, terrains: ReadonlyArray<{id: string; size: number}>): ClusterManifest {
+  if (!record(value) || value.schema !== 'dayz-ce-clusters-v1' || typeof value.revision !== 'string' || !value.revision || !record(value.regions)) return fail()
+  const regions: Record<string, ClusterRegion> = {}
+  for (const terrain of terrains) {
+    const raw = value.regions[terrain.id]
+    if (raw === undefined) continue
+    if (!record(raw) || raw.worldSize !== terrain.size || raw.cellSize !== 2048 || raw.summaryUrl !== '/maps/clusters/' + terrain.id + '/summary.json' || !record(raw.cells) || !counts(raw.counts)) return fail()
+    const cells: Record<string, ClusterCell> = {}
+    for (const [key, cell] of Object.entries(raw.cells)) {
+      if (!/^\d+:\d+$/.test(key) || !record(cell)) return fail()
+      const [x,z] = key.split(':').map(Number)
+      if (x >= Math.ceil(terrain.size / 2048) || z >= Math.ceil(terrain.size / 2048) || cell.url !== '/maps/clusters/' + terrain.id + '/x' + x + '/z' + z + '.json' || !count(cell.count)) return fail()
+      cells[key] = { url: cell.url, count: cell.count }
+    }
+    regions[terrain.id] = { worldSize: terrain.size, cellSize: 2048, summaryUrl: raw.summaryUrl, cells, counts: raw.counts }
+  }
+  return { revision: value.revision, schema: 'dayz-ce-clusters-v1', regions }
+}
+export function parseClusterSummary(value: unknown, revision: string, region: string, world: number): ClusterSummary {
+  if (!record(value) || value.region !== region || value.revision !== revision || value.gridSize !== 256 || !Array.isArray(value.cells)) return fail()
+  const cells: ClusterSummary['cells'] = []
+  for (const row of value.cells) {
+    if (!record(row) || !coordinate(row.x, world) || !coordinate(row.z, world) || row.x % 256 || row.z % 256 || !counts(row)) return fail()
+    cells.push({ x: (row as Counts & { x: number }).x, z: (row as Counts & { z: number }).z, vegetation: row.vegetation, fruit: row.fruit, path: row.path, rail: row.rail })
+  }
+  return { gridSize: 256, cells }
+}
+export function parseClusterDetails(value: unknown, revision: string, region: string, world: number, xCell: number, zCell: number): ClusterDetails {
+  if (!record(value) || value.revision !== revision || value.region !== region || value.cellX !== xCell || value.cellZ !== zCell || !Array.isArray(value.points) || !Array.isArray(value.vegetation)) return fail()
+  // Source centres are quantized to 0.01 m after cell assignment. A point
+  // rounded to a shared boundary may legitimately belong to either adjacent cell.
+  const inside = (x: unknown, z: unknown) => coordinate(x, world) && coordinate(z, world) &&
+    x >= xCell * 2048 && x <= (xCell + 1) * 2048 && z >= zCell * 2048 && z <= (zCell + 1) * 2048
+  const points: ClusterDetails['points'] = []
+  for (const row of value.points) {
+    if (!record(row) || !coordinate(row.x, world) || !coordinate(row.z, world) || !inside(row.x, row.z) || !['fruit', 'path', 'rail'].includes(String(row.kind)) || typeof row.name !== 'string') return fail()
+    let segment: ClusterDetails['points'][number]['segment']
+    if (row.segment !== undefined) {
+      if (row.kind !== 'path' || !Array.isArray(row.segment) || row.segment.length !== 2 ||
+        !row.segment.every(pair => Array.isArray(pair) && pair.length === 2 && coordinate(pair[0], world) && coordinate(pair[1], world))) return fail()
+      segment = row.segment as [[number, number], [number, number]]
+    }
+    points.push({ x: row.x, z: row.z, kind: row.kind as ClusterDetails['points'][number]['kind'], name: row.name, segment })
+  }
+  const vegetation: ClusterDetails['vegetation'] = []
+  for (const row of value.vegetation) {
+    if (!record(row) || !coordinate(row.x, world) || !coordinate(row.z, world) || !inside(row.x, row.z) || row.x % 64 || row.z % 64 || !count(row.count)) return fail()
+    vegetation.push({ x: row.x, z: row.z, count: row.count })
+  }
+  return { points, vegetation }
+}
+export function visibleClusterKeys(region: ClusterRegion, box: { minX: number; maxX: number; minZ: number; maxZ: number }): string[] {
+  const keys: string[] = []
+  const max = Math.ceil(region.worldSize / region.cellSize) - 1
+  const minX = Math.max(0, Math.floor(box.minX / region.cellSize)), maxX = Math.min(max, Math.floor(box.maxX / region.cellSize))
+  const minZ = Math.max(0, Math.floor(box.minZ / region.cellSize)), maxZ = Math.min(max, Math.floor(box.maxZ / region.cellSize))
+  for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) if (region.cells[x + ':' + z]) keys.push(x + ':' + z)
+  return keys
+}

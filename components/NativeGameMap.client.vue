@@ -105,6 +105,21 @@
           <span>X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }} · X → восток, Z → север</span>
           <button type="button" class="copy-coords" @click="copyCoordinates">Копировать X/Z</button>
           <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
+          <details v-if="estimatedEnabled && estimatedMeta" class="map-legend">
+            <summary>Легенда оценки Y объектов (не высота земли)</summary>
+            <div class="estimated-gradient" aria-hidden="true"></div>
+            <div class="estimated-labels"><span>Ниже</span><span>Выше</span></div>
+            <p class="field-note">Относительные цвета внутри региона; прозрачность — недостаточная либо меньшая локальная поддержка образцами.</p>
+          </details>
+          <details v-if="buildingEnabled && buildingStatus === 'ready'" class="map-legend">
+            <summary><span class="building-legend-sample" aria-hidden="true"></span> Ориентировочные габариты зданий (2019)</summary>
+            <p class="field-note">Пунктирный прямоугольник — исторический приблизительный габарит проверенного класса. Не план помещений или измеренный современный контур.</p>
+          </details>
+          <details v-if="enabledClusters.length" class="map-legend">
+            <summary>Легенда растительности и инфраструктуры CE</summary>
+            <ul><li v-for="entry in clusterLegend.filter(item => enabledClusters.includes(item.id))" :key="entry.id"><span class="category-dot" :style="{ backgroundColor: entry.color }" aria-hidden="true"></span>{{ entry.label }}</li></ul>
+            <p class="field-note">{{ clusterViewMode === 'summary' ? 'Агрегированные ячейки, не границы покрытия.' : 'Точные центры размещения и ячейки растительности.' }} Дорожные фрагменты не образуют полную связанную сеть.</p>
+          </details>
           <details v-if="activeLegend.length" class="map-legend">
             <summary>Легенда активных слоёв · числа на карте обозначают группы объектов</summary>
             <ul>
@@ -144,6 +159,52 @@
               <p class="field-note">Статические маски официальных данных CE. Водная маска не подтверждает пригодность для питья, снежная не показывает текущую погоду, состояние льда или безопасность маршрута.</p>
             </template>
             <p v-else-if="naturalStatus === 'ready'" class="field-note">Для этого региона нет доступных природных масок.</p>
+          </div>
+          <div v-if="terrainId !== 'livonia'" class="natural-panel" aria-label="Оценка высоты объектов CE">
+            <h3>Оценка высоты объектов (Y)</h3>
+            <label class="category-row">
+              <input v-model="estimatedEnabled" type="checkbox" />
+              <span class="category-dot" style="background:#b4ad75" aria-hidden="true"></span>
+              Слой оценочных высот
+            </label>
+            <p class="field-note">Экспериментальная интерполяция высоты оснований отдельных игровых объектов CE. Это не измеренная поверхность земли и не топографическая карта.</p>
+            <p v-if="estimatedEnabled && estimatedStatus === 'loading'" class="field-note" role="status">Загружаем оценочный слой…</p>
+            <p v-if="estimatedEnabled && estimatedStatus === 'error'" class="field-note" role="status">Слой недоступен. <button type="button" @click="loadEstimated">Повторить</button></p>
+            <template v-if="estimatedEnabled && estimatedMeta">
+              <p class="field-note">Достаточно близких образцов на {{ percent(estimatedMeta.supportedAreaFraction) }} площади, включая сильную поддержку на {{ percent(estimatedMeta.strongAreaFraction) }}. Прозрачные участки — без достаточных образцов.</p>
+              <p class="field-note">Проверка по отложенным объектам: 95% поддержанных оценок отличались не более чем на {{ estimatedMeta.holdout.p95AbsM.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) }} м. Это не проверка высоты земли.</p>
+              <p class="field-note"><a :href="estimatedMetadataPath" target="_blank" rel="noopener noreferrer">Методика и качество (JSON)</a></p>
+            </template>
+          </div>
+          <div class="natural-panel" aria-label="Растительность и инфраструктура CE">
+            <h3>Растительность и инфраструктура</h3>
+            <p v-if="clusterStatus === 'loading'" class="field-note" role="status">Загружаем перечень слоёв CE…</p>
+            <p v-else-if="clusterStatus === 'error'" class="field-note" role="status">Слои недоступны. <button type="button" @click="loadClusterManifest">Повторить</button></p>
+            <template v-else-if="clusterRegion || clusterStatus === 'idle'">
+              <label v-for="entry in clusterLegend" :key="entry.id" class="category-row">
+                <input v-model="enabledClusters" type="checkbox" :value="entry.id" />
+                <span class="category-dot" :style="{ backgroundColor: entry.color }" aria-hidden="true"></span>
+                <span>{{ entry.label }}</span><small v-if="clusterRegion">{{ clusterRegion.counts[entry.id].toLocaleString('ru-RU') }}</small>
+              </label>
+              <p v-if="clusterViewStatus === 'loading'" role="status" class="field-note">Загружаем видимую область…</p>
+              <p v-else-if="clusterViewStatus === 'error'" role="status" class="field-note">Не удалось загрузить часть слоя. <button type="button" @click="retryClusters">Повторить</button></p>
+              <p v-else-if="enabledClusters.length" role="status" class="field-note">{{ clusterViewMode === 'summary' ? 'Группы 256×256 м. Приблизьте для детализации.' : 'Точки в пределах видимых ячеек; растительность сгруппирована по 64×64 м.' }}</p>
+              <p class="field-note">Официальные точки размещения из Central Economy. Это не сплошной контур леса и не сеть дорог: показаны точки и проверенные короткие фрагменты, без соединения между ними. Плодовые деревья не гарантируют наличие плодов.</p>
+            </template>
+            <p v-else-if="clusterStatus === 'ready'" class="field-note">Для этого региона нет данных размещения.</p>
+          </div>
+          <div class="natural-panel" aria-label="Ориентировочные габариты зданий">
+            <h3>Габариты зданий (2019)</h3>
+            <label class="category-row">
+              <input v-model="buildingEnabled" type="checkbox" />
+              <span class="building-legend-sample" aria-hidden="true"></span>
+              Ориентировочные габариты зданий
+            </label>
+            <p class="field-note">Проверенная часть исторических прямоугольников 2019 года, сопоставленная с современными игровыми объектами. Это не точные контуры, полноценный план зданий или все здания текущей карты.</p>
+            <p v-if="buildingEnabled && mapZoom < -1.25" class="field-note" role="status">Приблизьте карту или выберите «Схема объектов», чтобы увидеть габариты.</p>
+            <p v-else-if="buildingEnabled && buildingStatus === 'loading'" class="field-note" role="status">Загружаем исторические габариты…</p>
+            <p v-else-if="buildingEnabled && buildingStatus === 'error'" class="field-note" role="status">Данные недоступны для этого региона. <button type="button" @click="retryBuildingBounds">Повторить</button></p>
+            <p v-else-if="buildingEnabled && buildingStatus === 'ready'" class="field-note" role="status">{{ buildingVisible }} габаритов в области просмотра из {{ buildingData.length }} проверенных для региона.</p>
           </div>
           <h3>Слои объектов</h3>
           <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
@@ -323,6 +384,8 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails } from '~/utils/map-clusters'
+import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
@@ -652,6 +715,317 @@ function drawNatural() {
 }
 function retryNatural() { naturalFailures.value = []; drawNatural() }
 watch([availableNatural, enabledNatural], drawNatural, { deep: true })
+
+
+const buildingPreferences = ref<Record<string, boolean>>({})
+const buildingEnabled = computed({
+  get: () => !!buildingPreferences.value[terrainId.value],
+  set: (value: boolean) => {
+    buildingPreferences.value = { ...buildingPreferences.value, [terrainId.value]: value }
+    try { localStorage.setItem('dayz-map-building-bounds-v1', JSON.stringify(buildingPreferences.value)) } catch { /* optional preferences */ }
+  }
+})
+const buildingStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
+const buildingData = shallowRef<BuildingBounds[]>([])
+const buildingVisible = ref(0)
+let buildingRequest: AbortController | undefined
+let buildingLayer: L.LayerGroup | undefined
+let buildingRenderer: L.Canvas | undefined
+const buildingCache = new Map<string,BuildingBounds[]>()
+function restoreBuildingBounds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('dayz-map-building-bounds-v1') ?? '{}')
+    for (const item of dayzTerrains) if (raw?.[item.id] === true) buildingPreferences.value[item.id] = true
+  } catch { /* optional preferences */ }
+}
+function stopBuildingBounds() {
+  const request = buildingRequest
+  buildingRequest = undefined
+  request?.abort()
+  buildingLayer?.clearLayers()
+  buildingVisible.value = 0
+  buildingData.value = []
+  buildingStatus.value = 'idle'
+}
+function retryBuildingBounds() { stopBuildingBounds(); refreshBuildingBounds() }
+async function refreshBuildingBounds() {
+  if (!map || !buildingEnabled.value || map.getZoom() < -1.25) {
+    if (buildingStatus.value !== 'idle') stopBuildingBounds()
+    return
+  }
+  if (buildingStatus.value === 'ready') { drawBuildingBounds(); return }
+  if (buildingStatus.value !== 'idle') return
+  const region = terrainId.value
+  const cached = buildingCache.get(region)
+  if (cached) { buildingData.value = cached; buildingStatus.value = 'ready'; drawBuildingBounds(); return }
+  const request = new AbortController()
+  buildingRequest = request
+  buildingStatus.value = 'loading'
+  try {
+    const response = await fetch('/maps/data/building-bounds/' + region + '.geojson', { signal: request.signal })
+    if (!response.ok) throw new Error('Historical bounds unavailable')
+    const result = parseBuildingBounds(await response.json(), terrain.value.size)
+    if (buildingRequest !== request || request.signal.aborted) return
+    buildingCache.set(region, result)
+    buildingData.value = result
+    buildingStatus.value = 'ready'
+    drawBuildingBounds()
+  } catch {
+    if (buildingRequest === request && !request.signal.aborted) buildingStatus.value = 'error'
+  }
+}
+function drawBuildingBounds() {
+  if (!map || !buildingLayer || !buildingRenderer) return
+  buildingLayer.clearLayers()
+  const bounds = map.getBounds()
+  let count = 0
+  for (const feature of buildingData.value) {
+    const box = feature.box
+    if (box.maxX < bounds.getWest() || box.minX > bounds.getEast() || box.maxZ < bounds.getSouth() || box.minZ > bounds.getNorth()) continue
+    L.polygon(feature.ring.map(([x,z]) => [z,x] as L.LatLngTuple), { renderer: buildingRenderer, pane: 'buildingPane', color: '#f5cb6b', weight: 1.5, dashArray: '4 3', fillColor: '#f5cb6b', fillOpacity: .07, interactive: false }).addTo(buildingLayer)
+    count++
+  }
+  buildingVisible.value = count
+}
+watch(buildingEnabled, refreshBuildingBounds)
+
+type EstimatedMeta = { schema: string; region: string; sourceRevision: string; worldSizeM: number; pixels: number; supportedAreaFraction: number; strongAreaFraction: number; holdout: { p95AbsM: number } }
+const estimatedStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
+const estimatedMeta = shallowRef<EstimatedMeta | null>(null)
+const estimatedPreferences = ref<Record<string, boolean>>({})
+const estimatedEnabled = computed({
+  get: () => terrainId.value !== 'livonia' && !!estimatedPreferences.value[terrainId.value],
+  set: (value: boolean) => {
+    estimatedPreferences.value = { ...estimatedPreferences.value, [terrainId.value]: value }
+    try { localStorage.setItem('dayz-map-estimated-y-v1', JSON.stringify(estimatedPreferences.value)) } catch { /* optional preferences */ }
+  }
+})
+const estimatedMetadataPath = computed(() => '/maps/estimated-relief/' + terrainId.value + '.json')
+const percent = (fraction: number) => (fraction * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%'
+let estimatedRequest: AbortController | undefined
+let estimatedLayer: L.ImageOverlay | undefined
+function restoreEstimated() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('dayz-map-estimated-y-v1') ?? '{}')
+    for (const item of dayzTerrains) if (raw?.[item.id] === true) estimatedPreferences.value[item.id] = true
+  } catch { /* optional preferences */ }
+}
+function stopEstimated() {
+  estimatedRequest?.abort()
+  estimatedRequest = undefined
+  estimatedLayer?.remove()
+  estimatedLayer = undefined
+  estimatedMeta.value = null
+  estimatedStatus.value = 'idle'
+}
+async function loadEstimated() {
+  stopEstimated()
+  if (!map || !estimatedEnabled.value || terrainId.value === 'livonia') return
+  const region = terrainId.value
+  const request = new AbortController()
+  estimatedRequest = request
+  estimatedStatus.value = 'loading'
+  try {
+    const response = await fetch('/maps/estimated-relief/' + region + '.json', { signal: request.signal })
+    if (!response.ok) throw new Error('Estimated height metadata unavailable')
+    const meta = await response.json() as EstimatedMeta
+    const fraction = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1
+    if (meta.schema !== 'dayz-ce-estimated-object-y-v1' || meta.region !== region || meta.worldSizeM !== terrain.value.size ||
+      meta.pixels !== 1024 || !/^[0-9a-f]{40}$/i.test(meta.sourceRevision) ||
+      !fraction(meta.supportedAreaFraction) || !fraction(meta.strongAreaFraction) || meta.strongAreaFraction > meta.supportedAreaFraction ||
+      !Number.isFinite(meta.holdout?.p95AbsM) || meta.holdout.p95AbsM < 0) throw new Error('Invalid height metadata')
+    if (estimatedRequest !== request || request.signal.aborted || !map) return
+    estimatedMeta.value = meta
+    const layer = L.imageOverlay('/maps/estimated-relief/' + region + '.webp', bounds(), {
+      pane: 'estimatedPane', opacity: .8, interactive: false, alt: 'Оценка высоты оснований отдельных игровых объектов CE'
+    })
+    estimatedLayer = layer
+    layer.on('load', () => { if (estimatedLayer === layer) estimatedStatus.value = 'ready' })
+      .on('error', () => { if (estimatedLayer === layer) { estimatedStatus.value = 'error'; layer.remove(); estimatedLayer = undefined } })
+      .addTo(map)
+  } catch {
+    if (estimatedRequest === request && !request.signal.aborted) estimatedStatus.value = 'error'
+  }
+}
+watch(estimatedEnabled, loadEstimated)
+
+const clusterLegend: Array<{ id: ClusterKind; label: string; color: string }> = [
+  { id: 'vegetation', label: 'Деревья и кустарники (группы)', color: '#78bc57' },
+  { id: 'fruit', label: 'Плодовые деревья', color: '#ffcb65' },
+  { id: 'path', label: 'Дорожные точки и фрагменты', color: '#ebd6ae' },
+  { id: 'rail', label: 'Железнодорожные точки', color: '#b5a2ff' },
+]
+const clusterManifest = shallowRef<ClusterManifest | null>(null)
+const clusterRegion = computed(() => clusterManifest.value?.regions[terrainId.value])
+const clusterStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
+const clusterViewStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
+const clusterViewMode = ref<'summary'|'detail'>('summary')
+const clusterPreferences = ref<Record<string, ClusterKind[]>>({})
+const enabledClusters = computed<ClusterKind[]>({
+  get: () => clusterPreferences.value[terrainId.value] ?? [],
+  set: (ids) => {
+    clusterPreferences.value = { ...clusterPreferences.value, [terrainId.value]: ids.filter(id => clusterLegend.some(entry => entry.id === id)) }
+    try { localStorage.setItem('dayz-map-clusters-v1', JSON.stringify(clusterPreferences.value)) } catch { /* optional preferences */ }
+  }
+})
+function restoreClusters() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('dayz-map-clusters-v1') ?? '{}')
+    for (const item of dayzTerrains) {
+      if (Array.isArray(raw?.[item.id])) clusterPreferences.value[item.id] = raw[item.id].filter((value: unknown) => clusterLegend.some(entry => entry.id === value))
+    }
+  } catch { /* optional preferences */ }
+}
+let clusterManifestRequest: AbortController | undefined
+let clusterViewRequest: AbortController | undefined
+let clusterLayer: L.LayerGroup | undefined
+let clusterRenderer: L.Canvas | undefined
+let clusterKey = ''
+let clusterSequence = 0
+let clusterSummary: ClusterSummary | undefined
+let clusterDetails: ClusterDetails[] = []
+const summaryCache = new Map<string, ClusterSummary>()
+const detailCache = new Map<string, ClusterDetails>()
+async function loadClusterManifest() {
+  if (clusterStatus.value === 'ready' || clusterStatus.value === 'loading') return
+  const request = new AbortController()
+  clusterManifestRequest?.abort()
+  clusterManifestRequest = request
+  clusterStatus.value = 'loading'
+  try {
+    const response = await fetch('/maps/clusters/manifest.json', { signal: request.signal })
+    if (!response.ok) throw new Error('Cluster manifest unavailable')
+    const manifest = parseClusterManifest(await response.json(), dayzTerrains)
+    if (clusterManifestRequest !== request) return
+    clusterManifest.value = manifest
+    clusterStatus.value = 'ready'
+    refreshClusters()
+  } catch {
+    if (clusterManifestRequest === request && !request.signal.aborted) clusterStatus.value = 'error'
+  }
+}
+function stopClusters() {
+  clusterSequence++
+  clusterViewRequest?.abort()
+  clusterViewRequest = undefined
+  clusterKey = ''
+  clusterSummary = undefined
+  clusterDetails = []
+  clusterLayer?.clearLayers()
+  clusterViewStatus.value = 'idle'
+}
+function retryClusters() { stopClusters(); refreshClusters() }
+function clusterBox() {
+  const view = map!.getBounds()
+  return { minX: view.getWest(), maxX: view.getEast(), minZ: view.getSouth(), maxZ: view.getNorth() }
+}
+async function refreshClusters() {
+  if (!map || !clusterManifest.value || !clusterRegion.value || !enabledClusters.value.length) {
+    if (clusterKey) stopClusters()
+    return
+  }
+  const region = terrainId.value, revision = clusterManifest.value.revision, spec = clusterRegion.value
+  const box = clusterBox()
+  const keys = visibleClusterKeys(spec, { minX: box.minX - 64, maxX: box.maxX + 64, minZ: box.minZ - 64, maxZ: box.maxZ + 64 })
+  const detail = map.getZoom() >= -3.25 && keys.length <= 16
+  const nextKey = revision + ':' + region + ':' + (detail ? keys.join('|') : 'summary')
+  if (clusterKey === nextKey) { drawClusters(); return }
+  stopClusters()
+  clusterKey = nextKey
+  clusterViewMode.value = detail ? 'detail' : 'summary'
+  const sequence = ++clusterSequence
+  const request = new AbortController()
+  clusterViewRequest = request
+  clusterViewStatus.value = 'loading'
+  const cacheKey = revision + ':' + region
+  try {
+    if (!detail) {
+      let result = summaryCache.get(cacheKey)
+      if (!result) {
+        const response = await fetch(spec.summaryUrl, { signal: request.signal })
+        if (!response.ok) throw new Error('Cluster summary unavailable')
+        result = parseClusterSummary(await response.json(), revision, region, spec.worldSize)
+        if (!request.signal.aborted) summaryCache.set(cacheKey, result)
+      }
+      if (sequence !== clusterSequence || request.signal.aborted) return
+      clusterSummary = result
+    } else {
+      const results: ClusterDetails[] = []
+      for (let i = 0; i < keys.length; i += 4) {
+        if (request.signal.aborted) return
+        const batch = await Promise.all(keys.slice(i, i + 4).map(async key => {
+          const id = cacheKey + ':' + key
+          let result = detailCache.get(id)
+          if (result) { detailCache.delete(id); detailCache.set(id, result); return result }
+          const response = await fetch(spec.cells[key].url, { signal: request.signal })
+          if (!response.ok) throw new Error('Cluster cell unavailable')
+          const [x,z] = key.split(':').map(Number)
+          result = parseClusterDetails(await response.json(), revision, region, spec.worldSize, x, z)
+          if (!request.signal.aborted) {
+            detailCache.set(id, result)
+            while (detailCache.size > 36) detailCache.delete(detailCache.keys().next().value!)
+          }
+          return result
+        }))
+        results.push(...batch)
+      }
+      if (sequence !== clusterSequence || request.signal.aborted) return
+      clusterDetails = results
+    }
+    clusterViewStatus.value = 'ready'
+    drawClusters()
+  } catch {
+    if (sequence === clusterSequence && !request.signal.aborted) {
+      request.abort()
+      clusterViewStatus.value = 'error'
+    }
+  }
+}
+function drawClusters() {
+  if (!map || !clusterLayer || !clusterRenderer) return
+  clusterLayer.clearLayers()
+  const active = new Set(enabledClusters.value)
+  const box = clusterBox()
+  const visible = (x: number, z: number, size = 0) => x + size >= box.minX && x <= box.maxX && z + size >= box.minZ && z <= box.maxZ
+  const colors = Object.fromEntries(clusterLegend.map(entry => [entry.id, entry.color]))
+  function vegetation(x: number, z: number, size: number, count: number) {
+    if (!count || !visible(x, z, size)) return
+    L.rectangle([[z,x], [Math.min(z+size,terrain.value.size), Math.min(x+size,terrain.value.size)]], { renderer: clusterRenderer, pane: 'clusterPane', stroke: false, fillColor: colors.vegetation, fillOpacity: Math.min(.38, .08 + Math.log1p(count) / 22), interactive: false }).addTo(clusterLayer!)
+  }
+  function dot(x: number, z: number, kind: string, radius: number) {
+    if (!visible(x,z)) return
+    L.circleMarker([z,x], { renderer: clusterRenderer, pane: 'clusterPane', color: colors[kind], fillColor: colors[kind], weight: 1, fillOpacity: .8, opacity: .8, radius, interactive: false }).addTo(clusterLayer!)
+  }
+  if (clusterSummary) {
+    const size = clusterSummary.gridSize
+    for (const row of clusterSummary.cells) {
+      if (!visible(row.x, row.z, size)) continue
+      if (active.has('vegetation')) vegetation(row.x,row.z,size,row.vegetation)
+      for (const kind of ['fruit','path','rail'] as const) {
+        if (active.has(kind) && row[kind]) {
+          const offsets = { fruit: [.33,.67], path: [.67,.33], rail: [.66,.66] }[kind]
+          dot(Math.min(row.x+size*offsets[0], terrain.value.size), Math.min(row.z+size*offsets[1], terrain.value.size), kind, Math.min(7, 2+Math.log1p(row[kind])*.5))
+        }
+      }
+    }
+  }
+  for (const shard of clusterDetails) {
+    if (active.has('vegetation')) for (const row of shard.vegetation) vegetation(row.x,row.z,64,row.count)
+    for (const point of shard.points) if (active.has(point.kind)) {
+      if (point.segment) {
+        const [from, to] = point.segment
+        if (Math.max(from[0],to[0]) < box.minX || Math.min(from[0],to[0]) > box.maxX ||
+          Math.max(from[1],to[1]) < box.minZ || Math.min(from[1],to[1]) > box.maxZ) continue
+        L.polyline([[from[1],from[0]], [to[1],to[0]]], { renderer: clusterRenderer, pane: 'clusterPane', color: colors.path, weight: 2, opacity: .8, interactive: false }).addTo(clusterLayer!)
+      } else dot(point.x,point.z,point.kind,point.kind==='fruit'?3:2.5)
+    }
+  }
+}
+watch(enabledClusters, () => {
+  if (!enabledClusters.value.length) stopClusters()
+  else if (!clusterManifest.value) loadClusterManifest()
+  else refreshClusters()
+}, { deep: true })
 
 const objectQuery = ref('')
 const visibleCount = ref(0)
@@ -1294,6 +1668,8 @@ function refreshMapView() {
   if (!map) return
   mapZoom.value = map.getZoom()
   syncTiles()
+  refreshClusters()
+  refreshBuildingBounds()
   if (vectorMode.value && !fullDataReady.value) {
     if (mapZoom.value < -3) ensureFullData()
     else loadViewport()
@@ -1578,12 +1954,16 @@ watch(terrainId, () => {
   if (!map) return
   notice.value = ''
   sharedUrl.value = ''
+  stopClusters()
+  stopEstimated()
+  stopBuildingBounds()
   resetItems()
   if (panelTab.value === 'loot' && panelOpen.value) loadItems()
   if (mapMode.value === 'relief' && terrainId.value !== 'livonia') mapMode.value = 'satellite'
   persistWorkspace()
   load()
   drawBasemap()
+  loadEstimated()
   drawMarkers()
   loadData()
 })
@@ -1599,6 +1979,9 @@ watch(enabledCategories, () => {
 onMounted(() => {
   restoreWorkspace()
   restoreNaturalPreferences()
+  restoreClusters()
+  restoreEstimated()
+  restoreBuildingBounds()
   load()
   panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
@@ -1618,8 +2001,15 @@ watch(mapElement, element => {
   })
   map.createPane('nativeTilesPane').style.zIndex = '250'
   map.createPane('gridPane').style.zIndex = '310'
+  map.createPane('estimatedPane').style.zIndex = '320'
   map.createPane('naturalPane').style.zIndex = '330'
+  map.createPane('clusterPane').style.zIndex = '340'
+  clusterRenderer = L.canvas({ pane: 'clusterPane', padding: 0.1 })
+  clusterLayer = L.layerGroup().addTo(map)
   map.createPane('tiersPane').style.zIndex = '350'
+  map.createPane('buildingPane').style.zIndex = '365'
+  buildingRenderer = L.canvas({ pane: 'buildingPane', padding: 0.1 })
+  buildingLayer = L.layerGroup().addTo(map)
   map.createPane('objectsPane').style.zIndex = '390'
   map.createPane('poiPane').style.zIndex = '395'
   objectsRenderer = L.canvas({ pane: 'objectsPane', padding: 0.1 })
@@ -1645,6 +2035,8 @@ watch(mapElement, element => {
   drawBasemap()
   loadTileManifest()
   loadNaturalManifest()
+  if (enabledClusters.value.length) loadClusterManifest()
+  loadEstimated()
   restoreSharedView()
   drawMarkers()
   loadData()
@@ -1668,6 +2060,14 @@ onBeforeUnmount(() => {
   tileManifestRequest = undefined
   naturalRequest?.abort()
   naturalRequest = undefined
+  clusterManifestRequest?.abort()
+  clusterManifestRequest = undefined
+  stopClusters()
+  stopEstimated()
+  stopBuildingBounds()
+  buildingCache.clear()
+  summaryCache.clear()
+  detailCache.clear()
   if (tileManifestTimer !== undefined) window.clearTimeout(tileManifestTimer)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
@@ -1770,6 +2170,10 @@ onBeforeUnmount(() => {
 .field-map :deep(.object-text-label:before) { display: none; }
 
 
+.building-legend-sample { display:inline-block; flex:0 0 16px; width:16px; height:12px; border:1.5px dashed #f5cb6b; background:#f5cb6b16; }
+.estimated-gradient { max-width: 220px; height:12px; background:linear-gradient(90deg,#658064,#a6a972,#d8c99c); border:1px solid #d5dfc4; }
+.estimated-labels { max-width:220px; display:flex; justify-content:space-between; margin:.2rem 0; }
+.natural-panel a { color:#f5cb6b; text-decoration:underline; }
 .natural-panel { border-bottom:1px solid #49533f; padding-bottom:.5rem; }
 .natural-panel .category-row { border-bottom:0; }
 .loot-filter-banner { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; border:1px solid #9c9b6b; border-radius:.4rem; padding:.45rem; color:#f5cb6b; font-size:.8rem; margin-top:.4rem; }

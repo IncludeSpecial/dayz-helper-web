@@ -142,3 +142,47 @@ Vector viewport shards: derived ADPL-SA CE records, partitioned by a
 2048 m grid with source indices/point data hashes preserved. Flatbush
 (ISC, https://github.com/mourner/flatbush) indexes actual point/radius
 bounds; no new geography is inferred.
+
+Estimated object-origin Y relief / Приблизительный рельеф по объектам
+
+Copyright © Bohemia Interactive a.s.; ADPL-SA, source revision
+7d5a0298ed1382d36e1d95c86f4b88b981961a5f.
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+
+Sources: dayzOffline.chernarusplus, dayzOffline.sakhal and
+dayzOffline.nasdara mapgroupcluster*.xml; all source paths and blob hashes
+are recorded in maps/estimated-relief/*.json. Nasdara 03–05 excluded
+because the blobs duplicate Livonia. The official Livonia relative raster
+is only used for source-type validation; its existing overlay is unchanged.
+
+Changes: selected ordinary path/road/rail and stump/fallen object origins,
+5m spatial median aggregation, local outlier checks, inverse-distance
+interpolation in locally supported regions and transparent support mask.
+Nasdara also uses spatially validated model-origin offsets for FigTree1
+and FigTree3; no other standing tree classes are shipped. Relative display
+colors and masked smoothing are illustrative. No elevation contours,
+water/land classification or exact terrain altitude implied. Missing
+sample coverage remains transparent. See docs/estimated-relief.md.
+
+The derivative images and metadata retain ADPL-SA, for noncommercial
+Arma/DayZ use, attribution and share-alike.
+
+Historical approximate building bounds / Ориентировочные габариты зданий
+
+Copyright © Bohemia Interactive a.s.; ADPL-SA.
+Sources: DayZ-Samples revision da5e5437c9502620d9853fb6eed14701135ab2ea,
+Test_Terrain/source/TemplateLibs/{residential,industrial,military}.tml
+https://github.com/BohemiaInteractive/DayZ-Samples/tree/da5e5437c9502620d9853fb6eed14701135ab2ea/Test_Terrain/source/TemplateLibs
+and DayZ-Central-Economy revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f,
+each dayzOffline.*/mapgrouppos.xml and mapgroupproto.xml (see links above).
+Changes: exact class/file name matching, historical 2019 template axis-aligned
+model bounds filtered using current CE loot-point centre positions, converted
+to planar rotated rectangles with original model-origin offsets and CE yaw;
+skip tilted or out-of-world placements. No aliases or substitute geometry.
+The separate building-bounds/*.geojson files are derived ADPL-SA data in
+game x/z metres (not longitude/latitude). Manifest records source, exact
+class validation statistics and counts; generation script:
+scripts/build-building-bounds.py.
+These rectangles are approximate historical bounds consistent with a limited
+set of modern CE loot points, NOT current or surveyed building footprints.
+They cover only eight corroborated default CE building classes.

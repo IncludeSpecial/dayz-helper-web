@@ -1,0 +1,71 @@
+{
+  "schema": "dayz-ce-estimated-object-y-v1",
+  "region": "sakhal",
+  "sourceRevision": "7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "source": "https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "sources": [
+    {
+      "path": "dayzOffline.sakhal/mapgroupcluster.xml",
+      "gitBlobSha1": "b59ec7e465497be631462f4d5c60a1732c2b94e0"
+    },
+    {
+      "path": "dayzOffline.sakhal/mapgroupcluster01.xml",
+      "gitBlobSha1": "803682a85de7dc647603f56c0f7bd8f8b615a712"
+    }
+  ],
+  "license": "ADPL-SA",
+  "attribution": "© Bohemia Interactive a.s. — ADPL-SA",
+  "worldSizeM": 15360,
+  "pixels": 1024,
+  "pixelSpacingM": 15.0,
+  "orientation": "north-first image rows, x east / z north",
+  "measurement": "estimated in-game object-origin Y from nearby selected ground-like classes, NOT measured terrain elevation",
+  "supportLegend": {
+    "0": "no adequate nearby samples",
+    "100": "weak support",
+    "180": "moderate support",
+    "255": "strong support"
+  },
+  "supportMethod": "nearest sample within 100m, >=3 neighbors within 150m, query in convex hull of up to 8 nearest samples; 40m strong / 70m moderate, alpha indicates ordinal support not an uncertainty interval",
+  "coastCaveat": "Support mask is not coastline data; narrow water gaps between neighboring observations may still interpolate, so use as an optional overlay, not a land/water classification.",
+  "sampleCounts": {
+    "stump/fallen": 26385,
+    "path/road/rail": 8228
+  },
+  "rawCount": 34613,
+  "binnedCount": 29055,
+  "rejectedLocalOutliers": 0,
+  "usedCount": 29055,
+  "objectOriginYRangeM": [
+    -5.009,
+    246.691
+  ],
+  "supportedAreaFraction": 0.06313,
+  "strongAreaFraction": 0.0459,
+  "holdout": {
+    "method": "100m spatial blocks, deterministic 20% holdout",
+    "heldout": 5554,
+    "supported": 1119,
+    "coverage": 0.20148,
+    "maeM": 3.201,
+    "medianAbsM": 1.751,
+    "p95AbsM": 11.463,
+    "support255": {
+      "count": 498,
+      "p95AbsM": 8.428
+    },
+    "support180": {
+      "count": 540,
+      "p95AbsM": 11.974
+    },
+    "support100": {
+      "count": 81,
+      "p95AbsM": 17.251
+    }
+  },
+  "relativeColorRampY": [
+    2.514,
+    193.151
+  ],
+  "displaySmoothing": "1.5-pixel Gaussian normalized by ordinal support, masked back to original coverage; no metre contours; raw saved estimate unchanged"
+}

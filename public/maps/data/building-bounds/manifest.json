@@ -1,0 +1,838 @@
+{
+  "license": "ADPL-SA",
+  "source": {
+    "centralEconomyRevision": "7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+    "samplesRevision": "da5e5437c9502620d9853fb6eed14701135ab2ea",
+    "templates": "Test_Terrain/source/TemplateLibs/{residential,industrial,military}.tml",
+    "prototypes": "dayzOffline.*/mapgroupproto.xml",
+    "placements": "dayzOffline.*/mapgrouppos.xml"
+  },
+  "coordinateSystem": "DayZ game metres [x,z], z increases north (not WGS84)",
+  "limitation": "Historical 2019 model bounds with compatible modern CE loot points; approximate rectangles, not current surveyed footprints. Incomplete CE subset.",
+  "regions": {
+    "chernarus": {
+      "url": "/maps/data/building-bounds/chernarus.geojson",
+      "count": 603,
+      "counts": {
+        "Land_Barn_Wood2": 46,
+        "Land_House_1W02": 122,
+        "Land_House_1W05": 68,
+        "Land_House_1W11": 156,
+        "Land_House_1W12": 29,
+        "Land_House_2W01": 136,
+        "Land_Lighthouse": 10,
+        "Land_Mil_Guardhouse1": 36
+      },
+      "validatedClasses": {
+        "land_barn_wood2": {
+          "sourceDate": "04/09/19 11:12:51",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -6.59082,
+            -1.65655,
+            -13.052401
+          ],
+          "localBoundsMax": [
+            7.554144,
+            7.88211,
+            13.0459
+          ],
+          "lootPointCount": 11,
+          "horizontalSpan": [
+            0.828,
+            0.332
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.663
+        },
+        "land_house_1w02": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.971087,
+            -1.245868,
+            -8.235332
+          ],
+          "localBoundsMax": [
+            4.64747,
+            6.04121,
+            6.177574
+          ],
+          "lootPointCount": 17,
+          "horizontalSpan": [
+            0.347,
+            0.569
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.106
+        },
+        "land_house_1w05": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.966492,
+            -1.67647,
+            -8.394611
+          ],
+          "localBoundsMax": [
+            4.925621,
+            8.076941,
+            8.117229
+          ],
+          "lootPointCount": 24,
+          "horizontalSpan": [
+            0.417,
+            0.432
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_house_1w11": {
+          "sourceDate": "04/09/19 11:13:14",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -6.90467,
+            -2.15,
+            -4.563001
+          ],
+          "localBoundsMax": [
+            10.353999,
+            8.845,
+            9.919967
+          ],
+          "lootPointCount": 22,
+          "horizontalSpan": [
+            0.421,
+            0.666
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.667
+        },
+        "land_house_1w12": {
+          "sourceDate": "04/09/19 11:13:09",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -13.288813,
+            -2.124232,
+            -8.060261
+          ],
+          "localBoundsMax": [
+            6.365221,
+            7.962232,
+            12.601597
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.626,
+            0.367
+          ],
+          "horizontalOverflowM": [
+            0,
+            0.179
+          ],
+          "verticalOverflowM": 0.389
+        },
+        "land_house_2w01": {
+          "sourceDate": "04/09/19 11:13:10",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.2227,
+            -2.09251,
+            -10.302588
+          ],
+          "localBoundsMax": [
+            9.82683,
+            8.55611,
+            9.275095
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.403,
+            0.683
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.135
+        },
+        "land_lighthouse": {
+          "sourceDate": "04/09/19 11:12:43",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -4.06837,
+            -1.99255,
+            -4.06835
+          ],
+          "localBoundsMax": [
+            4.06837,
+            17.919401,
+            4.06835
+          ],
+          "lootPointCount": 7,
+          "horizontalSpan": [
+            0.39,
+            0.459
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_mil_guardhouse1": {
+          "sourceDate": "04/09/19 11:12:56",
+          "sourceLibrary": "military",
+          "localBoundsMin": [
+            -6.969,
+            -0.722131,
+            -4.56376
+          ],
+          "localBoundsMax": [
+            5.096459,
+            5.14503,
+            4.601947
+          ],
+          "lootPointCount": 20,
+          "horizontalSpan": [
+            0.559,
+            0.786
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.146
+        }
+      }
+    },
+    "livonia": {
+      "url": "/maps/data/building-bounds/livonia.geojson",
+      "count": 281,
+      "counts": {
+        "Land_Barn_Wood2": 44,
+        "Land_House_1W02": 40,
+        "Land_House_1W05": 30,
+        "Land_House_1W11": 75,
+        "Land_House_1W12": 16,
+        "Land_House_2W01": 49,
+        "Land_Mil_Guardhouse1": 27
+      },
+      "validatedClasses": {
+        "land_barn_wood2": {
+          "sourceDate": "04/09/19 11:12:51",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -6.59082,
+            -1.65655,
+            -13.052401
+          ],
+          "localBoundsMax": [
+            7.554144,
+            7.88211,
+            13.0459
+          ],
+          "lootPointCount": 11,
+          "horizontalSpan": [
+            0.828,
+            0.332
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.663
+        },
+        "land_house_1w02": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.971087,
+            -1.245868,
+            -8.235332
+          ],
+          "localBoundsMax": [
+            4.64747,
+            6.04121,
+            6.177574
+          ],
+          "lootPointCount": 17,
+          "horizontalSpan": [
+            0.347,
+            0.569
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.106
+        },
+        "land_house_1w05": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.966492,
+            -1.67647,
+            -8.394611
+          ],
+          "localBoundsMax": [
+            4.925621,
+            8.076941,
+            8.117229
+          ],
+          "lootPointCount": 24,
+          "horizontalSpan": [
+            0.417,
+            0.432
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_house_1w11": {
+          "sourceDate": "04/09/19 11:13:14",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -6.90467,
+            -2.15,
+            -4.563001
+          ],
+          "localBoundsMax": [
+            10.353999,
+            8.845,
+            9.919967
+          ],
+          "lootPointCount": 22,
+          "horizontalSpan": [
+            0.421,
+            0.666
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.667
+        },
+        "land_house_1w12": {
+          "sourceDate": "04/09/19 11:13:09",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -13.288813,
+            -2.124232,
+            -8.060261
+          ],
+          "localBoundsMax": [
+            6.365221,
+            7.962232,
+            12.601597
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.626,
+            0.367
+          ],
+          "horizontalOverflowM": [
+            0,
+            0.179
+          ],
+          "verticalOverflowM": 0.389
+        },
+        "land_house_2w01": {
+          "sourceDate": "04/09/19 11:13:10",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.2227,
+            -2.09251,
+            -10.302588
+          ],
+          "localBoundsMax": [
+            9.82683,
+            8.55611,
+            9.275095
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.403,
+            0.683
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.135
+        },
+        "land_lighthouse": {
+          "sourceDate": "04/09/19 11:12:43",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -4.06837,
+            -1.99255,
+            -4.06835
+          ],
+          "localBoundsMax": [
+            4.06837,
+            17.919401,
+            4.06835
+          ],
+          "lootPointCount": 7,
+          "horizontalSpan": [
+            0.39,
+            0.459
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_mil_guardhouse1": {
+          "sourceDate": "04/09/19 11:12:56",
+          "sourceLibrary": "military",
+          "localBoundsMin": [
+            -6.969,
+            -0.722131,
+            -4.56376
+          ],
+          "localBoundsMax": [
+            5.096459,
+            5.14503,
+            4.601947
+          ],
+          "lootPointCount": 20,
+          "horizontalSpan": [
+            0.559,
+            0.786
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.146
+        }
+      }
+    },
+    "sakhal": {
+      "url": "/maps/data/building-bounds/sakhal.geojson",
+      "count": 196,
+      "counts": {
+        "Land_Barn_Wood2": 22,
+        "Land_House_1W02": 24,
+        "Land_House_1W05": 32,
+        "Land_House_1W11": 28,
+        "Land_House_1W12": 26,
+        "Land_House_2W01": 31,
+        "Land_Lighthouse": 13,
+        "Land_Mil_Guardhouse1": 20
+      },
+      "validatedClasses": {
+        "land_barn_wood2": {
+          "sourceDate": "04/09/19 11:12:51",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -6.59082,
+            -1.65655,
+            -13.052401
+          ],
+          "localBoundsMax": [
+            7.554144,
+            7.88211,
+            13.0459
+          ],
+          "lootPointCount": 11,
+          "horizontalSpan": [
+            0.828,
+            0.332
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.663
+        },
+        "land_house_1w02": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.971087,
+            -1.245868,
+            -8.235332
+          ],
+          "localBoundsMax": [
+            4.64747,
+            6.04121,
+            6.177574
+          ],
+          "lootPointCount": 17,
+          "horizontalSpan": [
+            0.347,
+            0.569
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.106
+        },
+        "land_house_1w05": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.966492,
+            -1.67647,
+            -8.394611
+          ],
+          "localBoundsMax": [
+            4.925621,
+            8.076941,
+            8.117229
+          ],
+          "lootPointCount": 24,
+          "horizontalSpan": [
+            0.417,
+            0.432
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_house_1w11": {
+          "sourceDate": "04/09/19 11:13:14",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -6.90467,
+            -2.15,
+            -4.563001
+          ],
+          "localBoundsMax": [
+            10.353999,
+            8.845,
+            9.919967
+          ],
+          "lootPointCount": 22,
+          "horizontalSpan": [
+            0.421,
+            0.666
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.667
+        },
+        "land_house_1w12": {
+          "sourceDate": "04/09/19 11:13:09",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -13.288813,
+            -2.124232,
+            -8.060261
+          ],
+          "localBoundsMax": [
+            6.365221,
+            7.962232,
+            12.601597
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.626,
+            0.367
+          ],
+          "horizontalOverflowM": [
+            0,
+            0.179
+          ],
+          "verticalOverflowM": 0.389
+        },
+        "land_house_2w01": {
+          "sourceDate": "04/09/19 11:13:10",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.2227,
+            -2.09251,
+            -10.302588
+          ],
+          "localBoundsMax": [
+            9.82683,
+            8.55611,
+            9.275095
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.403,
+            0.683
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.135
+        },
+        "land_lighthouse": {
+          "sourceDate": "04/09/19 11:12:43",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -4.06837,
+            -1.99255,
+            -4.06835
+          ],
+          "localBoundsMax": [
+            4.06837,
+            17.919401,
+            4.06835
+          ],
+          "lootPointCount": 7,
+          "horizontalSpan": [
+            0.39,
+            0.459
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_mil_guardhouse1": {
+          "sourceDate": "04/09/19 11:12:56",
+          "sourceLibrary": "military",
+          "localBoundsMin": [
+            -6.969,
+            -0.722131,
+            -4.56376
+          ],
+          "localBoundsMax": [
+            5.096459,
+            5.14503,
+            4.601947
+          ],
+          "lootPointCount": 20,
+          "horizontalSpan": [
+            0.559,
+            0.786
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.146
+        }
+      }
+    },
+    "nasdara": {
+      "url": "/maps/data/building-bounds/nasdara.geojson",
+      "count": 25,
+      "counts": {
+        "Land_Mil_Guardhouse1": 25
+      },
+      "validatedClasses": {
+        "land_barn_wood2": {
+          "sourceDate": "04/09/19 11:12:51",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -6.59082,
+            -1.65655,
+            -13.052401
+          ],
+          "localBoundsMax": [
+            7.554144,
+            7.88211,
+            13.0459
+          ],
+          "lootPointCount": 11,
+          "horizontalSpan": [
+            0.828,
+            0.332
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.663
+        },
+        "land_house_1w02": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.971087,
+            -1.245868,
+            -8.235332
+          ],
+          "localBoundsMax": [
+            4.64747,
+            6.04121,
+            6.177574
+          ],
+          "lootPointCount": 17,
+          "horizontalSpan": [
+            0.347,
+            0.569
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.106
+        },
+        "land_house_1w05": {
+          "sourceDate": "04/09/19 11:13:23",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.966492,
+            -1.67647,
+            -8.394611
+          ],
+          "localBoundsMax": [
+            4.925621,
+            8.076941,
+            8.117229
+          ],
+          "lootPointCount": 24,
+          "horizontalSpan": [
+            0.417,
+            0.432
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_house_1w11": {
+          "sourceDate": "04/09/19 11:13:14",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -6.90467,
+            -2.15,
+            -4.563001
+          ],
+          "localBoundsMax": [
+            10.353999,
+            8.845,
+            9.919967
+          ],
+          "lootPointCount": 22,
+          "horizontalSpan": [
+            0.421,
+            0.666
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0.667
+        },
+        "land_house_1w12": {
+          "sourceDate": "04/09/19 11:13:09",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -13.288813,
+            -2.124232,
+            -8.060261
+          ],
+          "localBoundsMax": [
+            6.365221,
+            7.962232,
+            12.601597
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.626,
+            0.367
+          ],
+          "horizontalOverflowM": [
+            0,
+            0.179
+          ],
+          "verticalOverflowM": 0.389
+        },
+        "land_house_2w01": {
+          "sourceDate": "04/09/19 11:13:10",
+          "sourceLibrary": "residential",
+          "localBoundsMin": [
+            -7.2227,
+            -2.09251,
+            -10.302588
+          ],
+          "localBoundsMax": [
+            9.82683,
+            8.55611,
+            9.275095
+          ],
+          "lootPointCount": 25,
+          "horizontalSpan": [
+            0.403,
+            0.683
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.135
+        },
+        "land_lighthouse": {
+          "sourceDate": "04/09/19 11:12:43",
+          "sourceLibrary": "industrial",
+          "localBoundsMin": [
+            -4.06837,
+            -1.99255,
+            -4.06835
+          ],
+          "localBoundsMax": [
+            4.06837,
+            17.919401,
+            4.06835
+          ],
+          "lootPointCount": 7,
+          "horizontalSpan": [
+            0.39,
+            0.459
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 0
+        },
+        "land_mil_guardhouse1": {
+          "sourceDate": "04/09/19 11:12:56",
+          "sourceLibrary": "military",
+          "localBoundsMin": [
+            -6.969,
+            -0.722131,
+            -4.56376
+          ],
+          "localBoundsMax": [
+            5.096459,
+            5.14503,
+            4.601947
+          ],
+          "lootPointCount": 20,
+          "horizontalSpan": [
+            0.559,
+            0.786
+          ],
+          "horizontalOverflowM": [
+            0,
+            0
+          ],
+          "verticalOverflowM": 1.146
+        }
+      }
+    }
+  }
+}

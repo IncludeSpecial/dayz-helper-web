@@ -1,0 +1,83 @@
+{
+  "schema": "dayz-ce-estimated-object-y-v1",
+  "region": "chernarus",
+  "sourceRevision": "7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "source": "https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "sources": [
+    {
+      "path": "dayzOffline.chernarusplus/mapgroupcluster.xml",
+      "gitBlobSha1": "8f93dea3d127f125fa31962d76703f9e5ddba132"
+    },
+    {
+      "path": "dayzOffline.chernarusplus/mapgroupcluster01.xml",
+      "gitBlobSha1": "1c67cf41500dda8ef29f74a49756d0b8aefd94f3"
+    },
+    {
+      "path": "dayzOffline.chernarusplus/mapgroupcluster02.xml",
+      "gitBlobSha1": "10bdd65dfbf0b57fa44af7b50382d825bdf8d804"
+    },
+    {
+      "path": "dayzOffline.chernarusplus/mapgroupcluster03.xml",
+      "gitBlobSha1": "ea4e23bb85407087f9244ad779e434428bfb4df6"
+    },
+    {
+      "path": "dayzOffline.chernarusplus/mapgroupcluster04.xml",
+      "gitBlobSha1": "cde409e49ee26677557f11c2df45c37431d173f6"
+    }
+  ],
+  "license": "ADPL-SA",
+  "attribution": "© Bohemia Interactive a.s. — ADPL-SA",
+  "worldSizeM": 15360,
+  "pixels": 1024,
+  "pixelSpacingM": 15.0,
+  "orientation": "north-first image rows, x east / z north",
+  "measurement": "estimated in-game object-origin Y from nearby selected ground-like classes, NOT measured terrain elevation",
+  "supportLegend": {
+    "0": "no adequate nearby samples",
+    "100": "weak support",
+    "180": "moderate support",
+    "255": "strong support"
+  },
+  "supportMethod": "nearest sample within 100m, >=3 neighbors within 150m, query in convex hull of up to 8 nearest samples; 40m strong / 70m moderate, alpha indicates ordinal support not an uncertainty interval",
+  "coastCaveat": "Support mask is not coastline data; narrow water gaps between neighboring observations may still interpolate, so use as an optional overlay, not a land/water classification.",
+  "sampleCounts": {
+    "stump/fallen": 95753,
+    "path/road/rail": 11396
+  },
+  "rawCount": 107149,
+  "binnedCount": 104688,
+  "rejectedLocalOutliers": 2,
+  "usedCount": 104686,
+  "objectOriginYRangeM": [
+    2.194,
+    549.947
+  ],
+  "supportedAreaFraction": 0.2888,
+  "strongAreaFraction": 0.2406,
+  "holdout": {
+    "method": "100m spatial blocks, deterministic 20% holdout",
+    "heldout": 21832,
+    "supported": 6709,
+    "coverage": 0.3073,
+    "maeM": 4.603,
+    "medianAbsM": 3.2,
+    "p95AbsM": 14.069,
+    "support255": {
+      "count": 2691,
+      "p95AbsM": 9.965
+    },
+    "support180": {
+      "count": 3527,
+      "p95AbsM": 15.012
+    },
+    "support100": {
+      "count": 491,
+      "p95AbsM": 21.543
+    }
+  },
+  "relativeColorRampY": [
+    11.389,
+    443.278
+  ],
+  "displaySmoothing": "1.5-pixel Gaussian normalized by ordinal support, masked back to original coverage; no metre contours; raw saved estimate unchanged"
+}

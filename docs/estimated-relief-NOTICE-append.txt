@@ -1,0 +1,24 @@
+
+Estimated object-origin Y relief / Приблизительный рельеф по объектам
+
+Copyright © Bohemia Interactive a.s.; ADPL-SA, source revision
+7d5a0298ed1382d36e1d95c86f4b88b981961a5f.
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+
+Sources: dayzOffline.chernarusplus, dayzOffline.sakhal and
+dayzOffline.nasdara mapgroupcluster*.xml; all source paths and blob hashes
+are recorded in maps/estimated-relief/*.json. Nasdara 03–05 excluded
+because the blobs duplicate Livonia. The official Livonia relative raster
+is only used for source-type validation; its existing overlay is unchanged.
+
+Changes: selected ordinary path/road/rail and stump/fallen object origins,
+5m spatial median aggregation, local outlier checks, inverse-distance
+interpolation in locally supported regions and transparent support mask.
+Nasdara also uses spatially validated model-origin offsets for FigTree1
+and FigTree3; no other standing tree classes are shipped. Relative display
+colors and masked smoothing are illustrative. No elevation contours,
+water/land classification or exact terrain altitude implied. Missing
+sample coverage remains transparent. See docs/estimated-relief.md.
+
+The derivative images and metadata retain ADPL-SA, for noncommercial
+Arma/DayZ use, attribution and share-alike.

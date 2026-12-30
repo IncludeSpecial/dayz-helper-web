@@ -32,3 +32,8 @@ logs
 /public/maps/vector/
 /public/maps/.vector-stage-*/
 /public/maps/.vector-backup-*/
+
+# Licensed cluster details are expanded at build time from compact source packs
+/public/maps/clusters/
+/public/maps/.clusters-stage-*/
+/public/maps/.clusters-backup-*/

@@ -1,0 +1,106 @@
+{
+  "schema": "dayz-ce-estimated-object-y-v1",
+  "region": "nasdara",
+  "sourceRevision": "7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "source": "https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "sources": [
+    {
+      "path": "dayzOffline.nasdara/mapgroupcluster.xml",
+      "gitBlobSha1": "56c80c13c599abb131042560f36e6fa91aa5255c"
+    },
+    {
+      "path": "dayzOffline.nasdara/mapgroupcluster01.xml",
+      "gitBlobSha1": "b21c10aec40d4415126ef40b0df8288be20bc05e"
+    },
+    {
+      "path": "dayzOffline.nasdara/mapgroupcluster02.xml",
+      "gitBlobSha1": "104a600e36ca9181f9fec8e20cf7fbaa1087f0f5"
+    }
+  ],
+  "license": "ADPL-SA",
+  "attribution": "© Bohemia Interactive a.s. — ADPL-SA",
+  "worldSizeM": 16384,
+  "pixels": 1024,
+  "pixelSpacingM": 16.0,
+  "orientation": "north-first image rows, x east / z north",
+  "measurement": "estimated in-game Y from nearby selected ground-like classes and, where validated, class-offset corrected standing tree origins; NOT measured terrain elevation",
+  "supportLegend": {
+    "0": "no adequate nearby samples",
+    "100": "weak support",
+    "180": "moderate support",
+    "255": "strong support"
+  },
+  "supportMethod": "nearest sample within 100m, >=3 neighbors within 150m, query in convex hull of up to 8 nearest samples; 40m strong / 70m moderate, alpha indicates ordinal support not an uncertainty interval",
+  "coastCaveat": "Support mask is not coastline data; narrow water gaps between neighboring observations may still interpolate, so use as an optional overlay, not a land/water classification.",
+  "sampleCounts": {
+    "path/road/rail": 29655
+  },
+  "rawCount": 29655,
+  "binnedCount": 29265,
+  "rejectedLocalOutliers": 7,
+  "usedCount": 105980,
+  "objectOriginYRangeM": [
+    4.938,
+    1027.964
+  ],
+  "supportedAreaFraction": 0.17701,
+  "strongAreaFraction": 0.14725,
+  "holdout": {
+    "method": "1km spatial blocks, final fold4 ground observations only; standing offsets fitted folds0–2, selected using fold3; no final ground points in interpolation",
+    "heldout": 5850,
+    "supported": 2357,
+    "coverage": 0.40291,
+    "maeM": 0.954,
+    "medianAbsM": 0.582,
+    "p95AbsM": 3.051
+  },
+  "relativeColorRampY": [
+    160.723,
+    648.357
+  ],
+  "displaySmoothing": "1.5-pixel Gaussian normalized by ordinal support, masked back to original coverage; no metre contours; raw saved estimate unchanged",
+  "standingCalibration": {
+    "method": "nearest retained ground observation within 7.5m, same 1km spatial fold; train offsets on folds0–2 with separate validation3 and fail-closed test4; class bias ≤0.75m and p95 ≤4.2m",
+    "sourceClassOffsets": {
+      "figtree1": {
+        "offsetM": 2.186737,
+        "trainPairs": 173,
+        "validationPairs": 55,
+        "finalTestPairs": 31,
+        "trainBlocks": 42,
+        "validationP95AbsM": 1.469,
+        "finalTestP95AbsM": 1.937,
+        "finalTestMedianBiasM": 0.173
+      },
+      "figtree3": {
+        "offsetM": 3.468154,
+        "trainPairs": 268,
+        "validationPairs": 127,
+        "finalTestPairs": 59,
+        "trainBlocks": 47,
+        "validationP95AbsM": 1.342,
+        "finalTestP95AbsM": 1.326,
+        "finalTestMedianBiasM": 0.082
+      }
+    },
+    "correctedStandingCount": 78418,
+    "baselineFinalGroundHoldout": {
+      "method": "1km spatial blocks, final fold4 ground observations only; standing offsets fitted folds0–2, selected using fold3; no final ground points in interpolation",
+      "heldout": 5850,
+      "supported": 7,
+      "coverage": 0.0012,
+      "maeM": 1.518,
+      "medianAbsM": 0.857,
+      "p95AbsM": 3.853
+    },
+    "enhancedFinalGroundHoldout": {
+      "method": "1km spatial blocks, final fold4 ground observations only; standing offsets fitted folds0–2, selected using fold3; no final ground points in interpolation",
+      "heldout": 5850,
+      "supported": 2357,
+      "coverage": 0.40291,
+      "maeM": 0.954,
+      "medianAbsM": 0.582,
+      "p95AbsM": 3.051
+    }
+  }
+}
