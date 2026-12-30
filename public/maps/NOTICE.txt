@@ -75,3 +75,16 @@ names from official cfgplayerspawnpoints.xml. Translated/normalized
 display aliases were added; coordinates are exact base spawn points
 rounded to 0.1 m and NOT geographic settlement centres. No complete
 settlement gazetteer is claimed.
+
+Central Economy item index / Справочник лута
+
+Copyright © Bohemia Interactive a.s.; same ADPL-SA and pinned revision.
+Sources: each world dayzOffline.*/db/types.xml and cfglimitsdefinitionuser.xml.
+Changes: extracted item class IDs, nominal/minimum configured counts,
+category, usage, tag and value flags; mapped usage flags to broad,
+existing map layer categories. The index files *-items.json are derived
+ADPL-SA data. See scripts/build-item-index.py.
+Candidate categories are an exploratory visualization of configured usage
+flags only; item size, container slot compatibility, terrain flags, Tier
+and server state can further restrict actual spawns. Nominal/minimum are
+configuration parameters, not quantities currently present on any server.

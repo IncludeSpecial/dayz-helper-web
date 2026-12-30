@@ -41,6 +41,10 @@
       </template>
     </div>
     <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
+    <div v-if="lootFilterActive && selectedItem" class="loot-filter-banner" role="status">
+      <span>Временный фильтр местности: {{ selectedItem.id }}. Не показывает реальные позиции предмета.</span>
+      <button type="button" @click="lootFilterActive = false">Снять фильтр лута</button>
+    </div>
     <div v-if="sharedUrl" class="share-box">
       <label>Ссылка на текущий вид (без личных меток)
         <input :value="sharedUrl" readonly @focus="($event.target as HTMLInputElement).select()" />
@@ -104,6 +108,7 @@
       <aside ref="panelElement" v-show="panelOpen" id="map-panel" class="marker-panel">
         <div class="panel-tabs" role="group" aria-label="Раздел панели">
           <button type="button" :aria-pressed="panelTab === 'layers'" @click="panelTab = 'layers'">Слои</button>
+          <button type="button" :aria-pressed="panelTab === 'loot'" @click="panelTab = 'loot'">Лут</button>
           <button type="button" :aria-pressed="panelTab === 'markers'" @click="panelTab = 'markers'">Метки</button>
         </div>
         <form @submit.prevent="goToCoordinates" class="marker-form">
@@ -152,6 +157,47 @@
               </li>
             </ul>
             <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов на экране. {{ hiddenDense ? 'Приблизьте карту для плотных слоёв. ' : '' }}{{ clipped ? 'Показано не более 1500 объектов; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
+          </template>
+        </section>
+        <section v-if="panelTab === 'loot'" class="layer-panel loot-panel" aria-label="Справочник лута">
+          <h3>Справочник лута CE</h3>
+          <p class="field-note">Официальная ванильная конфигурация выбранной карты. Поиск по игровому имени класса, категории, usage или тегу.</p>
+          <p v-if="itemStatus === 'loading'" class="field-note" role="status">Загружаем справочник предметов…</p>
+          <p v-else-if="itemStatus === 'error'" class="field-note" role="status">Справочник временно недоступен. <button type="button" @click="loadItems">Повторить</button></p>
+          <template v-else-if="itemStatus === 'ready'">
+            <label>Предмет
+              <input v-model.trim="itemQuery" type="search" placeholder="Например, BandageDressing" />
+            </label>
+            <p class="field-note">{{ itemData.items.length.toLocaleString('ru-RU') }} записей конфигурации. {{ itemQuery.length < 2 ? 'Введите не менее двух символов.' : 'Первые 40 совпадений.' }}</p>
+            <ul v-if="itemQuery.length >= 2" class="object-results">
+              <li v-for="item in itemResults" :key="item.id">
+                <button type="button" class="marker-focus" :aria-pressed="selectedItem?.id === item.id" @click="selectItem(item)">
+                  <strong>{{ item.id }}</strong>
+                  <span>{{ item.category || 'Без категории' }} · {{ item.usages.join(', ') || 'Usage не указан' }}</span>
+                </button>
+              </li>
+              <li v-if="!itemResults.length" class="field-note">Ничего не найдено.</li>
+            </ul>
+            <div v-if="selectedItem" class="item-card">
+              <h3>{{ selectedItem.id }}</h3>
+              <dl class="item-details">
+                <dt>Категория CE</dt><dd>{{ selectedItem.category || 'Не указана' }}</dd>
+                <dt>Usage</dt><dd>{{ selectedItem.usages.join(', ') || 'Не указан' }}</dd>
+                <dt>Значения (Value/Tier)</dt><dd>{{ selectedItem.values.join(', ') || 'Не указаны' }}</dd>
+                <dt>Теги CE</dt><dd>{{ selectedItem.tags.join(', ') || 'Не указаны' }}</dd>
+                <dt>Nominal / Min</dt><dd>{{ selectedItem.nominal }} / {{ selectedItem.min }}</dd>
+              </dl>
+              <p class="field-note">Nominal и Min — значения конфигурации экономики, а не количество предметов в здании или в текущий момент.</p>
+              <h4>Потенциальные категории лута</h4>
+              <ul v-if="candidateCategoryNames.length" class="candidate-categories">
+                <li v-for="category in candidateCategoryNames" :key="category.id"><span class="category-dot" :style="{ backgroundColor: category.color }" aria-hidden="true"></span>{{ category.label }}</li>
+              </ul>
+              <p v-else-if="selectedItem.nominal === 0" class="field-note">Nominal = 0: в этой конфигурации нет стандартного целевого запаса CE. Это не исключает другие механизмы получения предмета.</p>
+              <p v-else class="field-note">Нет подтверждённых соответствий Usage с доступными слоями карты. Нельзя достоверно определить места появления.</p>
+              <button type="button" :disabled="!candidateCategoryNames.length" :aria-pressed="lootFilterActive" @click="lootFilterActive = !lootFilterActive">{{ lootFilterActive ? 'Снять временный фильтр' : 'Показать потенциальные категории' }}</button>
+              <button v-if="data.tierOverlay && selectedItem.values.some(value => /^tier[1-4]$|^unique$/i.test(value))" type="button" :aria-pressed="tiersEnabled" @click="tiersEnabled = !tiersEnabled">{{ tiersEnabled ? 'Скрыть зоны Tier' : 'Показать зоны Tier' }}</button>
+              <p class="field-note">Фильтр показывает только совместимые категории объектов по Usage. Он не применяет все ограничения тегов, конкретных контейнеров, Value/Tier или состояния сервера. Цветные зоны Tier остаются самостоятельным слоем; это не подтверждение появления предмета.</p>
+            </div>
           </template>
         </section>
         <div v-show="panelTab === 'markers'" class="personal-panel">
@@ -296,10 +342,68 @@ const emptyData = (): MapData => ({ revision: '', points: [], categories: [] })
 const data = shallowRef<MapData>(emptyData())
 const dataStatus = ref<'loading' | 'ready' | 'error'>('loading')
 const panelOpen = ref(true)
-const panelTab = ref<'layers' | 'markers'>('layers')
+const panelTab = ref<'layers' | 'loot' | 'markers'>('layers')
 const enabledCategories = ref<string[]>([])
 const tiersEnabled = ref(false)
 let tierLayer: L.ImageOverlay | undefined
+type ItemRecord = { id: string; category?: string; usages: string[]; values: string[]; nominal: number; min: number; tags: string[]; candidateCategories: string[] }
+type ItemData = { revision: string; items: ItemRecord[] }
+const emptyItemData = (): ItemData => ({ revision: '', items: [] })
+const itemData = shallowRef<ItemData>(emptyItemData())
+const itemStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const itemQuery = ref('')
+const selectedItem = shallowRef<ItemRecord | null>(null)
+const lootFilterActive = ref(false)
+const itemResults = computed(() => {
+  const q = itemQuery.value.toLocaleLowerCase('ru-RU')
+  if (q.length < 2) return []
+  const matches = itemData.value.items.filter(item => [item.id, item.category, ...item.usages, ...item.tags, ...item.values].some(value => value?.toLocaleLowerCase('ru-RU').includes(q)))
+  const rank = (id: string) => id.toLocaleLowerCase('ru-RU') === q ? 0 : id.toLocaleLowerCase('ru-RU').startsWith(q) ? 1 : 2
+  return matches.sort((a, b) => rank(a.id) - rank(b.id)).slice(0, 40)
+})
+const candidateCategoryNames = computed(() => data.value.categories.filter(category => selectedItem.value?.candidateCategories.includes(category.id)))
+let itemRequest: AbortController | undefined
+let itemRequestId = 0
+
+async function loadItems() {
+  if (itemStatus.value === 'ready' || itemStatus.value === 'loading') return
+  const region = terrainId.value
+  itemRequest?.abort()
+  itemRequest = new AbortController()
+  const id = ++itemRequestId
+  itemStatus.value = 'loading'
+  try {
+    const response = await fetch('/maps/data/' + region + '-items.json', { signal: itemRequest.signal })
+    if (!response.ok) throw new Error('Failed to load CE items')
+    const result = await response.json() as ItemData
+    if (!Array.isArray(result.items)) throw new Error('Invalid data')
+    if (itemRequestId !== id || terrainId.value !== region) return
+    itemData.value = result
+    itemStatus.value = 'ready'
+  } catch {
+    if (itemRequestId === id) itemStatus.value = 'error'
+  }
+}
+
+function resetItems() {
+  itemRequestId++
+  itemRequest?.abort()
+  itemStatus.value = 'idle'
+  itemData.value = emptyItemData()
+  selectedItem.value = null
+  lootFilterActive.value = false
+  itemQuery.value = ''
+}
+
+function selectItem(item: ItemRecord) {
+  lootFilterActive.value = false
+  selectedItem.value = item
+}
+watch([panelTab, panelOpen], () => {
+  if (panelTab.value === 'loot' && panelOpen.value) loadItems()
+})
+watch(lootFilterActive, drawObjects)
+
 const objectQuery = ref('')
 const visibleCount = ref(0)
 const hiddenDense = ref(false)
@@ -520,7 +624,7 @@ function drawObjects() {
   if (!map || !objectsLayer || !objectsRenderer) return
   const view = map.getBounds().pad(0.08)
   const zoom = map.getZoom()
-  const selected = new Set(enabledCategories.value)
+  const selected = new Set(lootFilterActive.value && selectedItem.value ? selectedItem.value.candidateCategories : enabledCategories.value)
   const labelCells = new Set<string>()
   for (const point of data.value.points) {
     if (!selected.has(point.category) || !inside(point.x, point.z)) continue
@@ -630,7 +734,8 @@ function setMapMode(value: typeof mapMode.value) {
 
 function focusObject(point: MapPoint) {
   if (!map || !selectionLayer || !inside(point.x, point.z)) return
-  if (!enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
+  // Focus a result without overwriting the user's saved visibility while a temporary filter is active.
+  if (!lootFilterActive.value && !enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
   selectionLayer.clearLayers()
   map.setView([point.z, point.x], Math.max(mapMode.value === 'schematic' ? 0 : satelliteMaxZoom.value, map.getZoom()), { animate: false })
   L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point)).openPopup()
@@ -807,6 +912,8 @@ watch(terrainId, () => {
   if (!map) return
   notice.value = ''
   sharedUrl.value = ''
+  resetItems()
+  if (panelTab.value === 'loot' && panelOpen.value) loadItems()
   if (mapMode.value === 'relief' && terrainId.value !== 'livonia') mapMode.value = 'satellite'
   persistWorkspace()
   load()
@@ -875,6 +982,8 @@ watch(mapElement, element => {
 onBeforeUnmount(() => {
   activeRequest++
   request?.abort()
+  itemRequestId++
+  itemRequest?.abort()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   observer?.disconnect()
   map?.remove()
@@ -951,6 +1060,15 @@ onBeforeUnmount(() => {
 .field-map :deep(.object-text-label) { background: #1d271f; border: 1px solid #718564; color: #e8eadf; box-shadow: none; font-size: 11px; font-weight: 500; padding: 2px 4px; pointer-events: none; }
 .field-map :deep(.object-text-label:before) { display: none; }
 
+
+.loot-filter-banner { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; border:1px solid #9c9b6b; border-radius:.4rem; padding:.45rem; color:#f5cb6b; font-size:.8rem; margin-top:.4rem; }
+.item-card { background:#273027; padding:.65rem; border:1px solid #55634b; border-radius:.5rem; display:grid; gap:.5rem; min-width:0; overflow-wrap:anywhere; }
+.item-card h4 { font-size:.92rem; font-weight:650; }
+.item-details { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0,3fr); gap:.25rem .4rem; font-size:.8rem; }
+.item-details dt { color:#b8c0ab; }
+.item-details dd { color:#e8eadf; }
+.candidate-categories { display:grid; gap:.25rem; font-size:.8rem; }
+.candidate-categories li { display:flex; align-items:center; gap:.45rem; }
 .share-box { display:flex; gap:.5rem; align-items:flex-end; padding:.45rem 0; }
 .share-box label { flex:1; min-width:0; }
 .marker-transfer { border-top: 1px solid #49533f; padding-top:.7rem; }
