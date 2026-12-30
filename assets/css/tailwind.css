@@ -11,25 +11,25 @@
 @layer base {
   :root {
     /* Light: нейтральный светлый запасной вариант */
-    --background: 0 0% 98%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 187 85% 43%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 187 85% 43%;
-    --accent-foreground: 0 0% 100%;
+    --background: 46 26% 94%;
+    --foreground: 65 19% 12%;
+    --card: 45 30% 98%;
+    --card-foreground: 65 19% 12%;
+    --popover: 45 30% 98%;
+    --popover-foreground: 65 19% 12%;
+    --primary: 72 34% 26%;
+    --primary-foreground: 44 38% 98%;
+    --secondary: 55 18% 89%;
+    --secondary-foreground: 65 19% 12%;
+    --muted: 55 18% 89%;
+    --muted-foreground: 62 12% 33%;
+    --accent: 47 41% 82%;
+    --accent-foreground: 65 19% 12%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 187 85% 43%;
+    --border: 55 14% 73%;
+    --input: 55 14% 63%;
+    --ring: 72 34% 26%;
     --chart-1: 187 85% 50%;
     --chart-2: 220 70% 50%;
     --chart-3: 280 65% 50%;
@@ -39,26 +39,26 @@
   }
 
   .dark {
-    /* HI-TECH dark: глубокий фон, cyan акцент */
-    --background: 222 47% 4%;
-    --foreground: 210 20% 98%;
-    --card: 222 35% 8%;
-    --card-foreground: 210 20% 98%;
-    --popover: 222 35% 8%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 187 85% 53%;
-    --primary-foreground: 222 47% 4%;
-    --secondary: 222 25% 12%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 222 20% 14%;
-    --muted-foreground: 215 16% 57%;
-    --accent: 187 75% 48%;
-    --accent-foreground: 222 47% 4%;
+    /* Полевой тёмный режим */
+    --background: 64 13% 8%;
+    --foreground: 45 27% 91%;
+    --card: 60 10% 12%;
+    --card-foreground: 45 27% 91%;
+    --popover: 60 10% 12%;
+    --popover-foreground: 45 27% 91%;
+    --primary: 74 30% 66%;
+    --primary-foreground: 65 25% 10%;
+    --secondary: 62 11% 19%;
+    --secondary-foreground: 45 27% 91%;
+    --muted: 62 11% 17%;
+    --muted-foreground: 49 13% 71%;
+    --accent: 42 32% 26%;
+    --accent-foreground: 45 27% 91%;
     --destructive: 0 62% 50%;
     --destructive-foreground: 0 0% 98%;
-    --border: 222 18% 18%;
-    --input: 222 18% 18%;
-    --ring: 187 85% 53%;
+    --border: 62 11% 25%;
+    --input: 62 11% 34%;
+    --ring: 74 30% 66%;
     --chart-1: 187 85% 55%;
     --chart-2: 220 70% 55%;
     --chart-3: 280 65% 55%;
@@ -74,11 +74,11 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Rajdhani', 'Share Tech Mono', system-ui, sans-serif;
+    font-family: system-ui, sans-serif;
   }
 
   /* Light: мягкий градиент */
-  body:not(.dark) {
+  :root:not(.dark) body {
     background-image:
       radial-gradient(ellipse 80% 50% at 50% 0%, hsl(var(--primary) / 0.08), transparent 60%);
   }
@@ -111,7 +111,7 @@
   }
 
   .dark h1, .dark h2, .dark h3, .dark h4, .dark h5, .dark h6 {
-    font-family: 'Orbitron', 'Rajdhani', system-ui, sans-serif;
+    font-family: system-ui, sans-serif;
     letter-spacing: 0.04em;
   }
 
@@ -159,4 +159,18 @@
 .page-leave-to {
   opacity: 0;
   transform: translateY(4px);
+}
+
+/* Topographic field-grid; drawn in CSS, no extra requests. */
+.field-hero {
+  background-image:
+    radial-gradient(120% 140% at 90% 15%, hsl(var(--primary) / .16), transparent 58%),
+    repeating-linear-gradient(118deg, transparent 0 24px, hsl(var(--primary) / .05) 25px 26px, transparent 27px 48px);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
 }
