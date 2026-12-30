@@ -224,3 +224,23 @@ Derivative /maps/data/natural/chernarus-water-cells.geojson retains ADPL-SA;
 generator scripts/build-chernarus-water-vector.py.
 These are CE water classification mask boundaries at native cell resolution,
 not complete hydrology, verified drinkability or actual surveyed shoreline.
+
+Chernarus limited visible-road raster interpretation / Растровая трассировка видимых дорог (пилот)
+
+Copyright © Bohemia Interactive a.s.; ADPL-SA.
+Source: official CE revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f,
+CETool/ChernarusPlus/map.png (2048×2048 RGB, native 7.5 m/px),
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/blob/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/CETool/ChernarusPlus/map.png
+Git blob 2baabefadd19f3604dd4a02ee219e12df913222d,
+SHA256 803d15eb0204c3d0db66fee8342a7d5e12e302139d429c2e72cefa31ca5ef067.
+Eight independent pilot spans, 486 original source pixel centers on
+visually reviewed coastal grey band near the comparison area, source
+columns approximately 1709–1795 and rows 800–1299. Human-reviewed
+guide limited to two source strips; per-pixel local contrast/color tests
+reject uncertain locations. No reconstruction across gaps, extrapolation,
+route linking, width or detailed centerline inferred. Pixel centers
+projected at native scale and source pixel IDs retained. This is optional
+approximate raster interpretation, NOT complete roads, surveyed positions,
+verified navigability, higher-resolution geometry or new game asset data.
+An adjacent inland stripe failed enough contrast checks and was excluded.
+Reproduce with scripts/build-raster-road-pilot.py.

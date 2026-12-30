@@ -1,83 +1,58 @@
 <template>
   <section class="field-map" :class="{'neutral-view':mapMode==='cartographic'}" aria-labelledby="field-map-title">
-    <div class="field-heading">
-      <div>
-        <p class="eyebrow">DayZ Helper / Field Kit</p>
-        <h1 id="field-map-title">Интерактивная карта</h1>
+    <div v-show="!immersive" class="workspace-header">
+      <div class="field-heading">
+        <h1 id="field-map-title">Карта DayZ</h1>
+        <span class="workspace-region-chip">{{ terrain.label }}</span>
       </div>
-      <span class="status-chip">4 региона · DayZ</span>
-    </div>
-    <p class="field-alert">Выберите регион, слои и инструменты. Метки хранятся в вашем браузере.</p>
-
-    <div class="field-controls">
-      <label>Регион
-        <select v-model="terrainId" aria-label="Регион">
-          <option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option>
-        </select>
-      </label>
-      <div class="map-mode" role="group" aria-label="Вид карты">
-        <button type="button" :aria-pressed="mapMode === 'satellite'" @click="setMapMode('satellite')">Спутник</button>
-        <button v-if="terrainId === 'livonia'" type="button" :aria-pressed="mapMode === 'relief'" @click="setMapMode('relief')">Рельеф</button>
-        <button v-if="terrainId === 'chernarus'" type="button" :aria-pressed="mapMode === 'cartographic'" @click="setMapMode('cartographic')">Картография</button>
-        <button type="button" :aria-pressed="mapMode === 'schematic'" @click="setMapMode('schematic')">Схема объектов</button>
+      <div class="workspace-actions" role="group" aria-label="Навигация карты">
+        <button type="button" class="icon-action" aria-label="Вся область" title="Вся область" @click="fitMap"><LocateFixed aria-hidden="true"/><span>Вся область</span></button>
+        <button type="button" class="icon-action" aria-label="Ссылка на карту" title="Ссылка на карту" @click="shareView(false)"><Share2 aria-hidden="true"/><span>Ссылка</span></button>
+        <button ref="workspaceFullscreenButton" type="button" class="icon-action" :aria-label="immersive?'Свернуть карту':'На весь экран'" :title="immersive?'Свернуть карту':'На весь экран'" @click="toggleFullscreen"><Minimize2 v-if="immersive" aria-hidden="true"/><Maximize2 v-else aria-hidden="true"/><span>{{ immersive?'Свернуть':'Экран' }}</span></button>
       </div>
-      <button type="button" class="field-secondary" @click="fitMap">Вся область</button>
-      <button type="button" class="field-secondary" @click="shareView(false)">Ссылка на карту</button>
-      <button type="button" class="field-secondary" @click="toggleFullscreen">
-        {{ immersive ? 'Свернуть карту' : 'На весь экран' }}
-      </button>
+      <div class="field-controls">
+        <label class="region-control"><span>Регион</span>
+          <select v-model="terrainId" aria-label="Регион"><option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option></select>
+        </label>
+        <div class="map-mode" role="group" aria-label="Вид карты">
+          <button type="button" :aria-pressed="mapMode==='satellite'" @click="setMapMode('satellite')">Спутник</button>
+          <button v-if="terrainId==='livonia'" type="button" :aria-pressed="mapMode==='relief'" @click="setMapMode('relief')">Рельеф</button>
+          <button v-if="terrainId==='chernarus'" type="button" :aria-pressed="mapMode==='cartographic'" @click="setMapMode('cartographic')">Картография</button>
+          <button type="button" :aria-pressed="mapMode==='schematic'" @click="setMapMode('schematic')">Схема объектов</button>
+        </div>
+        <label class="map-mode-select"><span>Вид карты</span>
+          <select :value="mapMode" aria-label="Вид карты" @change="setMapMode(($event.target as HTMLSelectElement).value as MapMode)">
+            <option value="satellite">Спутник</option>
+            <option v-if="terrainId==='livonia'" value="relief">Рельеф</option>
+            <option v-if="terrainId==='chernarus'" value="cartographic">Картография</option>
+            <option value="schematic">Схема объектов</option>
+          </select>
+        </label>
+      </div>
     </div>
-    <div class="resolution-note" role="status">
-      <template v-if="mapMode === 'satellite'">
-        {{ tileStatus === 'ready' ? 'Тайловая подложка' : detailStatus === 'ready' ? 'Подложка максимального качества' : 'Обзорная подложка' }} {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Масштаб ограничен её разрешением.
-        <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы…</span>
-        <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
-        <span v-if="detailStatus === 'loading'">Загружаем чёткую подложку…</span>
-        <button v-if="detailStatus === 'error'" type="button" @click="loadDetail">Повторить улучшение</button>
-        <button v-if="atSatelliteLimit && detailStatus !== 'loading'" type="button" @click="setMapMode(terrainId==='chernarus'?'cartographic':'schematic')">Приблизить объекты</button>
-      </template>
-      <template v-else-if="mapMode === 'relief'">
-        Относительный рельеф Ливонии · {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Без абсолютных высот и дорог.
-        <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы рельефа…</span>
-        <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
-      </template>
-      <template v-else-if="mapMode==='cartographic'">
-        <span>Картография CE · вода 3,75 м/ячейку. Без снимка, высот и полной сети дорог.</span>
-      </template>
-      <template v-else>
-        <span>{{ layerOverrideReason==='cartographic' ? 'Картография Черноруси (ориентировочные оси CE)' : 'Схема CE' }} · подложка {{ schematicContext ? (tileStatus === 'ready' ? 'тайлы · ' : 'растр · ') + activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
-        <button v-if="terrainId==='chernarus'" class="carto-switch" type="button" @click="setMapMode('cartographic')">Чёткая картография</button>
-        <button type="button" :aria-pressed="schematicContext" @click="schematicContext=!schematicContext">{{ schematicContext ? 'Скрыть подложку' : 'Показать подложку' }}</button>
-        <span v-if="schematicContext && tileStatus==='error'">Тайлы недоступны; {{ overlayStatus === 'ready' ? 'показан резервный растр.' : 'загрузка резервной подложки.' }} <button type="button" @click="retrySchematicContext">Повторить</button></span>
-      </template>
-    </div>
-    <div v-if="layerOverrideReason==='shared'" class="loot-filter-banner"><span>Временные слои из ссылки. Ваши настройки сохранены отдельно.</span><button type="button" @click="clearLayerOverride(true)">Мои слои</button></div>
-    <p v-if="notice" role="status" class="field-notice">{{ notice }}</p>
-    <div v-if="lootFilterActive && selectedItem" class="loot-filter-banner" role="status">
+    <div ref="mapFrame" class="map-grid" :class="{'panel-closed':!panelOpen,'expanded-map':expandedMap}">
+      <div class="map-frame">
+        <div class="map-tools">
+          <button ref="workspaceFullscreenExit" type="button" class="map-expand-inline icon-action" :aria-label="immersive?'Свернуть':'Развернуть'" @click="toggleFullscreen"><Minimize2 v-if="immersive" aria-hidden="true"/><Maximize2 v-else aria-hidden="true"/></button>
+          <button v-if="immersive" type="button" class="icon-action" aria-label="Вся область" title="Вся область" @click="fitMap"><LocateFixed aria-hidden="true"/></button>
+          <button v-if="immersive" type="button" class="icon-action" aria-label="Ссылка на карту" title="Ссылка на карту" @click="shareView(false)"><Share2 aria-hidden="true"/></button>
+          <div class="panel-quick-tools" role="group" aria-label="Панели карты">
+            <button type="button" class="icon-action" aria-label="Поиск на карте" :aria-expanded="panelOpen&&panelTab==='search'" aria-controls="map-panel" @click="togglePanelFor('search',$event)"><Search aria-hidden="true"/><span>Поиск</span></button>
+            <button type="button" class="icon-action" aria-label="Слои и метки" :aria-expanded="panelOpen&&panelTab==='layers'" aria-controls="map-panel" @click="togglePanelFor('layers',$event)"><Layers3 aria-hidden="true"/><span>Слои</span><small v-if="activeLayerCount" class="layer-count">{{ activeLayerCount }}</small></button>
+          </div>
+          <div class="tool-group" role="group" aria-label="Инструменты карты">
+            <button type="button" class="icon-action" aria-label="Точка" title="Точка" :aria-pressed="tool==='select'" @click="changeTool('select')"><MousePointer2 aria-hidden="true"/><span>Точка</span></button>
+            <button type="button" class="icon-action" aria-label="Маршрут" title="Маршрут" :aria-pressed="tool==='route'" @click="changeTool('route')"><RouteIcon aria-hidden="true"/><span>Маршрут</span></button>
+            <button type="button" class="icon-action" aria-label="Радиус" title="Радиус" :aria-pressed="tool==='circle'" @click="changeTool('circle')"><CircleIcon aria-hidden="true"/><span>Радиус</span></button>
+          </div>
+          <button v-if="tool!=='select'" type="button" class="field-secondary" @click="undoMeasure" :disabled="!measurePoints.length">Назад</button>
+          <button v-if="tool!=='select'" type="button" class="field-secondary" @click="clearMeasure" :disabled="!measurePoints.length">Очистить</button>
+        </div>
+            <div v-if="layerOverrideReason==='shared'" class="workspace-banner"><span>Временные слои из ссылки. Ваши настройки сохранены отдельно.</span><button type="button" @click="clearLayerOverride(true)">Мои слои</button></div>
+    <div v-if="lootFilterActive && selectedItem" class="workspace-banner" role="status">
       <span>Временный фильтр местности: {{ selectedItem.id }}. {{ refinedLootActive ? 'Уточнён по контейнерам и Tier.' : 'По категориям Usage.' }} Не показывает реальные позиции предмета.</span>
       <button type="button" @click="lootFilterActive = false">Снять фильтр лута</button>
     </div>
-    <div v-if="sharedUrl" class="share-box">
-      <label>Ссылка на текущий вид (без личных меток)
-        <input :value="sharedUrl" readonly @focus="($event.target as HTMLInputElement).select()" />
-      </label>
-      <button type="button" @click="shareView(true)">Ссылка со слоями</button>
-      <button type="button" @click="sharedUrl = ''">Закрыть</button>
-    </div>
-
-    <div class="map-grid" :class="{ 'panel-closed': !panelOpen }">
-      <div ref="mapFrame" class="map-frame" :class="{'expanded-map':expandedMap}">
-        <div class="map-tools">
-          <button type="button" class="map-expand-inline field-secondary" @click="toggleFullscreen">{{ immersive ? 'Свернуть' : 'Развернуть' }}</button>
-          <button type="button" class="field-secondary" :aria-expanded="panelOpen" aria-controls="map-panel" @click="togglePanel">{{ panelOpen ? 'Скрыть панель' : 'Слои и метки' }}</button>
-          <div class="tool-group" role="group" aria-label="Инструменты карты">
-            <button type="button" :aria-pressed="tool === 'select'" @click="changeTool('select')">Точка</button>
-            <button type="button" :aria-pressed="tool === 'route'" @click="changeTool('route')">Маршрут</button>
-            <button type="button" :aria-pressed="tool === 'circle'" @click="changeTool('circle')">Радиус</button>
-          </div>
-          <button v-if="tool !== 'select'" type="button" class="field-secondary" @click="undoMeasure" :disabled="!measurePoints.length">Назад</button>
-          <button v-if="tool !== 'select'" type="button" class="field-secondary" @click="clearMeasure" :disabled="!measurePoints.length">Очистить</button>
-        </div>
         <div v-if="tool !== 'select'" class="measure-toolbar" role="status">
           {{ tool === 'route' ? 'Добавляйте точки на карту' : 'Нажмите центр, затем край круга' }}
           <button v-if="tool === 'route'" type="button" @click="openRoutePanel">Назвать / сохранить маршрут</button>
@@ -115,9 +90,106 @@
           </div>
         </div>
         <div class="map-caption">
-          <span>X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }} · X → восток, Z → север</span>
-          <button type="button" class="copy-coords" @click="copyCoordinates">Копировать X/Z</button>
-          <a href="/maps/NOTICE.txt">Карты © Bohemia Interactive · ADPL-SA</a>
+          <div class="coordinate-strip">
+            <span class="coordinate-value"><strong>{{ coordinateSelected?'Точка':'Центр' }}</strong> X {{ displayedMapCoordinates.x }} · Z {{ displayedMapCoordinates.z }} м</span>
+            <span class="map-scale" title="Игровые метры на CSS-пиксель">{{ viewMetresPerPixel }} м/px</span>
+            <button type="button" class="icon-action copy-coords" aria-label="Копировать X/Z" title="Копировать X/Z" @click="copyCoordinates"><Copy aria-hidden="true"/></button>
+            <button type="button" class="icon-action info-action" aria-label="Данные и легенда карты" title="Данные и легенда карты" @click="togglePanelFor('info',$event)"><Info aria-hidden="true"/></button>
+          </div>
+          <div class="source-strip"><a href="/maps/NOTICE.txt">© Bohemia · ADPL-SA</a><span v-if="mapMode==='cartographic'">CE: вода 3,75 м/яч., {{ rasterRoadPilotEnabled?'пилот 7,5 м/пикс. (не сеть)':'без полной сети дорог' }}</span><span v-else>{{ activePixels }} px · {{ metresPerPixel }} м/px исходник</span></div>
+        </div>
+        <div v-if="notice&&!panelOpen" role="status" class="map-toast"><span>{{ notice }}</span><button type="button" aria-label="Закрыть уведомление" @click="notice=''"><XIcon aria-hidden="true"/></button></div>
+      </div>
+      <aside ref="panelElement" v-show="panelOpen" id="map-panel" class="marker-panel" :class="{'sheet-expanded':panelExpanded}" aria-label="Инструменты и слои карты">
+        <div class="panel-header">
+          <strong tabindex="-1" ref="panelHeading">{{ panelTitles[panelTab] }}</strong>
+          <div class="panel-header-actions">
+            <button type="button" class="icon-action sheet-size" :aria-label="panelExpanded?'Уменьшить панель':'Развернуть панель'" @click="panelExpanded=!panelExpanded"><ChevronDown v-if="panelExpanded" aria-hidden="true"/><ChevronUp v-else aria-hidden="true"/></button>
+            <button type="button" class="icon-action" aria-label="Закрыть панель карты" @click="closePanel()"><XIcon aria-hidden="true"/></button>
+          </div>
+        </div>
+        <div class="panel-tabs" role="group" aria-label="Раздел панели">
+          <button v-for="tab in panelTabs" :key="tab.id" type="button" :aria-pressed="panelTab===tab.id" @click="switchPanelTab(tab.id)">{{ tab.label }}</button>
+        </div>
+        <div v-if="notice" class="panel-notice" role="status"><span>{{ notice }}</span><button type="button" class="icon-action" aria-label="Закрыть уведомление" @click="notice=''"><XIcon aria-hidden="true"/></button></div>
+        <div ref="panelScrollElement" class="panel-content">
+          <section v-show="panelTab==='search'" class="layer-panel search-panel">
+            <h3>Найти объект</h3>
+            <p v-if="dataStatus==='loading'" class="field-note" role="status">Загружаем данные объектов…</p>
+            <p v-else-if="dataStatus==='error'" class="field-note">Объекты временно недоступны. <button type="button" @click="loadData">Повторить</button></p>
+            <template v-else>
+            <label>Поиск по объектам
+              <input ref="objectSearchInput" v-model.trim="objectQuery" type="search" placeholder="Название или тип объекта" />
+            </label>
+            <p v-if="objectQuery && objectQuery.length < 2" class="field-note">Введите не менее двух символов.</p>
+            <p v-if="vectorMode && !fullDataReady" class="field-note">Загружаются объекты в видимой области; поиск по всему региону подгружает полный индекс.</p>
+            <p v-if="viewportError" class="field-note" role="status">Не удалось обновить видимые объекты. <button type="button" @click="retryViewport">Повторить загрузку</button></p>
+            <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
+            <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
+            <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
+              <li v-for="(point, index) in objectResults" :key="index">
+                <button type="button" class="marker-focus" @click="focusObject(point)">
+                  <strong>{{ point.displayLabel??point.label }}</strong>
+                  <span>{{ categoryById.get(point.category)?.label }} · X {{ Math.round(point.x) }} · Z {{ Math.round(point.z) }}</span>
+                </button>
+              </li>
+              <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
+            </ul>
+            </template>
+        <form @submit.prevent="goToCoordinates" class="marker-form">
+          <h3>Перейти по координатам</h3>
+          <label>X / Z (м)
+            <input v-model.trim="coordinateInput" inputmode="text" placeholder="Например, 13575, 6480" aria-describedby="coordinate-help" />
+          </label>
+          <p id="coordinate-help" class="field-note">X — восток, Z — север, игровое расстояние в метрах (0–{{ terrain.size }}). Это не GPS-сетка: автоматического перевода показаний GPS нет. Дробные метры вводите через точку.</p>
+          <div class="layer-actions"><button type="submit" class="field-primary">Перейти</button><button type="button" @click="useCurrentCenter">Вставить центр карты</button></div>
+        </form>
+            <template v-if="enabledReferences.length&&referenceStatus==='ready'">
+              <label>Поиск по справочным точкам
+                <input v-model.trim="referenceQuery" type="search" placeholder="Название ориентира / триггера" />
+              </label>
+              <ul v-if="referenceQuery.length>=2" class="object-results">
+                <li v-for="point in referenceResults" :key="point.kind+point.id"><button type="button" class="marker-focus" @click="focusReference(point)"><strong>{{ point.label }}</strong><span>{{ referenceLegend.find(entry=>entry.id===point.kind)?.label }} · X {{ point.x }} · Z {{ point.z }}</span></button></li>
+                <li v-if="!referenceResults.length" class="field-note">Справочные точки не найдены.</li>
+              </ul>
+            </template>
+          </section>
+          <section v-show="panelTab==='info'" class="layer-panel info-panel">
+            <h3>Данные и легенда</h3>
+            <p class="field-note">Карта независима от XAM. Подложка и открытые данные имеют собственные ограничения; не показаны неподтверждённые дороги, высоты и контуры зданий.</p>
+    <div v-if="sharedUrl" class="share-box">
+      <label>Ссылка на текущий вид (без личных меток)
+        <input :value="sharedUrl" readonly @focus="($event.target as HTMLInputElement).select()" />
+      </label>
+      <button type="button" @click="shareView(true)">Ссылка со слоями</button>
+      <button type="button" @click="sharedUrl = ''">Закрыть</button>
+    </div>
+
+    <div class="resolution-note" role="status">
+      <template v-if="mapMode === 'satellite'">
+        {{ tileStatus === 'ready' ? 'Тайловая подложка' : detailStatus === 'ready' ? 'Подложка максимального качества' : 'Обзорная подложка' }} {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Масштаб ограничен её разрешением.
+        <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы…</span>
+        <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
+        <span v-if="detailStatus === 'loading'">Загружаем чёткую подложку…</span>
+        <button v-if="detailStatus === 'error'" type="button" @click="loadDetail">Повторить улучшение</button>
+        <button v-if="atSatelliteLimit && detailStatus !== 'loading'" type="button" @click="setMapMode(terrainId==='chernarus'?'cartographic':'schematic')">Приблизить объекты</button>
+      </template>
+      <template v-else-if="mapMode === 'relief'">
+        Относительный рельеф Ливонии · {{ activePixels }} × {{ activePixels }} px · {{ metresPerPixel }} м/px. Без абсолютных высот и дорог.
+        <span v-if="tileStatus === 'loading'">Загружаем видимые тайлы рельефа…</span>
+        <button v-if="tileStatus==='error'" type="button" @click="retryRasterTiles">Повторить тайлы</button>
+      </template>
+      <template v-else-if="mapMode==='cartographic'">
+        <span>Картография CE · вода 3,75 м/ячейку. Без снимка, высот и полной сети дорог.</span>
+      </template>
+      <template v-else>
+        <span>{{ layerOverrideReason==='cartographic' ? 'Картография Черноруси (ориентировочные оси CE)' : 'Схема CE' }} · подложка {{ schematicContext ? (tileStatus === 'ready' ? 'тайлы · ' : 'растр · ') + activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
+        <button v-if="terrainId==='chernarus'" class="carto-switch" type="button" @click="setMapMode('cartographic')">Чёткая картография</button>
+        <button type="button" :aria-pressed="schematicContext" @click="schematicContext=!schematicContext">{{ schematicContext ? 'Скрыть подложку' : 'Показать подложку' }}</button>
+        <span v-if="schematicContext && tileStatus==='error'">Тайлы недоступны; {{ overlayStatus === 'ready' ? 'показан резервный растр.' : 'загрузка резервной подложки.' }} <button type="button" @click="retrySchematicContext">Повторить</button></span>
+      </template>
+    </div>
+          <span v-if="rasterRoadPilotEnabled&&isVectorMap" class="axis-caption"><span class="road-pilot-sample" aria-hidden="true"></span> Охристый пунктир — местная приблизительная трассировка видимых дорожных полос по растру (7,5 м/пикс.), не сеть дорог.</span>
           <span v-if="mapMode==='cartographic'&&ceOriginsEnabled" class="axis-caption">Нейтральный фон · серые точки — центры объектов CE, не здания.</span>
           <span v-if="terrainId==='chernarus' && enabledClusters.some(k=>k==='path'||k==='rail')" class="axis-caption">Пунктир CE — ориентировочные оси, не трассы.</span>
           <details v-if="estimatedEnabled && estimatedMeta" class="map-legend">
@@ -148,22 +220,8 @@
             </ul>
             <p v-if="activeLegend.length > 10" class="field-note">Остальные категории можно посмотреть в панели «Слои».</p>
           </details>
-        </div>
-      </div>
-      <aside ref="panelElement" v-show="panelOpen" id="map-panel" class="marker-panel">
-        <div class="panel-tabs" role="group" aria-label="Раздел панели">
-          <button type="button" :aria-pressed="panelTab === 'layers'" @click="panelTab = 'layers'">Слои</button>
-          <button type="button" :aria-pressed="panelTab === 'loot'" @click="panelTab = 'loot'">Лут</button>
-          <button type="button" :aria-pressed="panelTab === 'markers'" @click="panelTab = 'markers'">Метки</button>
-          <button type="button" :aria-pressed="panelTab === 'routes'" @click="panelTab = 'routes'">Маршруты</button>
-        </div>
-        <form @submit.prevent="goToCoordinates" class="marker-form">
-          <h3>Перейти по координатам</h3>
-          <label>X / Z (м)
-            <input v-model.trim="coordinateInput" placeholder="Например, 6400, 11250" />
-          </label>
-          <button type="submit" class="field-secondary">Перейти</button>
-        </form>
+            <a href="/maps/NOTICE.txt" class="field-note">Источники и лицензии карты © Bohemia Interactive · ADPL-SA</a>
+          </section>
         <section v-show="panelTab === 'layers'" class="layer-panel">
           <div v-if="terrainId==='chernarus'" class="natural-panel cartography-panel">
             <h3>Картография Черноруси</h3>
@@ -171,6 +229,12 @@
               <button type="button" :aria-pressed="layerOverrideReason==='cartographic'" @click="applyCartographicPreset">Картографический набор</button>
               <button v-if="layerOverride!==null" type="button" @click="clearLayerOverride(true)">Мои слои</button>
             </div>
+            <label class="category-row"><input v-model="rasterRoadPilotEnabled" type="checkbox" /><span class="road-pilot-sample" aria-hidden="true"></span> Ориентировочные дороги со снимка (пилот)</label>
+            <p class="field-note">Только 8 независимо прослеженных участков района Солнечного, центры исходных пикселей 7,5 м. Пробелы сохранены, нет полной сети, ширины или гарантии проходимости.</p>
+            <p v-if="rasterRoadPilotEnabled&&!isVectorMap" class="field-note">Показано в Картографии или Схеме объектов.</p>
+            <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='loading'" class="field-note">Загружаем пилотную трассировку…</p>
+            <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='error'" class="field-note">Трассировка недоступна. <button type="button" @click="retryRoadPilot">Повторить дороги</button></p>
+            <p v-else-if="rasterRoadPilotEnabled&&roadPilotStatus==='ready'" class="field-note">Пилот загружен · 8 независимых участков. <button type="button" @click="focusRoadPilot">К району пилота</button></p>
             <label class="category-row"><input v-model="ceOriginsEnabled" type="checkbox" /> Серые центры объектов CE</label>
             <p class="field-note">Точные опубликованные центры классов объектов, не контуры строений. Видны при приближении картографии.</p>
             <label class="category-row"><input v-model="lootExtentsEnabled" type="checkbox" /> Области центров лута CE (не контуры зданий)</label>
@@ -182,6 +246,36 @@
             <label class="category-row"><input v-model="spawnLabelsEnabled" type="checkbox" /> Именованные районы спавна CE</label>
             <p v-if="spawnLabelsEnabled&&spawnAnchorStatus==='error'" class="field-note">Названия недоступны. <button type="button" @click="loadSpawnAnchors">Повторить названия</button></p>
             <p class="field-note">Ориентиры и районы появления закреплены на реальных точках источников, не центры поселений. Тропы и рельсы: отдельные ориентировочные оси образцов CE, не точная геометрия и не связанная сеть.</p>
+          </div>
+          <div class="natural-panel object-layer-panel">
+          <h3>Слои объектов</h3>
+          <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
+          <p v-else-if="dataStatus === 'error'" class="field-note" role="status">Объекты временно недоступны. Подложка и метки работают. <button type="button" @click="loadData">Повторить</button></p>
+          <template v-else>
+            <label v-if="data.tierOverlay" class="category-row">
+              <input v-model="tiersEnabled" type="checkbox" />
+              Зоны лута (Tier)
+            </label>
+            <ul v-if="data.tierOverlay && tiersEnabled" class="tier-legend">
+              <li v-for="tier in data.tierOverlay.legend" :key="tier.label"><span class="category-dot" :style="{ backgroundColor: tier.color }" aria-hidden="true"></span>{{ tier.label }}</li>
+            </ul>
+            <div class="layer-actions" role="group" aria-label="Наборы слоёв">
+              <button v-for="preset in layerPresets" :key="preset.label" type="button" @click="applyPreset(preset.ids)">{{ preset.label }}</button>
+              <button type="button" @click="enabledCategories = []">Скрыть все</button>
+            </div>
+            <label>Фильтр слоёв<input v-model.trim="layerQuery" type="search" placeholder="Например, вода или полиция" /></label>
+            <ul class="category-list">
+              <li v-for="category in filteredLayerCategories" :key="category.id">
+                <label class="category-row">
+                  <input v-model="enabledCategories" type="checkbox" :value="category.id" />
+                  <span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>
+                  <span>{{ category.label }}</span><small>{{ category.count.toLocaleString('ru-RU') }}</small>
+                </label>
+              </li>
+            </ul>
+            <p v-if="!filteredLayerCategories.length" class="field-note">Слои с этим названием не найдены.</p>
+            <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов в области просмотра · {{ renderedCount.toLocaleString('ru-RU') }} значков, из них групп {{ clusterCount }}. {{ clusterCount ? 'Нажимайте группы или приближайте карту для отдельных объектов. ' : '' }}{{ clipped ? 'Показано не более 500 значков; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
+          </template>
           </div>
           <div class="natural-panel" aria-label="Природные слои">
             <h3>Природные слои</h3>
@@ -200,8 +294,8 @@
             </template>
             <p v-else-if="naturalStatus === 'ready'" class="field-note">Для этого региона нет доступных природных масок.</p>
           </div>
-          <div v-if="terrainId !== 'livonia'" class="natural-panel" aria-label="Оценка высоты объектов CE">
-            <h3>Оценка высоты объектов (Y)</h3>
+          <details v-if="terrainId !== 'livonia'" class="natural-panel layer-details" aria-label="Оценка высоты объектов CE">
+            <summary>Оценка высоты объектов (Y)</summary>
             <label class="category-row">
               <input v-model="estimatedEnabled" type="checkbox" />
               <span class="category-dot" style="background:#b4ad75" aria-hidden="true"></span>
@@ -215,7 +309,7 @@
               <p class="field-note">Проверка по отложенным объектам: 95% поддержанных оценок отличались не более чем на {{ estimatedMeta.holdout.p95AbsM.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) }} м. Это не проверка высоты земли.</p>
               <p class="field-note"><a :href="estimatedMetadataPath" target="_blank" rel="noopener noreferrer">Методика и качество (JSON)</a></p>
             </template>
-          </div>
+          </details>
           <div class="natural-panel" aria-label="Растительность и инфраструктура CE">
             <h3>Растительность и инфраструктура</h3>
             <p v-if="clusterStatus === 'loading'" class="field-note" role="status">Загружаем перечень слоёв CE…</p>
@@ -245,7 +339,7 @@
             </template>
             <p v-else-if="clusterStatus === 'ready'" class="field-note">Для этого региона нет данных размещения.</p>
           </div>
-          <div class="natural-panel" aria-label="Ориентировочные габариты зданий">
+          <details class="natural-panel layer-details" aria-label="Ориентировочные габариты зданий">
             <h3>Габариты зданий (2019)</h3>
             <label class="category-row">
               <input v-model="buildingEnabled" type="checkbox" />
@@ -257,7 +351,7 @@
             <p v-else-if="buildingEnabled && buildingStatus === 'loading'" class="field-note" role="status">Загружаем исторические габариты…</p>
             <p v-else-if="buildingEnabled && buildingStatus === 'error'" class="field-note" role="status">Данные недоступны для этого региона. <button type="button" @click="retryBuildingBounds">Повторить</button></p>
             <p v-else-if="buildingEnabled && buildingStatus === 'ready'" class="field-note" role="status">{{ buildingVisible }} габаритов в области просмотра из {{ buildingData.length }} проверенных для региона.</p>
-          </div>
+          </details>
           <div class="natural-panel" aria-label="Справочные точки разработчиков">
             <h3>Справочные точки</h3>
             <label v-for="entry in referenceLegend" :key="entry.id" class="category-row">
@@ -270,58 +364,8 @@
             <p v-else-if="referenceStatus==='error'" class="field-note" role="status">Справочные точки недоступны. <button type="button" @click="loadReferences">Повторить</button></p>
             <template v-if="enabledReferences.length && referenceStatus==='ready'">
               <p class="field-note">{{ referencePoints.length }} точек доступно в выбранных слоях региона.</p>
-              <label>Поиск по справочным точкам
-                <input v-model.trim="referenceQuery" type="search" placeholder="Название ориентира / триггера" />
-              </label>
-              <ul v-if="referenceQuery.length>=2" class="object-results">
-                <li v-for="point in referenceResults" :key="point.kind+point.id"><button type="button" class="marker-focus" @click="focusReference(point)"><strong>{{ point.label }}</strong><span>{{ referenceLegend.find(entry=>entry.id===point.kind)?.label }} · X {{ point.x }} · Z {{ point.z }}</span></button></li>
-                <li v-if="!referenceResults.length" class="field-note">Справочные точки не найдены.</li>
-              </ul>
             </template>
           </div>
-          <h3>Слои объектов</h3>
-          <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
-          <p v-else-if="dataStatus === 'error'" class="field-note" role="status">Объекты временно недоступны. Подложка и метки работают. <button type="button" @click="loadData">Повторить</button></p>
-          <template v-else>
-            <label>Поиск по объектам
-              <input v-model.trim="objectQuery" type="search" placeholder="Название или тип объекта" />
-            </label>
-            <p v-if="objectQuery && objectQuery.length < 2" class="field-note">Введите не менее двух символов.</p>
-            <p v-if="vectorMode && !fullDataReady" class="field-note">Загружаются объекты в видимой области; поиск по всему региону подгружает полный индекс.</p>
-            <p v-if="viewportError" class="field-note" role="status">Не удалось обновить видимые объекты. <button type="button" @click="retryViewport">Повторить загрузку</button></p>
-            <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
-            <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
-            <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
-              <li v-for="(point, index) in objectResults" :key="index">
-                <button type="button" class="marker-focus" @click="focusObject(point)">
-                  <strong>{{ point.displayLabel??point.label }}</strong>
-                  <span>{{ categoryById.get(point.category)?.label }} · X {{ Math.round(point.x) }} · Z {{ Math.round(point.z) }}</span>
-                </button>
-              </li>
-              <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
-            </ul>
-            <label v-if="data.tierOverlay" class="category-row">
-              <input v-model="tiersEnabled" type="checkbox" />
-              Зоны лута (Tier)
-            </label>
-            <ul v-if="data.tierOverlay && tiersEnabled" class="tier-legend">
-              <li v-for="tier in data.tierOverlay.legend" :key="tier.label"><span class="category-dot" :style="{ backgroundColor: tier.color }" aria-hidden="true"></span>{{ tier.label }}</li>
-            </ul>
-            <div class="layer-actions" role="group" aria-label="Наборы слоёв">
-              <button v-for="preset in layerPresets" :key="preset.label" type="button" @click="applyPreset(preset.ids)">{{ preset.label }}</button>
-              <button type="button" @click="enabledCategories = []">Скрыть все</button>
-            </div>
-            <ul class="category-list">
-              <li v-for="category in data.categories" :key="category.id">
-                <label class="category-row">
-                  <input v-model="enabledCategories" type="checkbox" :value="category.id" />
-                  <span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>
-                  <span>{{ category.label }}</span><small>{{ category.count.toLocaleString('ru-RU') }}</small>
-                </label>
-              </li>
-            </ul>
-            <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов в области просмотра · {{ renderedCount.toLocaleString('ru-RU') }} значков, из них групп {{ clusterCount }}. {{ clusterCount ? 'Нажимайте группы или приближайте карту для отдельных объектов. ' : '' }}{{ clipped ? 'Показано не более 500 значков; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
-          </template>
         </section>
         <section v-if="panelTab === 'loot'" class="layer-panel loot-panel" aria-label="Справочник лута">
           <h3>Справочник лута CE</h3>
@@ -515,6 +559,7 @@
           <output class="distance" aria-live="polite">{{ distance === null ? '—' : distance.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' м' }}</output>
         </div>
         </div>
+        </div>
       </aside>
     </div>
   </section>
@@ -523,6 +568,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import * as L from 'leaflet'
+import { LocateFixed,Share2,Maximize2,Minimize2,Search,Layers3,MousePointer2,Route as RouteIcon,Circle as CircleIcon,Copy,Info,X as XIcon,ChevronUp,ChevronDown } from 'lucide-vue-next'
 import 'leaflet/dist/leaflet.css'
 import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
@@ -530,6 +576,7 @@ import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type Vegeta
 import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails, type ClusterRegion } from '~/utils/map-clusters'
 import { parseReferenceManifest, parseReferencePoints, type ReferenceManifest, type ReferenceKind, type ReferencePoint } from '~/utils/map-references'
 import {parseLootExtentManifest,visibleLootExtentKeys,parseLootExtentShard,type LootExtentManifest,type LootExtentFeature,type LootExtentShard} from '~/utils/map-loot-extents'
+import {parseRasterRoadPilot,type RasterRoadPilot} from '~/utils/map-raster-road-pilot'
 import {parseWaterCells,type WaterCells} from '~/utils/map-water-cells'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
@@ -563,7 +610,9 @@ function overrideFlag(id:PublicMapLayer,value:boolean) {
 const terrainId = ref<(typeof dayzTerrains)[number]['id']>('chernarus')
 const terrain = computed(() => dayzTerrains.find(item => item.id === terrainId.value) ?? dayzTerrains[0])
 const personal = ref(blankMap())
-const mapFrame = ref<HTMLDivElement | null>(null)
+const mapFrame=ref<HTMLDivElement|null>(null)
+const workspaceFullscreenButton=ref<HTMLButtonElement|null>(null)
+const workspaceFullscreenExit=ref<HTMLButtonElement|null>(null)
 const canFullscreen = ref(false)
 const fullscreen = ref(false)
 const expandedMap = ref(false)
@@ -594,6 +643,11 @@ const toId = ref('')
 const notice = ref('')
 const sharedUrl = ref('')
 const panelElement = ref<HTMLElement | null>(null)
+const panelScrollElement=ref<HTMLElement|null>(null)
+const panelHeading=ref<HTMLElement|null>(null)
+const objectSearchInput=ref<HTMLInputElement|null>(null)
+const panelExpanded=ref(false)
+let panelTrigger:HTMLElement|null=null
 const markerFileInput = ref<HTMLInputElement | null>(null)
 let initialView: SharedMapView | null = null
 let pendingDetailZoom: number | null = null
@@ -665,7 +719,10 @@ let viewportKey = ''
 let fullPromise: Promise<boolean> | undefined
 let fullPromiseId = -1
 const panelOpen = ref(true)
-const panelTab = ref<'layers' | 'loot' | 'markers' | 'routes'>('layers')
+type PanelTab='search'|'layers'|'loot'|'markers'|'routes'|'info'
+const panelTab=ref<PanelTab>('layers')
+const panelTabs:{id:PanelTab;label:string}[]=[{id:'search',label:'Поиск'},{id:'layers',label:'Слои'},{id:'loot',label:'Лут'},{id:'markers',label:'Метки'},{id:'routes',label:'Маршруты'},{id:'info',label:'Справка'}]
+const panelTitles:Record<PanelTab,string>={search:'Поиск и координаты',layers:'Слои карты',loot:'Лут Central Economy',markers:'Личные метки',routes:'Маршруты',info:'Справка и ссылки'}
 const baseCategories=ref<string[]>([])
 const enabledCategories=computed<string[]>({
  get:()=>layerOverride.value===null?baseCategories.value:overridden('poi:').filter(id=>data.value.categories.some(category=>category.id===id)),
@@ -1145,6 +1202,52 @@ async function loadSpawnAnchors(){
   spawnAnchorData.value=result;spawnAnchorStatus.value='ready';drawObjects()
  }catch{if(spawnAnchorRequest===request&&!request.signal.aborted)spawnAnchorStatus.value='error'}
 }
+const baseRoadPilot=ref(false)
+const rasterRoadPilotEnabled=computed({
+ get:()=>terrainId.value==='chernarus'&&(layerOverride.value===null?baseRoadPilot.value:layerOverride.value.includes('roads:raster-pilot')),
+ set:value=>{if(!overrideFlag('roads:raster-pilot',value)){baseRoadPilot.value=value;try{localStorage.setItem('dayz-map-road-pilot-v1',value?'true':'false')}catch{/* optional */}}}
+})
+const roadPilotStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
+let roadPilotData:RasterRoadPilot|undefined
+let roadPilotRequest:AbortController|undefined
+let roadPilotLayer:L.LayerGroup|undefined
+let roadPilotRenderer:L.Canvas|undefined
+let roadPilotStyle=''
+function stopRoadPilot(){
+ roadPilotRequest?.abort();roadPilotRequest=undefined;roadPilotStyle='';roadPilotLayer?.clearLayers()
+ if(roadPilotStatus.value==='loading')roadPilotStatus.value='idle'
+}
+function refreshRoadPilot(){
+ if(!map||terrainId.value!=='chernarus'||!isVectorMap.value||!rasterRoadPilotEnabled.value){stopRoadPilot();return}
+ if(!roadPilotData){
+  if(roadPilotStatus.value==='loading'||roadPilotStatus.value==='error')return
+  const req=new AbortController();roadPilotRequest=req;roadPilotStatus.value='loading'
+  fetch('/maps/data/natural/chernarus-raster-road-pilot.geojson',{signal:req.signal}).then(response=>{
+   if(!response.ok)throw new Error('Raster road pilot unavailable')
+   return response.json()
+  }).then(value=>{
+   const lines=parseRasterRoadPilot(value)
+   if(roadPilotRequest!==req||req.signal.aborted)return
+   roadPilotData=lines;roadPilotStatus.value='ready';refreshRoadPilot()
+  }).catch(()=>{if(roadPilotRequest===req&&!req.signal.aborted)roadPilotStatus.value='error'})
+  return
+ }
+ const mode=mapMode.value
+ if(roadPilotStyle===mode)return
+ roadPilotStyle=mode;roadPilotLayer?.clearLayers()
+ if(!roadPilotRenderer||!roadPilotLayer)return
+ for(const line of roadPilotData){
+  L.polyline(line.map(([x,z])=>[z,x] as L.LatLngTuple),{renderer:roadPilotRenderer,pane:'roadPilotPane',color:mode==='cartographic'?'#9c672c':'#f1bc72',weight:2,opacity:.9,dashArray:'7 3',interactive:false,lineCap:'butt',lineJoin:'round',smoothFactor:0}).addTo(roadPilotLayer)
+ }
+}
+function retryRoadPilot(){roadPilotStatus.value='idle';roadPilotStyle='';refreshRoadPilot()}
+function focusRoadPilot(){
+ if(!map||terrainId.value!=='chernarus')return
+ if(!isVectorMap.value)setMapMode('cartographic')
+ map.setView([6480,13418],Math.max(-1,map.getZoom()),{animate:false})
+ if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
+}
+watch(rasterRoadPilotEnabled,refreshRoadPilot)
 const baseCeOrigins=ref(true)
 const ceOriginsEnabled=computed({
  get:()=>terrainId.value==='chernarus'&&(layerOverride.value===null?baseCeOrigins.value:layerOverride.value.includes('origins:ce')),
@@ -1630,10 +1733,12 @@ function focusReference(point:ReferencePoint) {
   map.setView([point.z,point.x],isVectorMap.value?0:satelliteMaxZoom.value,{animate:false})
   setCoordinates(Math.round(point.x),Math.round(point.z))
   L.popup().setLatLng([point.z,point.x]).setContent(referencePopup(point)).openOn(map)
-  if (window.innerWidth<880) panelOpen.value=false
+  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 watch(enabledReferences,loadReferences,{deep:true})
 const objectQuery = ref('')
+const layerQuery=ref('')
+const filteredLayerCategories=computed(()=>{const q=layerQuery.value.toLocaleLowerCase('ru-RU');return data.value.categories.filter(category=>!q||category.label.toLocaleLowerCase('ru-RU').includes(q)||category.id.includes(q))})
 const visibleCount = ref(0)
 const renderedCount = ref(0)
 const clusterCount = ref(0)
@@ -1651,7 +1756,12 @@ const objectResults = computed(() => {
   return data.value.points.filter(point => [point.label, point.displayLabel, point.eventGroup, point.detail, categoryById.value.get(point.category)?.label].some(text => text?.toLocaleLowerCase('ru-RU').includes(q))).slice(0, 35)
 })
 const coordinateInput = ref('')
-const displayCoordinates = ref({ x: 0, z: 0 })
+const displayCoordinates=ref({x:0,z:0})
+const centerCoordinates=ref({x:0,z:0})
+const coordinateSelected=ref(false)
+const displayedMapCoordinates=computed(()=>coordinateSelected.value?displayCoordinates.value:centerCoordinates.value)
+const viewMetresPerPixel=computed(()=>Math.pow(2,-mapZoom.value).toLocaleString('ru-RU',{maximumFractionDigits:2}))
+const activeLayerCount=computed(()=>collectPublicLayers().length)
 const tool = ref<'select' | 'route' | 'circle'>('select')
 const circlePoints = ref<L.LatLng[]>([])
 const measurePoints = computed(() => tool.value === 'route' ? routeDraft.value.points.map(p => L.latLng(p.z,p.x)) : circlePoints.value)
@@ -1680,14 +1790,25 @@ function applyPreset(ids: string[]) {
 }
 function enableSparse() { applyPreset(layerPresets[0].ids) }
 
-async function togglePanel() {
-  panelOpen.value = !panelOpen.value
-  if (panelOpen.value && immersive.value) await toggleFullscreen()
-  if (panelOpen.value && window.innerWidth < 880 && !immersive.value) {
-    await nextTick()
-    panelElement.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  }
+function switchPanelTab(tab:PanelTab){
+  panelTab.value=tab
+  nextTick(()=>{if(panelScrollElement.value)panelScrollElement.value.scrollTop=0})
 }
+function openPanel(tab:PanelTab,trigger?:HTMLElement|null){
+  if(trigger)panelTrigger=trigger
+  else if(document.activeElement instanceof HTMLElement&&!panelElement.value?.contains(document.activeElement))panelTrigger=document.activeElement
+  switchPanelTab(tab);panelOpen.value=true
+  nextTick(()=>{if(tab==='search'&&objectSearchInput.value)objectSearchInput.value.focus({preventScroll:true});else panelHeading.value?.focus({preventScroll:true})})
+}
+function closePanel(returnFocus=true){
+  panelOpen.value=false;panelExpanded.value=false
+  if(returnFocus)nextTick(()=>{if(panelTrigger?.isConnected&&panelTrigger.getClientRects().length)panelTrigger.focus({preventScroll:true});else mapElement.value?.focus({preventScroll:true})})
+}
+function togglePanelFor(tab:PanelTab,event:Event){
+  if(panelOpen.value&&panelTab.value===tab)closePanel()
+  else openPanel(tab,event.currentTarget as HTMLElement)
+}
+function useCurrentCenter(){coordinateInput.value=centerCoordinates.value.x+' '+centerCoordinates.value.z}
 
 function persistWorkspace() {
   if(layerOverrideReason.value==='shared')return
@@ -1754,13 +1875,14 @@ function maybeCartographicDefault() {
 function collectPublicLayers() {
  return normalizePublicMapLayers([
   ...enabledCategories.value.map(id=>'poi:'+id),...enabledClusters.value.map(id=>'ce:'+id),...enabledNatural.value.map(id=>'natural:'+id),...enabledReferences.value.map(id=>'ref:'+id),
-  ...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[])
+  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[])
  ])
 }
 async function shareView(includeLayers=false) {
   if (!map) return
   const center = map.getCenter()
   const size = terrain.value.size
+  if(!panelOpen.value||panelTab.value!=='info')openPanel('info')
   sharedUrl.value = buildSharedViewUrl(window.location.href, { region: terrainId.value, mode: mapMode.value, x: Math.max(0, Math.min(center.lng, size)), z: Math.max(0, Math.min(center.lat, size)), zoom: map.getZoom(), ...(includeLayers?{layers:collectPublicLayers()}:{}) })
   try {
     await navigator.clipboard.writeText(sharedUrl.value)
@@ -1989,6 +2111,7 @@ async function loadData() {
   data.value = emptyData()
   baseCategories.value = []
   objectQuery.value = ''
+  layerQuery.value=''
   selectionLayer?.clearLayers()
   drawObjects()
 
@@ -2078,7 +2201,7 @@ function popupText(point: MapPoint) {
   button.className = 'popup-action'
   button.addEventListener('click', () => {
     setCoordinates(Math.round(point.x), Math.round(point.z))
-    panelTab.value = 'markers'
+    switchPanelTab('markers')
     markerLabel.value = (point.displayLabel??point.label).slice(0, 80)
     panelOpen.value = true
     map?.closePopup()
@@ -2418,10 +2541,12 @@ function syncTiles() {
 
 function refreshMapView() {
   if (!map) return
+  const center=map.getCenter();centerCoordinates.value={x:Math.round(Math.max(0,Math.min(terrain.value.size,center.lng))),z:Math.round(Math.max(0,Math.min(terrain.value.size,center.lat)))}
   mapZoom.value = map.getZoom()
   syncTiles()
   refreshVegetation()
   refreshClusters()
+  refreshRoadPilot()
   refreshBuildingBounds()
   refreshLootExtents()
   drawReferences()
@@ -2541,11 +2666,11 @@ function focusObject(point: MapPoint) {
   map.setView([point.z, point.x], Math.max(isVectorMap.value ? 0 : satelliteMaxZoom.value, map.getZoom()), { animate: false })
   L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point)).openPopup()
   setCoordinates(Math.round(point.x), Math.round(point.z))
-  if (window.innerWidth < 880) panelOpen.value = false
+  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 
 function setCoordinates(x: number, z: number) {
-  displayCoordinates.value = { x, z }
+  displayCoordinates.value={x,z};coordinateSelected.value=true
   markerX.value = x
   markerZ.value = z
 }
@@ -2562,12 +2687,12 @@ function goToCoordinates() {
   selectionLayer?.clearLayers()
   if (selectionLayer) L.circleMarker([z, x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer)
   notice.value = 'Координаты найдены.'
-  if (window.innerWidth < 880) panelOpen.value = false
+  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 
 async function copyCoordinates() {
   try {
-    await navigator.clipboard.writeText(displayCoordinates.value.x + ' ' + displayCoordinates.value.z)
+    await navigator.clipboard.writeText(displayedMapCoordinates.value.x+' '+displayedMapCoordinates.value.z)
     notice.value = 'Координаты скопированы.'
   } catch { notice.value = 'Копирование недоступно. Координаты указаны под картой.' }
 }
@@ -2576,7 +2701,7 @@ function persistRoutes() {
   try { localStorage.setItem('dayz-map-routes-v1:' + terrainId.value, JSON.stringify(routeWorkspace.value)) }
   catch { notice.value = 'Не удалось сохранить маршруты в браузере.' }
 }
-async function openRoutePanel() { panelTab.value = 'routes'; panelOpen.value = true; if (immersive.value) await toggleFullscreen(); if (window.innerWidth < 880) nextTick(() => panelElement.value?.scrollIntoView({ block: 'start' })) }
+function openRoutePanel(){openPanel('routes')}
 function changeTool(value: typeof tool.value) {
   tool.value = value
   drawMeasure()
@@ -2636,6 +2761,7 @@ function loadRoute(route:SavedRoute) {
   routeWorkspace.value.draft = {id:route.id,name:route.name,points:route.points.map(p => ({...p}))}
   routeEditIndex.value = null; persistRoutes(); changeTool('route')
   map?.fitBounds(L.latLngBounds(route.points.map(p=>[p.z,p.x])),{padding:[40,40],animate:false,maxZoom:isVectorMap.value?0:satelliteMaxZoom.value})
+  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 function deleteRoute(id:string) {
   if (!window.confirm('Удалить сохранённый маршрут?')) return
@@ -2681,7 +2807,7 @@ function load() {
   toId.value = ''
   search.value = ''
   coordinateInput.value = ''
-  displayCoordinates.value = { x: 0, z: 0 }
+  displayCoordinates.value={x:0,z:0};coordinateSelected.value=false
   try { routeWorkspace.value = parseRoutes(localStorage.getItem('dayz-map-routes-v1:' + terrainId.value), terrain.value.size) }
   catch { routeWorkspace.value = blankRoutes() }
   routeImportRequest++
@@ -2699,26 +2825,30 @@ function fitMap() {
 }
 
 async function toggleFullscreen() {
-  if (expandedMap.value) { expandedMap.value=false; await nextTick(); map?.invalidateSize(); return }
+  if(expandedMap.value){expandedMap.value=false;await nextTick();map?.invalidateSize();(workspaceFullscreenButton.value??mapElement.value)?.focus({preventScroll:true});return}
   if (fullscreen.value) {
     try { await document.exitFullscreen() } catch { /* leave native mode unchanged */ }
     return
   }
   // iOS Safari does not consistently support fullscreen for arbitrary
   // elements. A fixed viewport map works without that browser API.
-  panelOpen.value=false
+  if(window.innerWidth<880)closePanel(false)
   if (canFullscreen.value && window.innerWidth >= 880) {
     try { await mapFrame.value?.requestFullscreen(); return } catch { /* use CSS viewport */ }
   }
   expandedMap.value=true
-  await nextTick(); map?.invalidateSize()
+  await nextTick();map?.invalidateSize();(workspaceFullscreenExit.value??mapElement.value)?.focus({preventScroll:true})
 }
-function onFullscreenChange() {
-  fullscreen.value = document.fullscreenElement === mapFrame.value
-  nextTick(()=>map?.invalidateSize())
+function onFullscreenChange(){
+ const was=fullscreen.value
+ fullscreen.value=document.fullscreenElement===mapFrame.value
+ nextTick(()=>{map?.invalidateSize();if(fullscreen.value)(workspaceFullscreenExit.value??mapElement.value)?.focus({preventScroll:true});else if(was)(workspaceFullscreenButton.value??mapElement.value)?.focus({preventScroll:true})})
 }
 function onMapEscape(event:KeyboardEvent) {
-  if (event.key==='Escape' && expandedMap.value) toggleFullscreen()
+  if(event.key!=='Escape')return
+  const insideWorkspace=mapFrame.value?.contains(document.activeElement)||immersive.value
+  if(panelOpen.value&&insideWorkspace){event.preventDefault();closePanel();return}
+  if(expandedMap.value){event.preventDefault();toggleFullscreen()}
 }
 function basemapOpacity() {
   return mapMode.value==='satellite'||(mapMode.value==='schematic' && schematicContext.value)?1:0
@@ -2835,7 +2965,8 @@ function focusMarker(mark: PersonalMarker) {
     notice.value = 'Метка находится вне области.'
     return
   }
-  if (map) map.setView([mark.y, mark.x], Math.max(map.getZoom(), map.getBoundsZoom(bounds()) + 2))
+  if(map)map.setView([mark.y,mark.x],Math.max(map.getZoom(),map.getBoundsZoom(bounds())+2))
+  if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 
 watch(terrainId, () => {
@@ -2845,6 +2976,7 @@ watch(terrainId, () => {
   clearLayerOverride(false)
   baseSpawnLabels.value=false
   stopClusters()
+  stopRoadPilot()
   stopLootExtents();baseLootExtents.value=false
   stopVegetation();exactVegetationEnabled.value=false
   clusterTileFailedRegion='';clusterTileFallback.value=false
@@ -2879,6 +3011,7 @@ onMounted(() => {
   restoreClusters()
   restoreEstimated()
   restoreBuildingBounds()
+  try{baseRoadPilot.value=localStorage.getItem('dayz-map-road-pilot-v1')==='true'}catch{/* optional */}
   maybeCartographicDefault()
   load()
   panelOpen.value = window.innerWidth >= 880
@@ -2912,6 +3045,8 @@ watch(mapElement, element => {
   cePane.style.zIndex='340';cePane.style.pointerEvents='none'
   clusterRenderer = L.canvas({ pane: 'clusterPane', padding: 0.1 })
   clusterLayer = L.layerGroup().addTo(map)
+  const roadPane=map.createPane('roadPilotPane');roadPane.style.zIndex='344';roadPane.style.pointerEvents='none'
+  roadPilotRenderer=L.canvas({pane:'roadPilotPane',padding:.1});roadPilotLayer=L.layerGroup().addTo(map)
   map.createPane('tiersPane').style.zIndex = '350'
   map.createPane('buildingPane').style.zIndex = '365'
   buildingRenderer = L.canvas({ pane: 'buildingPane', padding: 0.1 })
@@ -2986,6 +3121,7 @@ onBeforeUnmount(() => {
   stopEstimated()
   stopBuildingBounds()
   stopLootExtents();lootExtentCache.clear()
+  stopRoadPilot()
   stopReferences()
   spawnAnchorRequest?.abort()
   referenceCache.clear()
@@ -3184,4 +3320,129 @@ onBeforeUnmount(() => {
   .marker-panel { grid-row: 2; }
 }
 
+
+/* Map-first workspace: no page scrolling on /map. Keep all auxiliary panels
+   inside the same fullscreen target and only their content independently scrollable. */
+.field-map{height:100%;min-height:0;max-height:100%;display:flex;flex-direction:column;gap:4px;padding:.35rem;border-radius:.65rem;overflow:hidden;}
+.workspace-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px .55rem;align-items:center;flex-shrink:0;}
+.field-heading{align-items:center;justify-content:flex-start;gap:.45rem;min-width:0;}
+.field-heading h1{font-size:1.04rem;line-height:1.2;white-space:nowrap;}
+.workspace-region-chip{font-size:.72rem;color:#c5cfac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.workspace-actions{display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0;}
+.field-map .icon-action{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:4px 8px;white-space:nowrap;line-height:1.1;}
+.field-map .icon-action svg{width:18px;height:18px;flex-shrink:0;}
+.field-controls{grid-column:1/-1;display:grid;grid-template-columns:minmax(160px,250px) minmax(0,1fr);align-items:end;gap:5px;margin:0;}
+.field-controls .region-control{display:flex;align-items:center;gap:6px;min-width:0;}
+.field-controls .region-control select{flex:1;min-width:0;}
+.field-controls .map-mode{display:flex;flex-wrap:nowrap;gap:4px;min-width:0;}
+.field-controls .map-mode button{flex:1 1 0;min-width:0;white-space:normal;}
+.field-controls .map-mode-select{display:none;}
+.map-grid{position:relative;flex:1;min-height:0;height:auto;margin:0;gap:6px;grid-template-columns:minmax(0,1fr);align-items:stretch;}
+.map-grid:not(.panel-closed){grid-template-columns:minmax(0,1fr) minmax(300px,350px);}
+.map-grid.expanded-map{position:fixed;inset:0;z-index:9999;background:#171d17;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);height:auto;}
+.map-grid:fullscreen{height:100%;width:100%;background:#171d17;gap:5px;}
+.map-frame{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;}
+.map-stage{flex:1;min-height:0;}
+.native-map{height:100%!important;min-height:0!important;width:100%;}
+.map-tools{flex-shrink:0;padding:3px;gap:4px;align-items:center;flex-wrap:wrap;}
+.panel-quick-tools,.tool-group{display:flex;gap:4px;align-items:center;}
+.panel-quick-tools button,.tool-group button{flex:1 1 auto;}
+.map-tools .icon-action{min-height:38px;min-width:38px;padding:4px 7px;font-size:.78rem;}
+.map-tools .icon-action svg{width:16px;height:16px;}
+.map-tools .layer-count{color:#d8dfc1;font-size:.65rem;background:#3f4a38;border-radius:20px;padding:1px 5px;}
+.map-tools button[aria-expanded=true]{border-color:#c3cc91;background:#3d4d34;color:#f5f4df;}
+.map-grid .map-expand-inline{display:none;}
+.map-grid.expanded-map .map-expand-inline,.map-grid:fullscreen .map-expand-inline{display:inline-flex;}
+.workspace-banner{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-shrink:0;padding:4px 7px;margin:0;background:#252b20;border-bottom:1px solid #57624d;color:#f5cb6b;font-size:.72rem;line-height:1.2;}
+.workspace-banner button{min-height:32px;padding:3px 6px;font-size:.7rem;white-space:nowrap;}
+.measure-toolbar{flex-shrink:0;max-height:110px;overflow:auto;padding:3px 6px;}
+.map-caption{flex-shrink:0;display:grid;gap:2px;padding:3px 6px;min-width:0;font-size:.72rem;}
+.coordinate-strip{display:flex;align-items:center;gap:4px;min-width:0;}
+.coordinate-value{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;}
+.coordinate-value strong{color:#dce4c7;margin-right:2px;}
+.map-scale{font-size:.65rem;color:#d0d5c1;white-space:nowrap;}
+.field-map .coordinate-strip .icon-action{min-width:38px;min-height:38px;padding:3px;margin:0;}
+.field-map .coordinate-strip .icon-action svg{width:16px;height:16px;}
+.source-strip{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:.61rem;line-height:1.18;color:#b8c0ab;}
+.source-strip a{display:inline;margin:0;white-space:nowrap;}
+.map-toast{position:absolute;left:8px;right:8px;bottom:76px;display:flex;align-items:center;justify-content:space-between;gap:6px;z-index:3;max-width:560px;padding:6px 8px;background:#1f281fe8;border:1px solid #71815d;border-radius:6px;color:#f5e8b3;font-size:.75rem;line-height:1.2;box-shadow:0 2px 6px #0005;}
+.field-map .map-toast button{display:inline-flex;align-items:center;justify-content:center;min-height:32px;min-width:32px;padding:3px;}
+.map-toast svg{width:16px;height:16px;}
+.road-pilot-sample{display:inline-block;width:20px;flex:0 0 20px;height:0;border-top:2px dashed #c89553;vertical-align:middle;}
+.layer-details summary{cursor:pointer;color:#e4e9d8;font-weight:650;padding:7px 0;}
+.marker-panel{display:flex;flex-direction:column;gap:0;max-height:none;min-height:0;height:100%;align-self:stretch;padding:0;overflow:hidden;position:relative;z-index:5;}
+.panel-header{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-shrink:0;border-bottom:1px solid #49533f;padding:4px 7px;min-height:42px;}
+.panel-header strong{font-size:.94rem;line-height:1.15;}
+.panel-header-actions{display:flex;gap:4px;align-items:center;}
+.field-map .panel-header .icon-action{min-width:36px;min-height:36px;padding:3px;}
+.field-map .panel-header .icon-action svg{width:17px;height:17px;}
+.field-map .panel-header .sheet-size{display:none;}
+.panel-tabs{flex-shrink:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px 6px;border-bottom:1px solid #49533f;}
+.field-map .panel-tabs button{min-height:35px;font-size:.76rem;padding:3px 5px;}
+.panel-notice{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 7px;background:#293226;color:#f5e8b3;font-size:.73rem;line-height:1.2;flex-shrink:0;max-height:72px;overflow:auto;}
+.field-map .panel-notice .icon-action{min-width:32px;min-height:32px;padding:3px;}
+.panel-content{flex:1;min-height:0;padding:8px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#58694b #20271d;}
+.panel-content .object-results,.panel-content .category-list{max-height:none;overflow:visible;}
+.search-panel .marker-form{border-top:1px solid #49533f;padding-top:.6rem;}
+.search-panel .field-note{margin:.25rem 0;}
+.info-panel .map-legend{margin-top:0;}
+.info-panel .axis-caption{display:block;color:#e3d8b8;font-size:.76rem;}
+.info-panel a{color:#f5cb6b;text-decoration:underline;}
+.info-panel .share-box label{flex:1 1 100%;}
+@media (min-width:880px){
+ .workspace-header{grid-template-columns:auto minmax(0,1fr) auto;}
+ .field-heading{grid-column:1;grid-row:1;}
+ .workspace-actions{grid-column:3;grid-row:1;}
+ .field-controls{grid-column:2;grid-row:1;grid-template-columns:minmax(140px,200px) minmax(0,1fr);}
+ .field-controls .region-control span{display:none;}
+ .field-controls .map-mode button{padding:4px 8px;font-size:.8rem;}
+ .field-controls .map-mode button,.field-controls select{min-height:42px;}
+ .panel-tabs{grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media (max-width:879px){
+ .field-map{padding:3px;border-radius:0;border:0;gap:3px;}
+ .workspace-region-chip{display:none;}
+ .field-heading h1{font-size:.98rem;}
+ .workspace-actions{gap:3px;}
+ .workspace-actions .icon-action{min-width:42px;min-height:42px;padding:4px;}
+ .workspace-actions .icon-action span{display:none;}
+ .field-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;}
+ .field-controls .region-control,.field-controls .map-mode-select{grid-column:auto;display:flex;align-items:center;min-width:0;gap:4px;}
+ .field-controls .region-control span,.field-controls .map-mode-select span{display:none;}
+ .field-controls .map-mode{display:none;}
+ .field-controls select{min-height:42px;font-size:.83rem;padding:4px 7px;}
+ .map-grid,.map-grid:not(.panel-closed){grid-template-columns:minmax(0,1fr);gap:0;}
+ .map-frame{border-radius:0;}
+ .map-tools{gap:3px;flex-wrap:wrap;}
+ .panel-quick-tools,.tool-group{gap:3px;flex:1 1 auto;}
+ .field-map .map-tools .icon-action{min-height:44px;min-width:38px;padding:3px 5px;font-size:.71rem;}
+ .map-tools .icon-action svg{width:15px;height:15px;}
+ .map-tools .layer-count{display:none;}
+ .map-grid.expanded-map .map-tools .icon-action span{display:none;}
+ .map-grid.expanded-map .map-tools .tool-group,.map-grid.expanded-map .map-tools .panel-quick-tools{flex:1;}
+ .map-grid.expanded-map .map-tools .icon-action{min-height:44px;}
+ .marker-panel{position:absolute;grid-area:auto;left:0;right:0;bottom:0;height:min(46dvh,100%);max-height:100%;border-radius:.7rem .7rem 0 0;box-shadow:0 -4px 16px #0008;}
+ .marker-panel.sheet-expanded{height:min(72dvh,100%);}
+ .field-map .panel-header .sheet-size{display:inline-flex;}
+ .panel-tabs{grid-template-columns:repeat(3,minmax(0,1fr));}
+ .field-map .panel-tabs button{min-height:40px;}
+ .source-strip{font-size:.59rem;gap:3px;}
+ .map-toast{bottom:62px;}
+}
+@media (min-width:480px) and (max-width:879px) and (max-height:480px){
+ .workspace-header{grid-template-columns:minmax(0,1fr) auto;}
+ .workspace-header .field-heading{display:none;}
+ .workspace-header .field-controls{grid-column:1;grid-row:1;}
+ .workspace-header .workspace-actions{grid-column:2;grid-row:1;}
+ .marker-panel{left:auto;right:0;top:0;bottom:0;width:min(320px,52%);height:100%;border-radius:.6rem 0 0 .6rem;}
+ .marker-panel.sheet-expanded{width:min(420px,72%);height:100%;}
+}
+@media (max-width:359px){
+ .map-tools .icon-action span{display:none;}
+ .map-tools .icon-action svg{width:18px;height:18px;}
+ .map-tools .tool-group,.map-tools .panel-quick-tools{flex:1;}
+ .coordinate-value{font-size:.66rem;}
+ .map-scale{font-size:.58rem;}
+ .field-map .coordinate-strip .icon-action{min-width:36px;}
+}
 </style>
