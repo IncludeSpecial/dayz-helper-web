@@ -619,6 +619,9 @@ const expandedMap = ref(false)
 const immersive = computed(()=>fullscreen.value || expandedMap.value)
 const schematicContext = ref(true)
 const mapElement = ref<HTMLDivElement | null>(null)
+const workspaceReady = ref(false)
+const workspaceInitController = new AbortController()
+const router = useRouter()
 const markerLabel = ref('')
 const editingMarker = ref<string | null>(null)
 const routeWorkspace = ref(blankRoutes())
@@ -1817,7 +1820,7 @@ function persistWorkspace() {
 }
 
 function restoreWorkspace() {
-  initialView = parseSharedView(new URLSearchParams(window.location.search))
+  initialView = parseSharedView(new URL(router.currentRoute.value.fullPath, window.location.origin).searchParams)
   try {
     const saved = JSON.parse(localStorage.getItem('dayz-map-workspace-v1') ?? 'null')
     if (isTerrainId(saved?.region)) terrainId.value = saved.region
@@ -3010,7 +3013,9 @@ watch(tool,drawReferences)
 watch(enabledCategories,drawObjects,{deep:true})
 watch(baseCategories,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-layers:'+terrainId.value,JSON.stringify(baseCategories.value))}catch{/* optional */}},{deep:true})
 
-onMounted(() => {
+// Nuxt 4 temporarily uses the prerendered payload route while hydrating,
+// then restores the requested query. Read shared state after that restoration.
+onNuxtReady(() => {
   restoreWorkspace()
   restoreNaturalPreferences()
   restoreClusters()
@@ -3022,11 +3027,13 @@ onMounted(() => {
   panelOpen.value = window.innerWidth >= 880
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('keydown',onMapEscape)
-})
+  workspaceReady.value = true
+}, { signal: workspaceInitController.signal })
 
-watch(mapElement, element => {
-  // Nuxt's client component may render its real template after onMounted.
-  if (!element || map) return
+watch([mapElement, workspaceReady], ([element, ready]) => {
+  // Nuxt 4 may expose the template ref before onMounted. Wait for both the
+  // actual map element and restored shared/local state before constructing it.
+  if (!ready || !element || map) return
   canFullscreen.value = Boolean(document.fullscreenEnabled && mapFrame.value?.requestFullscreen)
   map = L.map(element, {
     crs: L.CRS.Simple,
@@ -3103,6 +3110,7 @@ watch(mapElement, element => {
   }
 }, { flush: 'post' })
 onBeforeUnmount(() => {
+  workspaceInitController.abort()
   activeRequest++
   request?.abort()
   stopViewport()
