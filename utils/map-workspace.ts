@@ -16,9 +16,9 @@ export const publicPoiIds = [
 ] as const
 export type PublicMapLayer = typeof publicCeLayers[number] | typeof publicReferenceLayers[number] |
   typeof publicNaturalLayers[number] | `poi:${typeof publicPoiIds[number]}` |
-  'exact-vegetation' | 'building-bounds' | 'estimated-y' | 'tier' | 'labels:spawn' | 'loot-extents' | 'origins:ce' | 'roads:raster-pilot'
+  'exact-vegetation' | 'building-bounds' | 'estimated-y' | 'tier' | 'labels:spawn' | 'loot-extents' | 'origins:ce' | 'roads:raster-pilot' | 'seasonal:christmas-2026'
 const PUBLIC_MAP_LAYERS: readonly PublicMapLayer[] = [
-  ...publicCeLayers, 'exact-vegetation', 'building-bounds', 'estimated-y', 'tier', 'labels:spawn', 'loot-extents', 'origins:ce', 'roads:raster-pilot',
+  ...publicCeLayers, 'exact-vegetation', 'building-bounds', 'estimated-y', 'tier', 'labels:spawn', 'loot-extents', 'origins:ce', 'roads:raster-pilot', 'seasonal:christmas-2026',
   ...publicReferenceLayers, ...publicNaturalLayers, ...publicPoiIds.map(id => `poi:${id}` as const),
 ]
 const layerSet = new Set<string>(PUBLIC_MAP_LAYERS)
@@ -26,7 +26,7 @@ export function isPublicMapLayer(value: unknown): value is PublicMapLayer {
   return typeof value === 'string' && layerSet.has(value)
 }
 export function isPublicMapLayerForTerrain(value: unknown, region: TerrainId): value is PublicMapLayer {
-  return isPublicMapLayer(value) && (region === 'chernarus' || (value !== 'loot-extents' && value !== 'origins:ce' && value !== 'roads:raster-pilot'))
+  return isPublicMapLayer(value) && (value !== 'seasonal:christmas-2026' || region === 'sakhal' || region === 'nasdara') && (region === 'chernarus' || (value !== 'loot-extents' && value !== 'origins:ce' && value !== 'roads:raster-pilot'))
 }
 export function normalizePublicMapLayers(values: readonly unknown[], region?: TerrainId): PublicMapLayer[] {
   const valid = new Set(values.filter((value): value is PublicMapLayer => region === undefined ? isPublicMapLayer(value) : isPublicMapLayerForTerrain(value, region)))
