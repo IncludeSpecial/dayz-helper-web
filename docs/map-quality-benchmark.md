@@ -74,3 +74,15 @@ The search ranking, nearest services from a fixed named spawn-area anchor,
 and returning from zoomed detail to the verified compact overview improve
 map usage but not its geometry. See `chernarus-quick-search.md` and
 `map-loading-performance.md`.
+
+## 2027-01-01: Nasdara overview and personal marker backups
+
+No new licensed geometric source: official CE and DayZ-Misc HEADs remain
+the pinned revisions. Real #15 production versus candidate Chromium
+at the original X13575/Z6480 zoom 0 geometry-only link still produces
+identical map-only PNGs at both 320×700 and 390×844 (same 312×378.75 /
+382×536.875 CSS px, 1 m/CSS px, SHA-256
+`fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d395ee889e` and
+`db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`).
+The Nasdara basic overview and exact fractional personal marker/backup
+handling are functional improvements, not map resolution or geometry.

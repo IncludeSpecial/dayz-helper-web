@@ -98,13 +98,18 @@ export function buildSharedViewUrl(base: string, view: SharedMapView): string {
   return url.toString()
 }
 
-export const markerFileLimit = 256 * 1024
+// A valid v1 export may contain 1,000 labels of up to 80 UTF-16 code
+// units. JSON escaping takes at most six bytes per unit, even before
+// coordinates and indentation. The 1 MiB cap covers all such exports,
+// while bounding reads and JSON parsing (same limit as route backups).
+export const markerFileLimit = 1024 * 1024
+export const markerFileLimitMessage = 'Файл меток превышает 1 МБ.'
 export function encodeMarkerFile(region: TerrainId, markers: PersonalMarker[]): string {
   return JSON.stringify({ format: 'dayz-helper-markers', version: 1, region, markers: markers.map(({ label, x, y }) => ({ label, x, z: y })) }, null, 2)
 }
 
 export function decodeMarkerFile(raw: string, region: TerrainId): Array<{ label: string; x: number; z: number }> {
-  if (raw.length > markerFileLimit) throw new Error('Файл превышает 256 КБ.')
+  if (raw.length > markerFileLimit || new TextEncoder().encode(raw).byteLength > markerFileLimit) throw new Error(markerFileLimitMessage)
   let parsed
   try { parsed = JSON.parse(raw) } catch { throw new Error('Файл меток не является корректным JSON.') }
   if (!parsed || parsed.format !== 'dayz-helper-markers' || parsed.version !== 1 || !Array.isArray(parsed.markers) || parsed.markers.length > 1000) throw new Error('Нужен файл личных меток DayZ Helper версии 1.')

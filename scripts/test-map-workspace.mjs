@@ -7,7 +7,7 @@ import ts from 'typescript'
 const url = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
 const compile = async path => ts.transpileModule(await readFile(new URL('../utils/' + path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
 const version = url(await compile('dayz-version.ts'))
-const { parseSharedView, buildSharedViewUrl, parsePublicMapLayers, normalizePublicMapLayers, isPublicMapLayer, chernarusCartographicLayers, chernarusNeutralCartographicLayers, isMapModeForTerrain, isPublicMapLayerForTerrain } =
+const { parseSharedView, buildSharedViewUrl, parsePublicMapLayers, normalizePublicMapLayers, isPublicMapLayer, chernarusCartographicLayers, chernarusNeutralCartographicLayers, isMapModeForTerrain, isPublicMapLayerForTerrain, encodeMarkerFile, decodeMarkerFile, markerFileLimit, markerFileLimitMessage } =
   await import(url((await compile('map-workspace.ts')).replace("'./dayz-version'", JSON.stringify(version))))
 const base = 'https://team.ne-nas.ru/map'
 const view = { region: 'chernarus', mode: 'schematic', x: 1234.5, z: 5789, zoom: -2.5 }
@@ -140,4 +140,54 @@ test('Christmas standard examples have separate region-restricted share flag and
   assert.deepEqual(parseSharedView(params({region,layers:flag+',poi:water'})),{...view,region})
   assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region,layers:[flag,explicit]})).searchParams),{...view,region,layers:[explicit]})
  }
+})
+
+test('v1 marker backups round trip exact fractions and exclude internal IDs', () => {
+ const marks=[{id:'secret-marker',label:'Солнечный',x:13481.7,y:6116.1},{id:'other',label:'edge',x:0,y:15360}]
+ const raw=encodeMarkerFile('chernarus',marks)
+ assert.ok(!raw.includes('secret-marker'))
+ assert.deepEqual(decodeMarkerFile(raw,'chernarus'),marks.map(({label,x,y})=>({label,x,z:y})))
+ const old='{"format":"dayz-helper-markers","version":1,"region":"chernarus","markers":[{"label":" old ","x":1,"z":2}]}'
+ assert.deepEqual(decodeMarkerFile(old,'chernarus'),[{label:'old',x:1,z:2}])
+})
+
+test('old 256 KiB cap rejected valid Unicode self-export; full v1 schema fits shared UTF-8 limit', () => {
+ const marks=Array.from({length:1000},(_,i)=>({id:String(i),label:'地点'.repeat(38)+String(i).padStart(4,'0'),x:13500+i%100,y:6400+Math.floor(i/100)}))
+ const raw=encodeMarkerFile('chernarus',marks)
+ assert.equal(Buffer.byteLength(raw,'utf8'),298097)
+ assert.ok(Buffer.byteLength(raw)>256*1024)
+ assert.ok(Buffer.byteLength(raw)<markerFileLimit)
+ assert.deepEqual(decodeMarkerFile(raw,'chernarus'),marks.map(({label,x,y})=>({label,x,z:y})))
+ // Each control-code unit needs six ASCII bytes in JSON escaping.
+ // Exercise maximal label escaping and long finite decimal representations.
+ const worst=Array.from({length:1000},(_,i)=>({id:String(i),label:'\u0001'.repeat(80),x:0.00000010000000000000002,y:0.00000010000000000000002+i/10}))
+ const escaped=encodeMarkerFile('chernarus',worst)
+ assert.ok(Buffer.byteLength(escaped)>500*1024)
+ assert.ok(Buffer.byteLength(escaped)<markerFileLimit)
+ assert.deepEqual(decodeMarkerFile(escaped,'chernarus'),worst.map(({label,x,y})=>({label,x,z:y})))
+})
+
+test('marker byte limit is bounded by UTF-8 rather than JavaScript character count', () => {
+ const valid=encodeMarkerFile('chernarus',[{id:'a',label:'ok',x:1,y:2}])
+ const exact=valid+' '.repeat(markerFileLimit-Buffer.byteLength(valid))
+ assert.deepEqual(decodeMarkerFile(exact,'chernarus'),[{label:'ok',x:1,z:2}])
+ assert.throws(()=>decodeMarkerFile(exact+' ','chernarus'),{message:markerFileLimitMessage})
+ // Extra JSON fields were always allowed. Construct a valid file whose text
+ // has <1 MiB UTF-16 units but whose actual UTF-8 file exceeds 1 MiB.
+ const overBytes=JSON.stringify({...JSON.parse(valid),padding:'地'.repeat(Math.ceil(markerFileLimit/3))})
+ assert.ok(overBytes.length<markerFileLimit && Buffer.byteLength(overBytes)>markerFileLimit)
+ assert.throws(()=>decodeMarkerFile(overBytes,'chernarus'),{message:markerFileLimitMessage})
+})
+
+test('marker v1 validation stays strict for invalid fields, out-of-bounds, region and count', () => {
+ const valid={label:'ok',x:1,z:2}
+ const file=(markers,region='chernarus',version=1)=>JSON.stringify({format:'dayz-helper-markers',version,region,markers})
+ for(const mark of [null,{...valid,label:' '.repeat(3)},{...valid,label:'a'.repeat(81)},{...valid,label:123},{...valid,x:-.01},{...valid,z:15360.01},{...valid,x:'1'},{...valid,z:null},{...valid,x:Infinity}]) {
+  assert.throws(()=>decodeMarkerFile(file([valid,mark]),'chernarus'),/неверным названием или координатами/)
+ }
+ assert.throws(()=>decodeMarkerFile(file([valid],'livonia'),'chernarus'),/другого региона/)
+ assert.throws(()=>decodeMarkerFile(file([valid],'chernarus',2),'chernarus'),/версии 1/)
+ assert.throws(()=>decodeMarkerFile(file(Array(1001).fill(valid)),'chernarus'),/версии 1/)
+ assert.throws(()=>decodeMarkerFile('not JSON','chernarus'),/корректным JSON/)
+ assert.throws(()=>decodeMarkerFile(file([valid]).replace('"x":1','"x":1e309'),'chernarus'),/координатами/)
 })
