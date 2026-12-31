@@ -123,3 +123,21 @@ test('Chernarus Usage shares one exact independent class only; zero flags and ot
  assert.deepEqual(normalizePublicMapLayers(['usage:Coast','usage:Military','ce:rail'],'chernarus'),['ce:rail','usage:Military'])
  assert.deepEqual(normalizePublicMapLayers(['usage:Coast','ce:rail'],'sakhal'),['ce:rail'])
 })
+
+test('Christmas standard examples have separate region-restricted share flag and never affect defaults',()=>{
+ const flag='seasonal:christmas-2026-baseline',explicit='seasonal:christmas-2026'
+ assert.equal(chernarusCartographicLayers.includes(flag),false)
+ assert.equal(chernarusNeutralCartographicLayers.includes(flag),false)
+ for(const region of ['chernarus','livonia']){
+  const example={...view,region,layers:[flag]}
+  assert.ok(isPublicMapLayerForTerrain(flag,region))
+  assert.equal(isPublicMapLayerForTerrain(explicit,region),false)
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,example)).searchParams),example)
+  assert.deepEqual(parseSharedView(params({region,layers:flag+','+explicit})),{...view,region})
+ }
+ for(const region of ['sakhal','nasdara']){
+  assert.equal(isPublicMapLayerForTerrain(flag,region),false)
+  assert.deepEqual(parseSharedView(params({region,layers:flag+',poi:water'})),{...view,region})
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region,layers:[flag,explicit]})).searchParams),{...view,region,layers:[explicit]})
+ }
+})

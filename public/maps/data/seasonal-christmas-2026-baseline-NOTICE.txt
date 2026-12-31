@@ -1,0 +1,38 @@
+DayZ Helper — Christmas 2026 standard mission examples
+© Bohemia Interactive a.s. — ADPL-SA (non-commercial, attribution, share-alike)
+Source revision: 7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+Source: https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+License: https://www.bohemia.net/en/licenses/arma-and-dayz-public-license-share-alike-adpl-sa
+Announcement: https://dayz.com/article/general/christmas-event-2026
+Default-file documentation: https://community.bistudio.com/wiki/DayZ%3ACentral_Economy_setup_for_custom_terrains#Default_files
+
+Chernarus and Livonia STANDARD mission example coordinates, not explicit
+seasonal position-file coordinates. The two published seasonal missions
+activate StaticChristmasTree (uniform) and StaticSantaCrash (fixed), but do
+not include their own cfgeventspawns.xml at this pin. Documented terrain
+fallback does not prove that the public standard mission position files are
+identical to the installed terrain defaults or actual server configuration.
+The data does NOT establish any actual event/loot occurrence, route or
+geographic accuracy. Dec 14 2026–Jan 11 2027 dates only; exact ending hour
+not announced. The existing Sakhal/Nasdara explicit seasonal asset is separate.
+
+Pinned exact inputs:
+standard mission positions
+dayzOffline.chernarusplus/cfgeventspawns.xml
+SHA256 c90d4ff987c98094a30fc088d8050258ba3d1a82677d97b86c0b466a0af349b8
+dayzOffline.enoch/cfgeventspawns.xml
+SHA256 3d2ff517094ece47040b2c306594c0a42681de5d23a52e2b853138082ebabcad
+seasonal event definitions (not positions)
+ChristmasOffline.ChernarusPlus/db/events.xml
+SHA256 20e32689f3755e1ca65f7573da9859d5d7512036b50fbf918d75fc2e1b5e0d64
+ChristmasOffline.Enoch/db/events.xml
+SHA256 f30c81e0926526fdc914e5b63cd94f0457f57fb420b2b0b97115fba08632965d
+
+Changes: extract two matching event kinds, validate bounds and seasonal
+definition mode/active flag, retain original decimal X/Z, dedupe exact
+same-kind duplicate positions. CH 13 tree/21 sleigh; LI 17 tree/22 sleigh
+(23 raw sleigh records, duplicate X5968.4/Z8080.4). 73 unique examples.
+Reproduce: python scripts/build-seasonal-baseline-examples.py
+Exact pinned local input tree: --source-dir /path/to/ce
+Output: seasonal-christmas-2026-baseline.json SHA256
+03d67eaa7cd91a013be8e6f5c431fc7cfd7660983c9489bb0f5156d1b7394d67

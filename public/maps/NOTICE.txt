@@ -301,3 +301,14 @@ ADPL-SA. Twelve separate nonzero Usage bits exported as exact transparent
 including overlaps. Off by default; display one independent class at a time.
 Usage is not terrain, building geography, actual city boundaries, or live
 loot. See /maps/CE-USAGE-NOTICE.txt for source hashes, license and method.
+
+Christmas 2026 — separate standard mission examples in Chernarus/Livonia:
+  /maps/data/seasonal-christmas-2026-baseline-NOTICE.txt
+  ADPL-SA / Bohemia Interactive CE source pinned revision.
+  Not explicit seasonal coordinates or verified server positions.
+
+Chernarus compact overview: /maps/data/chernarus-overview-v1.json.
+ADPL-SA, derived from the exact published Chernarus points from Bohemia Interactive CE
+revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f; retains original source indexes,
+coordinates, radii, and all global category/Tier metadata for seven basic categories.
+The subset is not a full point index or a new survey; see docs/map-loading-performance.md.
