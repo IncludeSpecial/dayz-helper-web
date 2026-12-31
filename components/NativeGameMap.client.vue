@@ -578,10 +578,10 @@
           </label>
           <div class="coords">
             <label>X
-              <input v-model.number="markerX" type="number" min="0" :max="terrain.size" required />
+              <input v-model.number="markerX" type="number" step="any" min="0" :max="terrain.size" required />
             </label>
             <label>Z
-              <input v-model.number="markerZ" type="number" min="0" :max="terrain.size" required />
+              <input v-model.number="markerZ" type="number" step="any" min="0" :max="terrain.size" required />
             </label>
           </div>
           <button type="submit" class="field-primary">{{ editingMarker ? "Сохранить метку" : "Добавить метку" }}</button>
@@ -675,8 +675,8 @@ import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from 
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
 import { ceUsageChoices, ceUsageMaskUrl } from '~/utils/map-usage'
-import { CH_OVERVIEW_URL, categoriesCoveredByOverview, parseChernarusOverview, type ChernarusOverview } from '~/utils/map-overview'
-import { isPublicUsageLayer, type PublicUsageLayer, buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, isMapModeForTerrain, encodeMarkerFile, decodeMarkerFile, markerFileLimit, chernarusCartographicLayers, chernarusNeutralCartographicLayers, normalizePublicMapLayers, type PublicMapLayer, type SharedMapView, type MapMode } from '~/utils/map-workspace'
+import { overviewUrl, isOverviewRegion, categoriesCoveredByOverview, parseRegionalOverview, type RegionalOverview } from '~/utils/map-overview'
+import { isPublicUsageLayer, type PublicUsageLayer, buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, isMapModeForTerrain, encodeMarkerFile, decodeMarkerFile, markerFileLimit, markerFileLimitMessage, chernarusCartographicLayers, chernarusNeutralCartographicLayers, normalizePublicMapLayers, type PublicMapLayer, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
 const layerOverride=ref<PublicMapLayer[]|null>(null)
 const layerOverrideReason=ref<'cartographic'|'shared'|null>(null)
@@ -802,11 +802,11 @@ const fullLoading = ref(false)
 const fullError = ref(false)
 const vectorRegion = shallowRef<VectorRegion | null>(null)
 const vectorMode = computed(() => !!vectorRegion.value && !fullDataReady.value)
-const pointOverview = shallowRef<ChernarusOverview|null>(null)
+const pointOverview = shallowRef<RegionalOverview|null>(null)
 // The verified basic overview survives successful shard promotion within this
 // same regional session. It is not a full point index or a compatibility hash.
-let retainedOverview:ChernarusOverview|null=null
-const overviewMode = computed(()=>terrainId.value==='chernarus' && pointOverview.value!==null && !fullDataReady.value)
+let retainedOverview:RegionalOverview|null=null
+const overviewMode = computed(()=>pointOverview.value?.region===terrainId.value && !fullDataReady.value)
 let overviewPromotionId=-1
 const viewportPoints = shallowRef<VectorPoint[]>([])
 const viewportError = ref(false)
@@ -2026,9 +2026,9 @@ const activeLegend = computed(() => {
     : enabledCategories.value)
   return data.value.categories.filter(category => ids.has(category.id))
 })
-// All categories retain their global metadata/counts. Only these seven basic
+// All categories retain their global metadata/counts. Only the regional basic
 // categories are fully represented in the overview point array.
-const overviewCoverageComplete=computed(()=>categoriesCoveredByOverview(activeLegend.value.map(category=>category.id)))
+const overviewCoverageComplete=computed(()=>categoriesCoveredByOverview(activeLegend.value.map(category=>category.id),terrainId.value))
 const overviewNeedsMore=computed(()=>overviewMode.value&&(!overviewCoverageComplete.value||mapZoom.value>=-3))
 const objectMatches = computed(() => fullDataReady.value&&!quickSearchActive.value
   ? findObjectMatches(data.value.points, objectQuery.value, new Map(data.value.categories.map(category=>[category.id,category.label]))) : [])
@@ -2238,7 +2238,7 @@ async function importMarkers(event: Event) {
   if (!file) return
   const region = terrainId.value
   try {
-    if (file.size > markerFileLimit) throw new Error('Файл превышает 256 КБ.')
+    if (file.size > markerFileLimit) throw new Error(markerFileLimitMessage)
     const imported = decodeMarkerFile(await file.text(), region)
     if (terrainId.value !== region) throw new Error('Регион изменился. Повторите импорт.')
     const markers = personal.value.markers
@@ -2299,11 +2299,12 @@ async function vectorManifest() {
 }
 
 function canStartOverview(){
-  if(terrainId.value!=='chernarus')return false
-  if(layerOverride.value!==null)return categoriesCoveredByOverview(overridden('poi:'))
+  const region=terrainId.value
+  if(!isOverviewRegion(region))return false
+  if(layerOverride.value!==null)return categoriesCoveredByOverview(overridden('poi:'),region)
   try {
-    const saved=JSON.parse(localStorage.getItem('dayz-map-layers:chernarus')??'null')
-    if(Array.isArray(saved))return categoriesCoveredByOverview(saved.filter(id=>typeof id==='string'))
+    const saved=JSON.parse(localStorage.getItem('dayz-map-layers:'+region)??'null')
+    if(Array.isArray(saved))return categoriesCoveredByOverview(saved.filter(id=>typeof id==='string'),region)
   } catch { /* Optional saved preferences */ }
   return true
 }
@@ -2317,12 +2318,12 @@ async function promoteOverview(){
   overviewPromotionId=id
   try {
     let spec:VectorRegion|null=null
-    try { spec=parseVectorRegion(await vectorManifest(),'chernarus',terrain.value.size) }
+    try { spec=parseVectorRegion(await vectorManifest(),overview.region,overview.worldSize) }
     catch { /* Full regional file fallback. */ }
-    if(id!==activeRequest||terrainId.value!=='chernarus'||pointOverview.value!==overview||fullDataReady.value||fullLoading.value||!map||map.getZoom()<-3)return
+    if(id!==activeRequest||terrainId.value!==overview.region||pointOverview.value!==overview||fullDataReady.value||fullLoading.value||!map||map.getZoom()<-3)return
     if(!overviewCoverageComplete.value||!spec||spec.revision!==overview.revision||spec.pointDataSha256!==overview.pointDataSha256||spec.pointCount!==overview.pointCount){await ensureFullData();return}
     const tier=spec.tierOverlay as MapData['tierOverlay']
-    const tierOverlay=tier?.url==='/maps/data/chernarus-tiers.webp'&&Array.isArray(tier.legend)?tier:undefined
+    const tierOverlay=tier?.url==='/maps/data/'+overview.region+'-tiers.webp'&&Array.isArray(tier.legend)?tier:undefined
     vectorRegion.value=spec
     // Keep already verified basic points visible until the new viewport
     // response succeeds. That response replaces them atomically.
@@ -2347,7 +2348,7 @@ function refreshOverviewCoverage(){
 }
 function retryOverviewCoverage(){fullError.value=false;viewportError.value=false;stopViewport();refreshOverviewCoverage()}
 
-// Only a basic Chernarus session that actually loaded the overview can
+// Only a regional basic session that actually loaded the overview can
 // demote. Explicit full-data escalation (including shard fallback) retires
 // the retained subset, and detail-first links preserve their old behavior.
 function restorePointOverview():boolean {
@@ -2491,14 +2492,14 @@ async function loadData() {
     applyRegionMetadata(cached.data)
     return
   }
-  // At overview zoom, all basic Chernarus points fit in a small independent
+  // At overview zoom, all basic points in supported regions fit in a small independent
   // source-bound asset. Explicit saved non-basic choices take the full path.
-  if(map&&map.getZoom()<-3&&canStartOverview()){
+  if(map&&map.getZoom()<-3&&isOverviewRegion(region)&&canStartOverview()){
     const controller=new AbortController();request=controller
     try {
-      const response=await fetch(CH_OVERVIEW_URL,{signal:controller.signal})
+      const response=await fetch(overviewUrl(region)!,{signal:controller.signal})
       if(!response.ok)throw new Error('Overview unavailable')
-      const subset=parseChernarusOverview(await response.json())
+      const subset=parseRegionalOverview(await response.json(),region)
       if(id!==activeRequest||terrainId.value!==region||controller.signal.aborted||fullDataReady.value)return
       retainedOverview=subset
       pointOverview.value=subset

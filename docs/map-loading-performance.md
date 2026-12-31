@@ -31,3 +31,54 @@ restored overview. Persistent profiles with an active service worker passed
 two round trips at both dimensions, retaining camera and stored personal
 marker/route/preference bytes. This avoids the measured full-file transfer
 for the tested path, not every map interaction.
+
+## Nasdara compact overview pilot (2027-01-01)
+
+The original Nasdara full point asset contains 26,717 configured CE source
+records in 2,067,351 raw bytes (SHA-256
+`c61e32e8633ce2f2bcacdfdfeb3500139149942fa6eda19b4b236c7bddbdc7b9`).
+The separate 57,965-byte source-bound subset contains all 522 original
+points in the five basic categories present in that regional file: medicine
+177, police 264, fire 11, fuel 29 and landmarks 41. It retains original
+source indexes/coordinates/radii and complete global category/Tier metadata;
+source index categories not supplied (e.g. pumps, contamination) imply
+nothing about actual objects in the game. Non-drinking water infrastructure
+is not substituted. The Chernarus v1 URL and bytes remain unchanged;
+Livonia and Sakhal continue their prior behavior. ADPL-SA, Bohemia
+Interactive CE revision `7d5a0298ed1382d36e1d95c86f4b88b981961a5f`.
+Nasdara subset SHA-256
+`b66e1397e407bb2cf26df91b1a100bac521616945edb93178d5b901b8eb1d375`.
+Reproduce: `node scripts/build-overview-nasdara.mjs --check`;
+`node --test scripts/test-map-overview-nasdara.mjs`.
+
+Actual #15 production fresh cache-disabled Chromium baseline, service worker
+blocked, 320×700 and 390×844: direct whole-map schematic Nasdara X8192/Z8192
+zoom −6 (64 m/CSS px), and first in-app switch from default cold Chernarus to
+Nasdara: all four cases fetched the full file once, with ResourceTiming
+231,214 encoded bytes, 231,514 transfer bytes, 2,067,351 decoded bytes. The
+15/15 direct and 15/16 switch visible icons, exact composed labels/classes and
+transforms, camera and viewport dimensions were captured separately. This
+is the point file only, not whole-site payload or actual phone latency.
+The candidate deliberately keeps the full-file/compatibility, direct detailed
+link and escalation/fallback behavior, while basic overview/detailed browsing
+retains an already verified subset across zoom-out, without extra full fetch.
+Browser script `scripts/browser-map-overview-nasdara.py` compares exact
+icon/camera composition against full-file fallback, tests repeated detail
+browsing, worker profiles, delayed responses and explicit escalation.
+Encoded candidate transfer must be measured separately on the actual
+deployed origin.
+
+Independent candidate real Chromium against the captured production #15
+baseline (same two dimensions, direct and switch paths): all four exact
+sorted DOM icon compositions (labels, text, classes and position transforms)
+and camera/scale/map dimensions match; 15/15 direct and 15/16 switched
+icons. Each path loaded the new overview exactly once and never the
+full point file. Raw 57,965 and uncompressed local resource transfer
+58,265 bytes; production compressed size will be checked separately.
+The separate integrated regression also confirmed same-origin malformed
+overview fallback equivalence, two successful detail round trips in ordinary
+and persistent active service-worker profiles at both mobile sizes (camera
+and local state retained); explicit full/nonbasic/compatibility escalation
+and failed retry, saved nonbasic direct bypass, detail-first shard entry,
+late overview after region switch and uncached detail shard cancellation
+all passed. No source-specific full hash is assigned to the subset.
