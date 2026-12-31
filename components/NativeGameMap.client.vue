@@ -132,7 +132,10 @@
               <p v-if="objectQuery.length>=2 && quickStatus==='loading'" class="field-note" role="status">Загружаем быстрый индекс…</p>
               <p v-else-if="objectQuery.length>=2 && quickStatus==='error'" class="field-note" role="status">Быстрый индекс недоступен. <button type="button" @click="loadQuickSearch">Повторить</button></p>
               <div v-else-if="objectQuery.length>=2 && quickStatus==='ready'" class="quick-result-groups">
-                <p v-if="!quickGroups.length" class="field-note">Ничего не найдено в быстром индексе. Попробуйте «Все объекты».</p>
+                <div v-if="!quickGroups.length" class="quick-empty">
+                  <p class="field-note">Ничего не найдено в быстром индексе.</p>
+                  <button type="button" class="field-primary" @click="searchAllObjects">Искать по всем объектам</button>
+                </div>
                 <template v-else>
                   <p class="field-note">Прямая дистанция от центра карты (не положение игрока).</p>
                   <section v-for="group in quickGroups" :key="group.kind" :data-search-group="group.kind">
@@ -154,15 +157,20 @@
               <p v-if="(vectorMode || overviewMode) && !fullDataReady" class="field-note">Поиск по всему региону загружает полный индекс объектов.</p>
               <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
               <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
-              <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
-                <li v-for="(point, index) in objectResults" :key="index">
-                  <button type="button" class="marker-focus" @click="focusObject(point)">
-                    <strong>{{ point.displayLabel??point.label }}</strong>
-                    <span>{{ categoryById.get(point.category)?.label }} · X {{ Math.round(point.x) }} · Z {{ Math.round(point.z) }}</span>
-                  </button>
-                </li>
-                <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
-              </ul>
+              <template v-if="objectQuery.length >= 2 && fullDataReady">
+                <p class="field-note">Сначала точность совпадения, затем прямая дистанция от центра карты (не положение игрока). Настроенные точки CE, не гарантия наличия ресурсов, транспорта или события.</p>
+                <p v-if="objectMatches.length > objectResults.length" class="field-note">Показано {{ objectResults.length }} из {{ objectMatches.length }} совпадений.</p>
+                <ul class="object-results">
+                  <li v-for="hit in objectResults" :key="hit.sourceIndex">
+                    <button type="button" class="marker-focus" @click="focusObject(hit.point)">
+                      <strong>{{ hit.point.displayLabel??hit.point.label }}</strong>
+                      <span>{{ categoryById.get(hit.point.category)?.label }}</span>
+                      <span>X {{ hit.point.x }} · Z {{ hit.point.z }} · {{ Math.round(hit.distance) }} м</span>
+                    </button>
+                  </li>
+                  <li v-if="!objectResults.length" class="field-note">Ничего не найдено.</li>
+                </ul>
+              </template>
             </template>
             </template>
         <form @submit.prevent="goToCoordinates" class="marker-form">
@@ -648,7 +656,8 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch 
 import * as L from 'leaflet'
 import { LocateFixed,Share2,Maximize2,Minimize2,Search,Layers3,MousePointer2,Route as RouteIcon,Circle as CircleIcon,Copy,Info,X as XIcon,ChevronUp,ChevronDown } from 'lucide-vue-next'
 import 'leaflet/dist/leaflet.css'
-import { createQuickSearchLoader,findQuickSearchHits,isQuickSearchRegion,quickSearchHasAreas,quickSearchGroupLabel,quickSearchDescription,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
+import { createQuickSearchLoader,findQuickSearchHits,findNearestQuickServices,isQuickSearchRegion,quickSearchHasAreas,quickSearchGroupLabel,quickSearchDescription,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
+import { findObjectMatches,rankObjectMatches } from '~/utils/map-object-search'
 import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
 import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
@@ -794,6 +803,9 @@ const fullError = ref(false)
 const vectorRegion = shallowRef<VectorRegion | null>(null)
 const vectorMode = computed(() => !!vectorRegion.value && !fullDataReady.value)
 const pointOverview = shallowRef<ChernarusOverview|null>(null)
+// The verified basic overview survives successful shard promotion within this
+// same regional session. It is not a full point index or a compatibility hash.
+let retainedOverview:ChernarusOverview|null=null
 const overviewMode = computed(()=>terrainId.value==='chernarus' && pointOverview.value!==null && !fullDataReady.value)
 let overviewPromotionId=-1
 const viewportPoints = shallowRef<VectorPoint[]>([])
@@ -1977,6 +1989,10 @@ watch(enabledReferences,loadReferences,{deep:true})
 const objectQuery = ref('')
 const searchScope=ref<'quick'|'full'>('quick')
 const quickSearchActive=computed(()=>isQuickSearchRegion(terrainId.value)&&searchScope.value==='quick')
+function searchAllObjects(){
+ searchScope.value='full'
+ nextTick(()=>objectSearchInput.value?.focus({preventScroll:true}))
+}
 const quickIndex=shallowRef<QuickSearchIndex|null>(null)
 const quickStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
 const quickLoader=createQuickSearchLoader()
@@ -2014,11 +2030,9 @@ const activeLegend = computed(() => {
 // categories are fully represented in the overview point array.
 const overviewCoverageComplete=computed(()=>categoriesCoveredByOverview(activeLegend.value.map(category=>category.id)))
 const overviewNeedsMore=computed(()=>overviewMode.value&&(!overviewCoverageComplete.value||mapZoom.value>=-3))
-const objectResults = computed(() => {
-  const q = objectQuery.value.trim().toLocaleLowerCase('ru-RU')
-  if (q.length < 2) return []
-  return data.value.points.filter(point => [point.label, point.displayLabel, point.eventGroup, point.detail, categoryById.value.get(point.category)?.label].some(text => text?.toLocaleLowerCase('ru-RU').includes(q))).slice(0, 35)
-})
+const objectMatches = computed(() => fullDataReady.value&&!quickSearchActive.value
+  ? findObjectMatches(data.value.points, objectQuery.value, new Map(data.value.categories.map(category=>[category.id,category.label]))) : [])
+const objectResults = computed(() => rankObjectMatches(objectMatches.value, centerCoordinates.value))
 const coordinateInput = ref('')
 const displayCoordinates=ref({x:0,z:0})
 const centerCoordinates=ref({x:0,z:0})
@@ -2333,6 +2347,25 @@ function refreshOverviewCoverage(){
 }
 function retryOverviewCoverage(){fullError.value=false;viewportError.value=false;stopViewport();refreshOverviewCoverage()}
 
+// Only a basic Chernarus session that actually loaded the overview can
+// demote. Explicit full-data escalation (including shard fallback) retires
+// the retained subset, and detail-first links preserve their old behavior.
+function restorePointOverview():boolean {
+  const overview=retainedOverview
+  if(!overview||terrainId.value!==overview.region||!map||map.getZoom()>=-3||!vectorMode.value||
+    fullLoading.value||fullError.value||!overviewCoverageComplete.value)return false
+  stopViewport()
+  vectorRegion.value=null
+  pointOverview.value=overview
+  viewportPoints.value=overview.points
+  viewportError.value=false
+  // Return the original verified metadata as well as the points. Layer
+  // preferences and full-file readiness/hash are not part of this transition.
+  data.value={revision:overview.revision,categories:overview.categories,points:[],tierOverlay:overview.tierOverlay}
+  drawTiers()
+  return true
+}
+
 function stopViewport() {
   viewportRequestId++
   viewportRequest?.abort()
@@ -2373,6 +2406,9 @@ async function ensureFullData(): Promise<boolean> {
   if (fullDataReady.value) return true
   const id = activeRequest, region = terrainId.value
   if (fullPromise && fullPromiseId === id) return fullPromise
+  // A full request is an escalation, even if it fails. Never silently demote
+  // during or after an explicit search/compatibility/coverage fallback.
+  retainedOverview=null
   fullLoading.value = true
   fullError.value = false
   request?.abort()
@@ -2430,6 +2466,7 @@ async function loadData() {
   fullError.value = false
   vectorRegion.value = null
   pointOverview.value = null
+  retainedOverview=null
   overviewPromotionId=-1
   viewportPoints.value = []
   viewportError.value = false
@@ -2463,6 +2500,7 @@ async function loadData() {
       if(!response.ok)throw new Error('Overview unavailable')
       const subset=parseChernarusOverview(await response.json())
       if(id!==activeRequest||terrainId.value!==region||controller.signal.aborted||fullDataReady.value)return
+      retainedOverview=subset
       pointOverview.value=subset
       viewportPoints.value=subset.points
       applyRegionMetadata({revision:subset.revision,categories:subset.categories,points:[],tierOverlay:subset.tierOverlay})
@@ -2506,7 +2544,7 @@ function drawTiers() {
 watch(tiersEnabled, drawTiers)
 watch(baseTier,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-tiers:'+terrainId.value,String(baseTier.value))}catch{/* optional */}})
 
-function popupText(point: MapPoint, quick?: QuickSearchHit) {
+function popupText(point: MapPoint, quick?: QuickSearchHit, nearbyOrigin?:QuickSearchHit) {
   const wrapper = document.createElement('div')
   const heading = document.createElement('strong')
   heading.textContent = quick?.title??point.displayLabel??point.label
@@ -2520,8 +2558,37 @@ function popupText(point: MapPoint, quick?: QuickSearchHit) {
   detail.textContent = point.detail ? 'Класс: ' + point.detail : 'Объект CE'
   wrapper.append(detail)
   const coords = document.createElement('div')
-  coords.textContent = 'X ' + Math.round(point.x) + ' · Z ' + Math.round(point.z)
+  const exactCoords=quick?.kind==='area'||nearbyOrigin
+  coords.textContent = 'X ' + (exactCoords?point.x:Math.round(point.x)) + ' · Z ' + (exactCoords?point.z:Math.round(point.z))
   wrapper.append(coords)
+  // Only a named quick-search anchor can expose the service actions. They use
+  // its source coordinates rather than the map centre (which can autopan).
+  const index=quickIndex.value
+  if(quick&&index&&index.region===terrainId.value){
+    const current=()=>wrapper.isConnected&&quickIndex.value===index&&terrainId.value===index.region
+    const action=(label:string,callback:()=>void)=>{
+      const element=document.createElement('button')
+      element.type='button';element.className='popup-action popup-nearby-action';element.textContent=label
+      element.addEventListener('click',()=>{if(current())callback()})
+      wrapper.append(element)
+    }
+    if(nearbyOrigin){
+      const note=document.createElement('div')
+      note.className='popup-nearby-note'
+      note.textContent='От ориентира «'+nearbyOrigin.title+'» (X '+nearbyOrigin.point.x+' · Z '+nearbyOrigin.point.z+'): '+Math.round(quick.distance)+' м по прямой. Не положение игрока.'
+      wrapper.append(note)
+      action('К району «'+nearbyOrigin.title+'»',()=>focusObject(nearbyOrigin.point,nearbyOrigin))
+    }else if(quick.kind==='area'){
+      const nearest=findNearestQuickServices(index,quick)
+      if(nearest.length){
+        const note=document.createElement('div')
+        note.className='popup-nearby-note'
+        note.textContent='По прямой от ориентира, не от игрока. Водная инфраструктура не считается колонкой.'
+        wrapper.append(note)
+        for(const hit of nearest)action((hit.kind==='water'?'Ближайшая колонка':'Ближайшая заправка')+' · '+Math.round(hit.distance)+' м',()=>focusObject(hit.point,hit,quick))
+      }
+    }
+  }
   const compat = compatibilityData.value
   if (compatibilityStatus.value === 'ready' && compat && fullDataReady.value && compat.classes[point.label]) {
     const index = data.value.points.indexOf(point)
@@ -2943,8 +3010,9 @@ function refreshMapView() {
   drawSeasonal()
   if (overviewMode.value) refreshOverviewCoverage()
   else if (vectorMode.value && !fullDataReady.value) {
-    if (mapZoom.value < -3) ensureFullData()
-    else loadViewport()
+    if (mapZoom.value < -3) {
+      if(!restorePointOverview())void ensureFullData()
+    } else loadViewport()
   }
   if (mapMode.value === 'schematic' && schematicContext.value && tileStatus.value === 'error' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
   if (mapMode.value === 'satellite' && tileStatus.value === 'error' && overlayStatus.value === 'ready' && detailStatus.value === 'idle' && mapZoom.value >= Math.log2(1024 / terrain.value.size)) loadDetail()
@@ -3054,13 +3122,13 @@ function focusQuickObject(hit:QuickSearchHit){
   if(!isQuickSearchRegion(terrainId.value)||quickIndex.value?.region!==terrainId.value||!quickSearchActive.value)return
   focusObject(hit.point,hit)
 }
-function focusObject(point: MapPoint, quick?:QuickSearchHit) {
+function focusObject(point: MapPoint, quick?:QuickSearchHit, nearbyOrigin?:QuickSearchHit) {
   if (!map || !selectionLayer || !inside(point.x, point.z)) return
   // Focus a result without overwriting the user's saved visibility while a temporary filter is active.
   if (!quick && !lootFilterActive.value && !enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
   selectionLayer.clearLayers()
   map.setView([point.z, point.x], Math.max(isVectorMap.value ? 0 : satelliteMaxZoom.value, map.getZoom()), { animate: false })
-  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point,quick)).openPopup()
+  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point,quick,nearbyOrigin)).openPopup()
   setCoordinates(Math.round(point.x), Math.round(point.z))
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
@@ -3724,6 +3792,9 @@ onBeforeUnmount(() => {
 .field-map :deep(.popup-ce-flags) { margin-top:.4rem; border-top:1px solid #b5c29a; padding-top:.35rem; font-size:.75rem; }
 .field-map :deep(.popup-ce-flags small) { display:block; margin-top:.25rem; }
 .field-map :deep(.popup-action) { display:block; margin-top:.4rem; border: 1px solid #626c51; border-radius:.35rem; padding:.45rem .6rem; color:#f0f3e7; background:#272e23; cursor:pointer; }
+.field-map :deep(.popup-nearby-note) { margin-top:.4rem; font-size:.75rem; line-height:1.35; }
+.field-map :deep(.popup-nearby-action) { min-height:44px; width:100%; text-align:left; }
+
 .marker-panel { scroll-margin-top: 90px; }
 .field-map .copy-coords { min-height: 32px; padding: .25rem .5rem; margin-left: .5rem; font-size: .75rem; }
 .layer-panel, .personal-panel { display: grid; gap: .7rem; }
@@ -3738,6 +3809,8 @@ onBeforeUnmount(() => {
 .search-scope { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:.35rem; }
 .search-scope button { min-width:0; overflow-wrap:anywhere; }
 .quick-result-groups { display:grid; gap:.65rem; }
+.quick-empty { display:grid; gap:.35rem; }
+.quick-empty button { min-height:44px; overflow-wrap:anywhere; }
 .quick-result-groups h4 { font-size:.8rem; color:#d5ddbf; margin:0; overflow-wrap:anywhere; }
 @media (min-width: 880px) {
   .map-grid:not(.panel-closed) { grid-template-columns: minmax(0,1fr) minmax(260px,310px); }

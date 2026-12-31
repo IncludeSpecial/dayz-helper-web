@@ -144,6 +144,20 @@ export function findQuickSearchHits(index:QuickSearchIndex,query:string,center:{
  }
  return groups.map(kind=>({kind,hits:hits.filter(hit=>hit.kind===kind).sort((a,b)=>a.rank-b.rank||a.distance-b.distance||a.id.localeCompare(b.id)).slice(0,perGroup)})).filter(group=>group.hits.length)
 }
+/** Find the nearest configured pump and fuel structure from an existing, named
+ * spawn-group medoid. Distances are independent of the current map centre and
+ * never imply server availability or a route. Non-potable water infrastructure
+ * is a distinct category and is intentionally excluded.
+ */
+export function findNearestQuickServices(index:QuickSearchIndex,anchor:QuickSearchEntry):QuickSearchHit[]{
+ if(!quickSearchHasAreas(index.region)||anchor.kind!=='area')return []
+ const origin=index.entries.find(entry=>entry.kind==='area'&&entry.id===anchor.id&&entry.point.x===anchor.point.x&&entry.point.z===anchor.point.z)
+ if(!origin)return []
+ return (['water','fuel'] as const).flatMap(kind=>{
+  const hit=index.entries.filter(entry=>entry.kind===kind).map(entry=>({...entry,distance:Math.hypot(entry.point.x-origin.point.x,entry.point.z-origin.point.z),rank:0})).sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id))[0]
+  return hit?[hit]:[]
+ })
+}
 /** A stale in-flight response is never returned even if the request ignores abort. */
 export function createQuickSearchLoader(fetcher:typeof fetch=fetch){
  let epoch=0,controller:AbortController|undefined,pending:Promise<QuickSearchIndex|null>|undefined,activeRegion:QuickSearchRegion|undefined

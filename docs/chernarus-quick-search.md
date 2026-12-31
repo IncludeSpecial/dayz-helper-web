@@ -27,7 +27,7 @@ file/hash. The regional quick-search companion extends these properties to the o
 The grouping distinguishes actual configured pump and fuel structures from
 water infrastructure (not drinking sources); neither resource stock nor
 event occurrence is guaranteed. Spawn-group anchors are not town centers.
-All distances are direct from the current map center, not from a player's
+Quick result distances are direct from the current map center, not from a player's
 position or a route. Result selection focuses a map location, without adding
 a saved marker or changing visibility preferences. Quick results are capped
 at five per category; explicit full search is available for other objects.
@@ -57,3 +57,34 @@ byte counts are not network or device latency measurements. Full search and
 full-index SHA-256 checked loot compatibility remain available. Unit tests:
 `node --test scripts/test-map-quick-search-regions.mjs`; browser acceptance:
 `DAYZ_BASE_URL=http://127.0.0.1:3100 DAYZ_CHROMIUM=/tmp/chromium python scripts/browser-quick-search-regions.py`.
+
+## Search refinement and nearby services (2026-12-31)
+
+The empty quick-search state now offers an explicit full-index search action,
+retaining the query. It does not automatically request the full file. Full
+search keeps all five existing text fields, ranks exact/prefix/substring
+matches (concrete fields before category labels at equal text quality), then
+straight-line distance from map center, then stable source order; the limit of
+35 is applied only afterward. The visible count states when results are capped.
+Distances are not from the player or a route. Existing configured records only,
+not live spawn/stock availability.
+
+At X13575/Z6480, the deployed #14 browser showed the first 35 source-order
+motorbike matches, with the closest of those approximately 8.73 km away;
+the nearest of all 97 configured Chernarus motorbike positions is
+X11250.6/Z5434.4 (2,549 m). The new ranking includes that record first;
+the original full/quick data and source hashes are unchanged. Tests:
+`node --test scripts/test-map-object-search.mjs`,
+`python scripts/browser-map-object-search.py`.
+
+Named quick-search medoid popups in Chernarus and Livonia also offer the
+nearest configured pump and fuel structure, independently ranked from the
+exact fixed anchor, not map center or player position. No non-drinking
+water-infrastructure substitution, live resource claim, guessed routes or
+automatic personal marker. At the Solnichniy spawn-group reference X13481.7/Z6116.1
+the configured pump X13391.9/Z6276.5 is 184 m and fuel structure
+X13369.9/Z6611.6 is 508 m away, by straight-line distance. The result popup
+shows both coordinates and the reference, with a return action. No new
+assets, files or geometry from external sources; only already shipped quick
+index data. Tests: `node --test scripts/test-map-nearby-services.mjs`,
+`python scripts/browser-map-nearby-services.py`.
