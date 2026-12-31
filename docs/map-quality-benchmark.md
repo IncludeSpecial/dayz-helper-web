@@ -59,3 +59,18 @@ A separate same-profile browser reproduction showed that leaving a shared map us
 ## 2026-12-31: loading and seasonal examples after #13
 
 No new surveyed roads, terrain, building outlines, HD raster, or vegetation coverage was established. Rechecked pinned upstream CE and DayZ-Misc heads; no change. Fixed original geometry comparison against the live #13 baseline at X13575/Z6480 zoom 0, same geometry-only layers, same panel/banner and phone viewports 320×700 (312×378.75 CSS map) and 390×844 (382×536.875 CSS map). Actual before/after screenshots again identical: 320 SHA-256 `fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d395ee889e`, 390 `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`. The improved initial overview loading is functional, not geometric; see [map-loading-performance.md](map-loading-performance.md). The optional Christmas standard mission examples have separate provenance and coordinates, not source-level improvement at Solnichniy; see [seasonal-christmas-2026.md](seasonal-christmas-2026.md). Keep this original matched-view link separate from any feature demo.
+
+## 2026-12-31: search and overview round-trip
+
+Official CE and DayZ-Misc HEADs were checked again at the existing pinned
+revisions, with no new licensed geometric source. Real fresh Chromium
+production #14 versus candidate: the same original X13575/Z6480 zoom 0,
+geometry-only layers, panels and 320×700 / 390×844 viewport sizes once again
+produce identical map-only PNGs (312×378.75 CSS px and 382×536.875 CSS px;
+SHA-256 `fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d395ee889e`
+and `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`).
+No new road, building, terrain, or HD raster, no claim of XAM parity.
+The search ranking, nearest services from a fixed named spawn-area anchor,
+and returning from zoomed detail to the verified compact overview improve
+map usage but not its geometry. See `chernarus-quick-search.md` and
+`map-loading-performance.md`.
