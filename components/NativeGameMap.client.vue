@@ -151,7 +151,7 @@
               </div>
             </template>
             <template v-else>
-              <p v-if="vectorMode && !fullDataReady" class="field-note">Загружаются объекты в видимой области; поиск по всему региону подгружает полный индекс.</p>
+              <p v-if="(vectorMode || overviewMode) && !fullDataReady" class="field-note">Поиск по всему региону загружает полный индекс объектов.</p>
               <p v-if="fullLoading && objectQuery.length >= 2" class="field-note" role="status">Загружаем полный индекс для поиска…</p>
               <p v-if="fullError && objectQuery.length >= 2" class="field-note" role="status">Полный индекс недоступен. <button type="button" @click="ensureFullData">Повторить поиск</button></p>
               <ul v-if="objectQuery.length >= 2 && fullDataReady" class="object-results">
@@ -215,7 +215,7 @@
         <span>{{ layerOverrideReason==='cartographic' ? 'Картография Черноруси (ориентировочные оси CE)' : 'Схема CE' }} · подложка {{ schematicContext ? (tileStatus === 'ready' ? 'тайлы · ' : 'растр · ') + activePixels + ' px · ' + metresPerPixel + ' м/px' : 'выключена' }}. Приближение не добавляет деталей снимка.</span>
         <button v-if="terrainId==='chernarus'" class="carto-switch" type="button" @click="setMapMode('cartographic')">Чёткая картография</button>
         <button type="button" :aria-pressed="schematicContext" @click="schematicContext=!schematicContext">{{ schematicContext ? 'Скрыть подложку' : 'Показать подложку' }}</button>
-        <span v-if="schematicContext && tileStatus==='error'">Тайлы недоступны; {{ overlayStatus === 'ready' ? 'показан резервный растр.' : 'загрузка резервной подложки.' }} <button type="button" @click="retrySchematicContext">Повторить</button></span>
+        <span v-if="schematicContext && tileStatus==='error'" class="schematic-fallback-status">Тайлы недоступны; {{ overlayStatus === 'ready' ? 'показан резервный растр.' : 'загрузка резервной подложки.' }} <button type="button" @click="retrySchematicContext">Повторить</button></span>
       </template>
     </div>
           <span v-if="rasterRoadPilotEnabled&&isVectorMap" class="axis-caption"><span class="road-pilot-sample" aria-hidden="true"></span> Охристый пунктир — местная приблизительная трассировка видимых дорожных полос по растру (7,5 м/пикс.), не сеть дорог.</span>
@@ -289,6 +289,8 @@
           <p v-if="dataStatus === 'loading'" class="field-note" role="status">Загружаем данные объектов…</p>
           <p v-else-if="dataStatus === 'error'" class="field-note" role="status">Объекты временно недоступны. Подложка и метки работают. <button type="button" @click="loadData">Повторить</button></p>
           <template v-else>
+            <p v-if="overviewMode" class="field-note" data-testid="point-overview-status">Быстрый обзор основных категорий. Дополнительные объекты загружаются по мере выбора слоёв и приближения.</p>
+            <p v-if="overviewNeedsMore" class="field-note" role="status" data-testid="point-overview-loading">{{ fullError?'Дополнительные объекты недоступны; показаны только загруженные.':'Загружаем дополнительные объекты…' }} <button v-if="fullError" type="button" @click="retryOverviewCoverage">Повторить объекты</button></p>
             <label v-if="data.tierOverlay" class="category-row">
               <input v-model="tiersEnabled" type="checkbox" />
               Зоны лута (Tier)
@@ -404,7 +406,7 @@
             <p v-else-if="buildingEnabled && buildingStatus === 'error'" class="field-note" role="status">Данные недоступны для этого региона. <button type="button" @click="retryBuildingBounds">Повторить</button></p>
             <p v-else-if="buildingEnabled && buildingStatus === 'ready'" class="field-note" role="status">{{ buildingVisible }} габаритов в области просмотра из {{ buildingData.length }} проверенных для региона.</p>
           </details>
-          <div v-if="seasonalSupported" class="natural-panel" aria-label="Рождественские события 2026">
+          <div v-if="seasonalSupported && !seasonalBaseline" class="natural-panel" aria-label="Рождественские события 2026">
             <h3>{{ seasonalArchive ? 'Архив · Рождество 2026' : 'Рождество 2026' }}</h3>
             <label class="category-row">
               <input v-model="seasonalEnabled" type="checkbox" />
@@ -415,6 +417,18 @@
             <p v-if="seasonalEnabled && seasonalStatus==='loading'" role="status" class="field-note">Загружаем сезонные точки…</p>
             <p v-else-if="seasonalEnabled && seasonalStatus==='error'" role="status" class="field-note">Сезонные точки недоступны. <button type="button" @click="loadSeasonal">Повторить</button></p>
             <p v-else-if="seasonalEnabled && seasonalStatus==='ready'" class="field-note">{{ seasonalPoints.filter(p => p.kind==='tree').length }} возможных позиций ёлок · {{ seasonalPoints.filter(p => p.kind==='sleigh').length }} позиций саней.</p>
+          </div>
+          <div v-if="seasonalBaseline" class="natural-panel" aria-label="Базовые рождественские примеры CE">
+            <h3>{{ seasonalArchive ? 'Архив · Базовые примеры CE' : 'Рождество 2026 · Базовые примеры CE' }}</h3>
+            <label class="category-row">
+              <input v-model="seasonalEnabled" type="checkbox" />
+              <span class="category-dot" style="background:#b4bdb4" aria-hidden="true"></span>
+              Примеры из стандартной миссии
+            </label>
+            <p class="field-note">🎄 Ёлки · 🛷 Сани. Координаты из опубликованной стандартной миссии CE, не из сезонного файла позиций. Не подтверждено их совпадение с данными местности или реальными позициями на сервере. Период по объявлению: 14.12.2026–11.01.2027, точное время окончания не указано. <a href="https://dayz.com/article/general/christmas-event-2026" target="_blank" rel="noopener noreferrer">Объявление</a> · <a href="/maps/data/seasonal-christmas-2026-baseline-NOTICE.txt" target="_blank" rel="noopener noreferrer">Источник и лицензия</a>.</p>
+            <p v-if="seasonalEnabled && seasonalStatus==='loading'" role="status" class="field-note">Загружаем базовые примеры CE…</p>
+            <p v-else-if="seasonalEnabled && seasonalStatus==='error'" role="status" class="field-note">Базовые примеры недоступны. <button type="button" @click="loadSeasonal">Повторить</button></p>
+            <p v-else-if="seasonalEnabled && seasonalStatus==='ready'" class="field-note">{{ seasonalPoints.filter(p => p.kind==='tree').length }} примеров ёлок · {{ seasonalPoints.filter(p => p.kind==='sleigh').length }} примеров саней. Не прогноз появления или лута.</p>
           </div>
           <div class="natural-panel" aria-label="Справочные точки разработчиков">
             <h3>Справочные точки</h3>
@@ -639,7 +653,7 @@ import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } 
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
 import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
 import { parseClusterManifest, parseClusterSummary, parseClusterDetails, visibleClusterKeys, type ClusterKind, type ClusterManifest, type ClusterSummary, type ClusterDetails, type ClusterRegion } from '~/utils/map-clusters'
-import { isSeasonalRegion, parseSeasonalPoints, seasonalDateStatus, seasonalLayerId, type SeasonalPoint } from '~/utils/map-seasonal-events'
+import { isSeasonalRegion, parseSeasonalPoints, isSeasonalBaselineRegion, parseSeasonalBaselineExamples, seasonalDateStatus, seasonalLayerId, seasonalBaselineLayerId, type SeasonalPoint } from '~/utils/map-seasonal-events'
 import { parseReferenceManifest, parseReferencePoints, type ReferenceManifest, type ReferenceKind, type ReferencePoint } from '~/utils/map-references'
 import {parseLootExtentManifest,visibleLootExtentKeys,parseLootExtentShard,type LootExtentManifest,type LootExtentFeature,type LootExtentShard} from '~/utils/map-loot-extents'
 import {parseRasterRoadPilotV3,type RasterRoadPilot} from '~/utils/map-raster-road-pilot'
@@ -652,6 +666,7 @@ import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from 
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
 import { ceUsageChoices, ceUsageMaskUrl } from '~/utils/map-usage'
+import { CH_OVERVIEW_URL, categoriesCoveredByOverview, parseChernarusOverview, type ChernarusOverview } from '~/utils/map-overview'
 import { isPublicUsageLayer, type PublicUsageLayer, buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, isMapModeForTerrain, encodeMarkerFile, decodeMarkerFile, markerFileLimit, chernarusCartographicLayers, chernarusNeutralCartographicLayers, normalizePublicMapLayers, type PublicMapLayer, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
 const layerOverride=ref<PublicMapLayer[]|null>(null)
@@ -778,6 +793,9 @@ const fullLoading = ref(false)
 const fullError = ref(false)
 const vectorRegion = shallowRef<VectorRegion | null>(null)
 const vectorMode = computed(() => !!vectorRegion.value && !fullDataReady.value)
+const pointOverview = shallowRef<ChernarusOverview|null>(null)
+const overviewMode = computed(()=>terrainId.value==='chernarus' && pointOverview.value!==null && !fullDataReady.value)
+let overviewPromotionId=-1
 const viewportPoints = shallowRef<VectorPoint[]>([])
 const viewportError = ref(false)
 const viewportLoader = createVectorViewportLoader({ maxCachedCells: 80, concurrency: 4 })
@@ -1796,14 +1814,18 @@ watch(enabledClusters, () => {
   else refreshClusters()
 }, { deep: true })
 
-const seasonalSupported=computed(()=>isSeasonalRegion(terrainId.value))
+const seasonalBaseline=computed(()=>isSeasonalBaselineRegion(terrainId.value))
+const seasonalSupported=computed(()=>isSeasonalRegion(terrainId.value)||seasonalBaseline.value)
+const seasonalSelectedLayerId=computed(()=>seasonalBaseline.value?seasonalBaselineLayerId:seasonalLayerId)
 const seasonalPreferences=ref<Record<string,boolean>>({})
+const seasonalBaselinePreferences=ref<Record<string,boolean>>({})
 const seasonalEnabled=computed({
-  get:()=>seasonalSupported.value&&(layerOverride.value===null?!!seasonalPreferences.value[terrainId.value]:layerOverride.value.includes(seasonalLayerId)),
+  get:()=>seasonalSupported.value&&(layerOverride.value===null?!!(seasonalBaseline.value?seasonalBaselinePreferences.value:seasonalPreferences.value)[terrainId.value]:layerOverride.value.includes(seasonalSelectedLayerId.value)),
   set:value=>{
-    if(!seasonalSupported.value || overrideFlag(seasonalLayerId,value))return
-    seasonalPreferences.value={...seasonalPreferences.value,[terrainId.value]:value}
-    try{localStorage.setItem('dayz-map-christmas-2026-v1',JSON.stringify(seasonalPreferences.value))}catch{/* optional */}
+    if(!seasonalSupported.value || overrideFlag(seasonalSelectedLayerId.value,value))return
+    const preferences=seasonalBaseline.value?seasonalBaselinePreferences:seasonalPreferences
+    preferences.value={...preferences.value,[terrainId.value]:value}
+    try{localStorage.setItem(seasonalBaseline.value?'dayz-map-christmas-2026-baseline-v1':'dayz-map-christmas-2026-v1',JSON.stringify(preferences.value))}catch{/* optional */}
   },
 })
 const seasonalClock=ref(new Date())
@@ -1813,11 +1835,16 @@ const seasonalStatus=ref<'idle'|'loading'|'ready'|'error'>('idle')
 const seasonalPoints=shallowRef<SeasonalPoint[]>([])
 let seasonalRequest:AbortController|undefined
 let seasonalDataset:unknown
+let seasonalBaselineDataset:unknown
 let seasonalLayer:L.LayerGroup|undefined
 function restoreSeasonalPreferences(){
   try{
     const raw=JSON.parse(localStorage.getItem('dayz-map-christmas-2026-v1')??'{}')
     for(const region of ['sakhal','nasdara'])if(raw?.[region]===true)seasonalPreferences.value[region]=true
+  }catch{/* optional preferences */}
+  try{
+    const raw=JSON.parse(localStorage.getItem('dayz-map-christmas-2026-baseline-v1')??'{}')
+    for(const region of ['chernarus','livonia'])if(raw?.[region]===true)seasonalBaselinePreferences.value[region]=true
   }catch{/* optional preferences */}
 }
 function stopSeasonal(){
@@ -1827,27 +1854,29 @@ function stopSeasonal(){
 async function loadSeasonal(){
   stopSeasonal()
   const region=terrainId.value
-  if(!map || !isSeasonalRegion(region) || !seasonalEnabled.value)return
+  if(!map || (!isSeasonalRegion(region)&&!isSeasonalBaselineRegion(region)) || !seasonalEnabled.value)return
+  const baseline=isSeasonalBaselineRegion(region)
   const controller=new AbortController();seasonalRequest=controller;seasonalStatus.value='loading'
   try{
-    let raw=seasonalDataset
+    let raw=baseline?seasonalBaselineDataset:seasonalDataset
     if(!raw){
-      const response=await fetch('/maps/data/seasonal-christmas-2026.json',{signal:controller.signal})
+      const response=await fetch(baseline?'/maps/data/seasonal-christmas-2026-baseline.json':'/maps/data/seasonal-christmas-2026.json',{signal:controller.signal})
       if(!response.ok)throw new Error('Seasonal data unavailable')
       raw=await response.json()
     }
-    const points=parseSeasonalPoints(raw,region)
+    const points=isSeasonalBaselineRegion(region)?parseSeasonalBaselineExamples(raw,region):parseSeasonalPoints(raw,region)
     if(seasonalRequest!==controller||controller.signal.aborted||terrainId.value!==region||!seasonalEnabled.value)return
-    seasonalDataset=raw;seasonalPoints.value=points;seasonalStatus.value='ready';drawSeasonal()
+    if(baseline)seasonalBaselineDataset=raw;else seasonalDataset=raw
+    seasonalPoints.value=points;seasonalStatus.value='ready';drawSeasonal()
   }catch{
-    if(seasonalRequest===controller&&!controller.signal.aborted&&terrainId.value===region&&seasonalEnabled.value){seasonalDataset=undefined;seasonalStatus.value='error'}
+    if(seasonalRequest===controller&&!controller.signal.aborted&&terrainId.value===region&&seasonalEnabled.value){if(baseline)seasonalBaselineDataset=undefined;else seasonalDataset=undefined;seasonalStatus.value='error'}
   }
 }
-function seasonalLabel(point:SeasonalPoint){return point.kind==='tree'?'Возможная позиция ёлки':'Возможное место крушения саней'}
+function seasonalLabel(point:SeasonalPoint){return seasonalBaseline.value?(point.kind==='tree'?'Пример ёлки · стандартная миссия CE':'Пример саней · стандартная миссия CE'):(point.kind==='tree'?'Возможная позиция ёлки':'Возможное место крушения саней')}
 function seasonalPopup(point:SeasonalPoint){
   const box=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('p')
   title.textContent=(seasonalArchive.value?'Архив · ':'')+seasonalLabel(point)
-  detail.textContent='Рождество 2026 · CE, ADPL-SA. Период 14.12.2026–11.01.2027 по объявлению. Не подтверждает наличие события или лута. X '+point.x+' · Z '+point.z
+  detail.textContent=(seasonalBaseline.value?'Базовый пример CE, ADPL-SA. Не сезонный файл координат. Совпадение с данными местности и позициями на сервере не подтверждено. ':'Рождество 2026 · CE, ADPL-SA. ' )+'Период 14.12.2026–11.01.2027 по объявлению. Не подтверждает наличие события или лута. X '+point.x+' · Z '+point.z
   box.append(title,detail);return box
 }
 function drawSeasonal(){
@@ -1859,7 +1888,7 @@ function drawSeasonal(){
     if(!view.contains([point.z,point.x]))continue
     const tree=point.kind==='tree'
     const label=seasonalLabel(point)
-    const icon=L.divIcon({html:tree?'🎄':'🛷',className:'seasonal-map-icon '+(tree?'seasonal-tree-icon':'seasonal-sleigh-icon'),iconSize:[24,24],iconAnchor:[12,12],popupAnchor:[0,-12]})
+    const icon=L.divIcon({html:tree?'🎄':'🛷',className:'seasonal-map-icon '+(tree?'seasonal-tree-icon':'seasonal-sleigh-icon')+(seasonalBaseline.value?' seasonal-baseline-icon':''),iconSize:[24,24],iconAnchor:[12,12],popupAnchor:[0,-12]})
     L.marker([point.z,point.x],{pane:'seasonalPane',icon,title:label,alt:label,interactive,keyboard:interactive}).bindPopup(()=>seasonalPopup(point)).addTo(seasonalLayer)
   }
 }
@@ -1981,6 +2010,10 @@ const activeLegend = computed(() => {
     : enabledCategories.value)
   return data.value.categories.filter(category => ids.has(category.id))
 })
+// All categories retain their global metadata/counts. Only these seven basic
+// categories are fully represented in the overview point array.
+const overviewCoverageComplete=computed(()=>categoriesCoveredByOverview(activeLegend.value.map(category=>category.id)))
+const overviewNeedsMore=computed(()=>overviewMode.value&&(!overviewCoverageComplete.value||mapZoom.value>=-3))
 const objectResults = computed(() => {
   const q = objectQuery.value.trim().toLocaleLowerCase('ru-RU')
   if (q.length < 2) return []
@@ -2118,7 +2151,7 @@ function maybeCartographicDefault(remember=true) {
 function collectPublicLayers() {
  return normalizePublicMapLayers([
   ...enabledCategories.value.map(id=>'poi:'+id),...enabledClusters.value.map(id=>'ce:'+id),...enabledNatural.value.map(id=>'natural:'+id),...enabledReferences.value.map(id=>'ref:'+id),
-  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[]),...(usageSelection.value?[usageSelection.value]:[]),...(seasonalEnabled.value?[seasonalLayerId]:[])
+  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[]),...(usageSelection.value?[usageSelection.value]:[]),...(seasonalEnabled.value?[seasonalSelectedLayerId.value]:[])
  ])
 }
 async function shareView(includeLayers=false) {
@@ -2251,6 +2284,55 @@ async function vectorManifest() {
   return vectorManifestPromise
 }
 
+function canStartOverview(){
+  if(terrainId.value!=='chernarus')return false
+  if(layerOverride.value!==null)return categoriesCoveredByOverview(overridden('poi:'))
+  try {
+    const saved=JSON.parse(localStorage.getItem('dayz-map-layers:chernarus')??'null')
+    if(Array.isArray(saved))return categoriesCoveredByOverview(saved.filter(id=>typeof id==='string'))
+  } catch { /* Optional saved preferences */ }
+  return true
+}
+
+// Keep overview metadata and partial data distinct from fullDataReady and the
+// full-file hash. Promotion uses the ordinary detail shard path; an unknown or
+// obsolete manifest falls back to the original full exact bytes.
+async function promoteOverview(){
+  const overview=pointOverview.value,id=activeRequest
+  if(!overviewMode.value||!overview||!map||map.getZoom()<-3||fullLoading.value||overviewPromotionId===id)return
+  overviewPromotionId=id
+  try {
+    let spec:VectorRegion|null=null
+    try { spec=parseVectorRegion(await vectorManifest(),'chernarus',terrain.value.size) }
+    catch { /* Full regional file fallback. */ }
+    if(id!==activeRequest||terrainId.value!=='chernarus'||pointOverview.value!==overview||fullDataReady.value||fullLoading.value||!map||map.getZoom()<-3)return
+    if(!overviewCoverageComplete.value||!spec||spec.revision!==overview.revision||spec.pointDataSha256!==overview.pointDataSha256||spec.pointCount!==overview.pointCount){await ensureFullData();return}
+    const tier=spec.tierOverlay as MapData['tierOverlay']
+    const tierOverlay=tier?.url==='/maps/data/chernarus-tiers.webp'&&Array.isArray(tier.legend)?tier:undefined
+    vectorRegion.value=spec
+    // Keep already verified basic points visible until the new viewport
+    // response succeeds. That response replaces them atomically.
+    applyRegionMetadata({revision:spec.revision,categories:spec.categories,points:[],tierOverlay},true)
+    await loadViewport()
+  } finally {
+    if(overviewPromotionId===id){overviewPromotionId=-1;refreshOverviewCoverage()}
+  }
+}
+function refreshOverviewCoverage(){
+  if(!overviewMode.value||fullLoading.value||fullError.value)return
+  if(!overviewCoverageComplete.value){void ensureFullData();return}
+  if(!map)return
+  if(map.getZoom()>=-3){
+    if(vectorRegion.value)void loadViewport()
+    else void promoteOverview()
+  }else if(vectorRegion.value){
+    // Zoomed back before a detail response arrived: discard only the pending
+    // viewport request, not the still-complete basic overview.
+    stopViewport();vectorRegion.value=null
+  }
+}
+function retryOverviewCoverage(){fullError.value=false;viewportError.value=false;stopViewport();refreshOverviewCoverage()}
+
 function stopViewport() {
   viewportRequestId++
   viewportRequest?.abort()
@@ -2274,6 +2356,7 @@ async function loadViewport() {
     const result = await viewportLoader.load(region, box, { signal: controller.signal })
     if (id !== viewportRequestId || fullDataReady.value || vectorRegion.value !== region || terrainId.value !== region.region) return
     viewportPoints.value = result.points
+    pointOverview.value = null
     viewportError.value = false
     drawObjects()
   } catch {
@@ -2318,6 +2401,7 @@ async function ensureFullData(): Promise<boolean> {
       while (fullRegionCache.size > 2) fullRegionCache.delete(fullRegionCache.keys().next().value!)
       stopViewport()
       vectorRegion.value = null
+      pointOverview.value = null
       viewportPoints.value = []
       viewportError.value = false
       applyRegionMetadata(result, preserveChoices)
@@ -2325,7 +2409,7 @@ async function ensureFullData(): Promise<boolean> {
     } catch {
       if (id === activeRequest) {
         fullError.value = true
-        if (!vectorMode.value) dataStatus.value = 'error'
+        if (!vectorMode.value && !overviewMode.value) dataStatus.value = 'error'
       }
       return false
     } finally {
@@ -2345,6 +2429,8 @@ async function loadData() {
   fullLoading.value = false
   fullError.value = false
   vectorRegion.value = null
+  pointOverview.value = null
+  overviewPromotionId=-1
   viewportPoints.value = []
   viewportError.value = false
   pointDataHash.value = ''
@@ -2368,8 +2454,24 @@ async function loadData() {
     applyRegionMetadata(cached.data)
     return
   }
-  // An overview typically spans most cells: use the compact full-region file.
-  // A direct detailed share link benefits from querying only visible shards first.
+  // At overview zoom, all basic Chernarus points fit in a small independent
+  // source-bound asset. Explicit saved non-basic choices take the full path.
+  if(map&&map.getZoom()<-3&&canStartOverview()){
+    const controller=new AbortController();request=controller
+    try {
+      const response=await fetch(CH_OVERVIEW_URL,{signal:controller.signal})
+      if(!response.ok)throw new Error('Overview unavailable')
+      const subset=parseChernarusOverview(await response.json())
+      if(id!==activeRequest||terrainId.value!==region||controller.signal.aborted||fullDataReady.value)return
+      pointOverview.value=subset
+      viewportPoints.value=subset.points
+      applyRegionMetadata({revision:subset.revision,categories:subset.categories,points:[],tierOverlay:subset.tierOverlay})
+      refreshOverviewCoverage()
+      return
+    }catch{if(id!==activeRequest||controller.signal.aborted)return /* stale/aborted */}
+  }
+  // Other regions use the complete regional file on overview; detailed
+  // direct links still request only the visible shards first.
   if (map && map.getZoom() >= -3) {
     try {
       const spec = parseVectorRegion(await vectorManifest(), region, terrain.value.size)
@@ -2839,7 +2941,8 @@ function refreshMapView() {
   refreshLootExtents()
   drawReferences()
   drawSeasonal()
-  if (vectorMode.value && !fullDataReady.value) {
+  if (overviewMode.value) refreshOverviewCoverage()
+  else if (vectorMode.value && !fullDataReady.value) {
     if (mapZoom.value < -3) ensureFullData()
     else loadViewport()
   }
@@ -2850,7 +2953,7 @@ function refreshMapView() {
 }
 
 function loadDetail() {
-  if (!map || mapMode.value==='cartographic' || detailStatus.value === 'loading' || detailStatus.value === 'ready') return
+  if (!map || mapMode.value==='cartographic' || (mapMode.value==='schematic'&&!schematicContext.value) || detailStatus.value === 'loading' || detailStatus.value === 'ready') return
   detailStatus.value = 'loading'
   const layer = L.imageOverlay('/maps/detail/' + terrainId.value + '.webp', bounds(), {
     pane: 'nativeTilesPane', className:'terrain-basemap', zIndex:0, opacity: 0, alt: 'Официальная подложка: ' + terrain.value.label
@@ -3161,13 +3264,18 @@ function retryRasterTiles() {
 function retrySchematicContext() { if (mapMode.value==='schematic' && schematicContext.value) retryRasterTiles() }
 watch(schematicContext,()=>{
   if (mapMode.value!=='schematic') return
+  // Region or mode may have changed while hidden. Restore the actual
+  // destination fallback on Show, rather than loading it invisibly.
+  if(schematicContext.value&&!imageLayer)loadOverviewImage()
   imageLayer?.setOpacity(basemapOpacity())
   resetTiles()
   refreshMapView()
 })
 
 function loadOverviewImage(){
-  if(!map||mapMode.value==='cartographic')return
+  // Leave already loaded same-region imagery reusable; never start a new
+  // destination raster download for a hidden schematic context.
+  if(!map||imageLayer||mapMode.value==='cartographic'||(mapMode.value==='schematic'&&!schematicContext.value))return
   overlayStatus.value='loading'
   const layer = L.imageOverlay(terrain.value.basemap, bounds(), { pane: 'nativeTilesPane', className:'terrain-basemap', zIndex:0, alt: 'Карта: ' + terrain.value.label, opacity: basemapOpacity() })
   imageLayer = layer
@@ -3306,6 +3414,7 @@ watch(tool,drawLootExtents)
 watch(tool,drawReferences)
 watch([tool,seasonalArchive],drawSeasonal)
 watch(enabledCategories,drawObjects,{deep:true})
+watch(activeLegend,refreshOverviewCoverage)
 watch(baseCategories,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-layers:'+terrainId.value,JSON.stringify(baseCategories.value))}catch{/* optional */}},{deep:true})
 
 // Nuxt 4 temporarily uses the prerendered payload route while hydrating,
@@ -3446,7 +3555,7 @@ onBeforeUnmount(() => {
   stopUsageMask()
   stopReferences()
   stopSeasonal()
-  seasonalDataset=undefined
+  seasonalDataset=undefined;seasonalBaselineDataset=undefined
   if(seasonalClockTimer!==undefined)window.clearInterval(seasonalClockTimer)
   spawnAnchorRequest?.abort()
   referenceCache.clear()
@@ -3541,6 +3650,7 @@ onBeforeUnmount(() => {
 .resolution-note { color: #b8c0ab; font-size: .82rem; padding: .5rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
 .field-map .resolution-note button { min-height: 36px; border-color: #9c9b6b; color: #f5cb6b; }
 .field-map .resolution-note button[aria-pressed=true] { color:#172019; }
+.resolution-note .schematic-fallback-status { flex-basis:100%; min-width:0; overflow-wrap:break-word; }
 
 .map-legend { margin-top:.4rem; border-top:1px solid #49533f; padding-top:.35rem; }
 .map-legend summary { cursor:pointer; padding:.25rem 0; color:#d5dfc4; }
@@ -3554,6 +3664,7 @@ onBeforeUnmount(() => {
 .field-map :deep(.seasonal-map-icon) { display:flex;align-items:center;justify-content:center;box-sizing:border-box;font-size:15px;line-height:1;border:2px solid #25372a;border-radius:6px;box-shadow:0 1px 3px #000b;text-align:center; }
 .field-map :deep(.seasonal-tree-icon) { background:#90c37e; }
 .field-map :deep(.seasonal-sleigh-icon) { background:#e8c99a; }
+.field-map :deep(.seasonal-baseline-icon) { background:#e5e8de;border-style:dashed; }
 .field-map :deep(.seasonal-map-icon:focus) { outline:2px solid #f5cb6b;outline-offset:2px; }
 .field-map :deep(.dayz-poi-icon) { background:none; border:none; }
 .field-map :deep(.poi-badge) { display:flex; width:100%; height:100%; box-sizing:border-box; align-items:center; justify-content:center; gap:3px; border:2px solid #172019; box-shadow:0 1px 3px #000b; color:#151b15; font-size:11px; font-weight:800; letter-spacing:-.02em; }
@@ -3643,6 +3754,7 @@ onBeforeUnmount(() => {
   .field-map .field-controls button { font-size:.75rem; padding:.25rem .25rem; min-height:44px; }
   .field-map .resolution-note { font-size:.72rem; gap:.3rem; padding-top:.35rem; }
   .field-map .resolution-note:has(button[aria-pressed]) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  .field-map .resolution-note .schematic-fallback-status { grid-column:1/-1; }
   .field-map .resolution-note button { font-size:.72rem; padding:.25rem .4rem; }
   .map-grid { margin-top:.45rem; }
   .map-tools { padding:.3rem; gap:.3rem; }
