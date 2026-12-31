@@ -14,7 +14,7 @@ def active(p):
     with tempfile.TemporaryDirectory(prefix='dayz-worker-profile-') as profile:
         def start():return p.chromium.launch_persistent_context(profile,executable_path=EXE,args=ARGS,viewport={'width':390,'height':844})
         ctx=start();page=ctx.pages[0]
-        keys={'dayz-map-layers:chernarus':'["water"]','dayz-map-road-pilot-v1':'false','dayz-map-christmas-2026-v1':'{"nasdara":true}'}
+        keys={'dayz-map-layers:chernarus':'["water"]','dayz-map-road-pilot-v1':'false','dayz-map-christmas-2026-v1':'{"nasdara":true}','dayz-map-neutral-cartography-v1':'{"enabled":true,"layers":["poi:water","natural:sea"]}'}
         try:
             page.goto(CH,wait_until='domcontentloaded')
             page.wait_for_function("async()=>{const r=await navigator.serviceWorker.ready;return r.active?.state==='activated'}",timeout=60000)
@@ -34,8 +34,13 @@ def active(p):
                 page.locator('.search-panel input[type=search]').first.fill('вода')
                 expect(page.locator('[data-search-group="water"] .marker-focus').first).to_be_visible(timeout=30000)
                 assert page.evaluate('(keys)=>Object.fromEntries(Object.keys(keys).map(k=>[k,localStorage.getItem(k)]))',keys)==keys
+            page.locator('.workspace-banner').get_by_role('button',name='Мои слои').click()
+            page.get_by_role('button',name='Слои и метки',exact=True).click()
+            expect(page.locator('input[value="water"]')).to_be_checked(timeout=30000)
+            expect(page.get_by_role('checkbox',name='Ориентировочные дороги со снимка (пилот)')).not_to_be_checked()
+            assert page.evaluate('(keys)=>Object.fromEntries(Object.keys(keys).map(k=>[k,localStorage.getItem(k)]))',keys)==keys
             assert not errors,errors
-            print('Active service worker: repeated direct share, new road canvas/quick search, exact old local preferences intact')
+            print('Active service worker: repeated direct share, road canvas/quick search, personal layer restoration and exact old local preferences intact')
         finally:ctx.close()
 
 def cancelled(p):

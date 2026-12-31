@@ -34,8 +34,7 @@ export function parseSpawnAnchors(value:unknown,region:string,world:number):Plac
  })
 }
 const overlaps=(a:ScreenRect,b:ScreenRect)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
-export function placeLabelRect(x:number,y:number,width:number,height:number,viewport:{width:number;height:number},occupied:readonly ScreenRect[]):ScreenRect|null {
- const gap=12
+export function placeLabelRect(x:number,y:number,width:number,height:number,viewport:{width:number;height:number},occupied:readonly ScreenRect[],gap=12):ScreenRect|null {
  const candidates=[
   {left:x+gap,top:y-height/2},{left:x-width-gap,top:y-height/2},
   {left:x-width/2,top:y-height-gap},{left:x-width/2,top:y+gap},

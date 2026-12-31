@@ -1,0 +1,33 @@
+Chernarus CE Usage classification masks / Классификация Usage CE
+
+Copyright © Bohemia Interactive a.s.
+Originals: DayZ Central Economy (official mission configuration data)
+https://github.com/BohemiaInteractive/DayZ-Central-Economy/tree/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/dayzOffline.chernarusplus
+
+Source revision: 7d5a0298ed1382d36e1d95c86f4b88b981961a5f
+dayzOffline.chernarusplus/areaflags.map
+SHA256 08ecb38450eedaca16e9f531d75920b0a8410fa937f4239a33e66868b2e06d67
+dayzOffline.chernarusplus/cfglimitsdefinition.xml
+SHA256 07f4dedfb53e97b6150eb2374c539604b5800b8ec4c4ae243e26419aa77d4d26
+
+ADPL-SA (Arma and Dayz Public License Share Alike): non-commercial,
+Arma and DayZ only, attribution, share alike.
+https://www.bohemia.net/community/licenses/arma-and-dayz-public-license-share-alike
+
+Changes: independent binary masks for each of the 12 nonzero Usage bits,
+lossless palette PNG, 4096 x 4096 original cells, 3.75 m per cell, full
+15360 m world, north at top. Each pixel is transparent if its source bit
+is absent, colored if present. No resampling, no geometry extracted or
+invented, no interpolation, no averaging, no merging overlapping bits.
+A cell with multiple flags is preserved in each separate mask; the viewer
+displays one class at a time. 45,863 source cells carry multiple bits.
+The five all-zero masks are not published; they do not prove the absence
+of villages, towns, buildings or other objects in the game.
+
+These are flags used by Central Economy, not a land survey, building
+footprints, town boundaries, a complete inventory of objects, guaranteed
+loot or server state. Independent from Tier and configured POI layers.
+
+Manifest /maps/data/usage-v1/manifest.json records source and asset hashes.
+Reproduce: python scripts/build-chernarus-usage.py --source-dir <local official source directory>
+Validate: DAYZ_CE_USAGE_SOURCE_DIR=<same directory> python -m unittest discover -s scripts -p 'test_chernarus_usage.py'

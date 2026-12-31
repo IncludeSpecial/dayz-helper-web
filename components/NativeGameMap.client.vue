@@ -48,7 +48,7 @@
           <button v-if="tool!=='select'" type="button" class="field-secondary" @click="undoMeasure" :disabled="!measurePoints.length">Назад</button>
           <button v-if="tool!=='select'" type="button" class="field-secondary" @click="clearMeasure" :disabled="!measurePoints.length">Очистить</button>
         </div>
-            <div v-if="layerOverrideReason==='shared'" class="workspace-banner"><span>Временные слои из ссылки. Ваши настройки сохранены отдельно.</span><button type="button" @click="clearLayerOverride(true)">Мои слои</button></div>
+            <div v-if="layerOverrideReason==='shared'" class="workspace-banner"><span>Временные слои из ссылки. Ваши настройки сохранены отдельно.</span><button type="button" @click="returnToMyLayers">Мои слои</button></div>
     <div v-if="lootFilterActive && selectedItem" class="workspace-banner" role="status">
       <span>Временный фильтр местности: {{ selectedItem.id }}. {{ refinedLootActive ? 'Уточнён по контейнерам и Tier.' : 'По категориям Usage.' }} Не показывает реальные позиции предмета.</span>
       <button type="button" @click="lootFilterActive = false">Снять фильтр лута</button>
@@ -255,8 +255,8 @@
           <div v-if="terrainId==='chernarus'" class="natural-panel cartography-panel">
             <h3>Картография Черноруси</h3>
             <div class="layer-actions">
-              <button type="button" :aria-pressed="layerOverrideReason==='cartographic'" @click="applyCartographicPreset">Картографический набор</button>
-              <button v-if="layerOverride!==null" type="button" @click="clearLayerOverride(true)">Мои слои</button>
+              <button type="button" :aria-pressed="layerOverrideReason==='cartographic'" @click="applyCartographicPreset()">Картографический набор</button>
+              <button v-if="layerOverride!==null" type="button" @click="returnToMyLayers">Мои слои</button>
             </div>
             <label class="category-row"><input v-model="rasterRoadPilotEnabled" type="checkbox" /><span class="road-pilot-sample" aria-hidden="true"></span> Ориентировочные дороги со снимка (пилот)</label>
             <p class="field-note">Независимо прослеженные участки Черноруси, центры исходных пикселей 7,5 м. Пробелы сохранены, нет полной сети, ширины или гарантии проходимости.</p>
@@ -313,6 +313,21 @@
             <p v-if="!filteredLayerCategories.length" class="field-note">Слои с этим названием не найдены.</p>
             <p class="field-note" role="status">{{ visibleCount.toLocaleString('ru-RU') }} объектов в области просмотра · {{ renderedCount.toLocaleString('ru-RU') }} значков, из них групп {{ clusterCount }}. {{ clusterCount ? 'Нажимайте группы или приближайте карту для отдельных объектов. ' : '' }}{{ clipped ? 'Показано не более 500 значков; приблизьте карту. ' : '' }}Данные из официальных конфигураций Central Economy (CE), а не прямой эфир сервера: точки не гарантируют наличие предмета или события.</p>
           </template>
+          </div>
+          <div v-if="terrainId==='chernarus'" class="natural-panel" aria-label="Классификация Usage CE">
+            <h3>Классификация Usage CE</h3>
+            <label>Маска класса CE
+              <select v-model="usageSelection" aria-label="Класс Usage CE">
+                <option value="">Не показывать</option>
+                <option v-for="choice in ceUsageChoices" :key="choice.id" :value="choice.id">{{ choice.label }}</option>
+              </select>
+            </label>
+            <p v-if="usageSelection" role="status" class="field-note">
+              <span class="category-dot" style="background:#8b43b9" aria-hidden="true"></span>
+              {{ usageStatus==='ready'?'Маска загружена · фиолетовые ячейки':usageStatus==='error'?'Маска недоступна.':'Загружаем маску…' }}
+              <button v-if="usageStatus==='error'" type="button" @click="drawUsageMask">Повторить маску</button>
+            </p>
+            <p class="field-note">Флаги условий CE, исходные ячейки 3,75 м. Показывается один класс; пересечения сохраняются в отдельных масках. Это не границы населённых пунктов, не контуры местности или зданий, не живой лут. Пустые классы не показаны и не доказывают отсутствие объектов. <a href="/maps/CE-USAGE-NOTICE.txt" target="_blank" rel="noopener noreferrer">Источник</a>.</p>
           </div>
           <div class="natural-panel" aria-label="Природные слои">
             <h3>Природные слои</h3>
@@ -636,7 +651,8 @@ import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
-import { buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, isMapModeForTerrain, encodeMarkerFile, decodeMarkerFile, markerFileLimit, chernarusCartographicLayers, chernarusNeutralCartographicLayers, normalizePublicMapLayers, type PublicMapLayer, type SharedMapView, type MapMode } from '~/utils/map-workspace'
+import { ceUsageChoices, ceUsageMaskUrl } from '~/utils/map-usage'
+import { isPublicUsageLayer, type PublicUsageLayer, buildSharedViewUrl, parseSharedView, isTerrainId, isMapMode, isMapModeForTerrain, encodeMarkerFile, decodeMarkerFile, markerFileLimit, chernarusCartographicLayers, chernarusNeutralCartographicLayers, normalizePublicMapLayers, type PublicMapLayer, type SharedMapView, type MapMode } from '~/utils/map-workspace'
 
 const layerOverride=ref<PublicMapLayer[]|null>(null)
 const layerOverrideReason=ref<'cartographic'|'shared'|null>(null)
@@ -789,6 +805,44 @@ const tiersEnabled=computed({
  set:value=>{if(!overrideFlag('tier',value))baseTier.value=value}
 })
 let tierLayer: L.ImageOverlay | undefined
+const usagePreferenceKey = 'dayz-map-ce-usage-v1'
+const baseUsage = ref<PublicUsageLayer | ''>('')
+const usageSelection = computed<PublicUsageLayer | ''>({
+  get: () => terrainId.value!=='chernarus' ? '' : layerOverride.value===null ? baseUsage.value : layerOverride.value.find(isPublicUsageLayer) ?? '',
+  set: value => {
+    if (terrainId.value!=='chernarus'||(value!==''&&!isPublicUsageLayer(value))) return
+    if (!overrideGroup('usage:',value?[value.slice(6)]:[])) {
+      baseUsage.value=value
+      try { localStorage.setItem(usagePreferenceKey,value) } catch { /* optional preferences */ }
+    }
+  },
+})
+const usageStatus = ref<'idle'|'loading'|'ready'|'error'>('idle')
+let usageLayer: L.ImageOverlay | undefined
+function stopUsageMask() {
+  const prior = usageLayer
+  usageLayer = undefined
+  const oldImage=prior?.getElement()
+  prior?.off()
+  prior?.remove()
+  oldImage?.removeAttribute('src')
+  usageStatus.value='idle'
+}
+function drawUsageMask() {
+  stopUsageMask()
+  const url=ceUsageMaskUrl(usageSelection.value)
+  if (!map||!url||terrainId.value!=='chernarus') return
+  const layer=L.imageOverlay(url,bounds(),{pane:'ceUsagePane',opacity:.61,interactive:false,alt:'Маска классификации CE',className:'ce-usage-mask'})
+  usageLayer=layer
+  usageStatus.value='loading'
+  layer.on('load',()=>{if(usageLayer===layer)usageStatus.value='ready'})
+  layer.on('error',()=>{if(usageLayer===layer)usageStatus.value='error'})
+  layer.addTo(map)
+  // At deep zoom show the native classification cells, never smooth/invent a contour.
+  const image=layer.getElement()
+  if(image)image.style.imageRendering='pixelated'
+}
+watch(usageSelection,drawUsageMask)
 type ItemRecord = { id: string; category?: string; usages: string[]; values: string[]; nominal: number; min: number; tags: string[]; candidateCategories: string[] }
 type ItemData = { revision: string; items: ItemRecord[] }
 const emptyItemData = (): ItemData => ({ revision: '', items: [] })
@@ -2017,19 +2071,28 @@ function restoreSharedView() {
   setCoordinates(view.x, view.z)
 }
 
-function applyCartographicPreset() {
+function applyCartographicPreset(remember=true) {
  if(terrainId.value!=='chernarus')return
  if(!isVectorMap.value)setMapMode('cartographic')
  layerOverride.value=normalizePublicMapLayers([...(mapMode.value==='schematic'?chernarusCartographicLayers:chernarusNeutralCartographicLayers),'poi:fuel'])
  layerOverrideReason.value='cartographic'
  cartographyDismissed.value=false
- persistCartographicChoice(true)
+ if(remember)persistCartographicChoice(true)
 }
 function clearLayerOverride(dismiss=true) {
  if(dismiss){cartographyDismissed.value=true;persistCartographicChoice(false)}
  layerOverride.value=null;layerOverrideReason.value=null
 }
-function maybeCartographicDefault() {
+// Leaving a shared example is not dismissal of the reader's own preset.
+// Restore the same mode's preferences without writing new defaults just
+// because a link was opened. Explicit preset dismissal remains unchanged.
+function returnToMyLayers() {
+ if(layerOverrideReason.value!=='shared'){clearLayerOverride(true);return}
+ clearLayerOverride(false)
+ cartographyDismissed.value=false
+ maybeCartographicDefault(false)
+}
+function maybeCartographicDefault(remember=true) {
  if(terrainId.value!=='chernarus'||!isVectorMap.value||layerOverride.value!==null||cartographyDismissed.value)return
  try{
   const saved=JSON.parse(localStorage.getItem(cartographyPreferenceKey())??'null')
@@ -2038,7 +2101,7 @@ function maybeCartographicDefault() {
    layerOverride.value=normalizePublicMapLayers(saved.layers);layerOverrideReason.value='cartographic';return
   }
  }catch{/* optional preferences */}
- if(mapMode.value==='cartographic'){applyCartographicPreset();return}
+ if(mapMode.value==='cartographic'){applyCartographicPreset(remember);return}
  if(clusterPreferences.value.chernarus!==undefined)return
  // Existing users with customized layer choices retain them. The old
  // default sparse categories are safe to enrich in a temporary preset.
@@ -2046,13 +2109,16 @@ function maybeCartographicDefault() {
   const saved=JSON.parse(localStorage.getItem('dayz-map-layers:chernarus')??'null')
   if(Array.isArray(saved)&&JSON.stringify([...saved].sort())!==JSON.stringify([...layerPresets[0].ids].sort()))return
  }catch{/* optional preferences */}
- applyCartographicPreset()
- if(naturalPreferences.value.chernarus!==undefined)overrideGroup('natural:',naturalPreferences.value.chernarus)
+ applyCartographicPreset(remember)
+ if(naturalPreferences.value.chernarus!==undefined){
+  if(remember)overrideGroup('natural:',naturalPreferences.value.chernarus)
+  else layerOverride.value=normalizePublicMapLayers([...(layerOverride.value??[]).filter(id=>!id.startsWith('natural:')),...naturalPreferences.value.chernarus.map(id=>'natural:'+id)])
+ }
 }
 function collectPublicLayers() {
  return normalizePublicMapLayers([
   ...enabledCategories.value.map(id=>'poi:'+id),...enabledClusters.value.map(id=>'ce:'+id),...enabledNatural.value.map(id=>'natural:'+id),...enabledReferences.value.map(id=>'ref:'+id),
-  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[]),...(seasonalEnabled.value?[seasonalLayerId]:[])
+  ...(rasterRoadPilotEnabled.value&&isVectorMap.value?['roads:raster-pilot']:[]),...(ceOriginsEnabled.value&&mapMode.value==='cartographic'?['origins:ce']:[]),...(lootExtentsEnabled.value?['loot-extents']:[]),...(exactVegetationEnabled.value?['exact-vegetation']:[]),...(spawnLabelsEnabled.value?['labels:spawn']:[]),...(buildingEnabled.value?['building-bounds']:[]),...(estimatedEnabled.value?['estimated-y']:[]),...(tiersEnabled.value?['tier']:[]),...(usageSelection.value?[usageSelection.value]:[]),...(seasonalEnabled.value?[seasonalLayerId]:[])
  ])
 }
 async function shareView(includeLayers=false) {
@@ -2469,6 +2535,8 @@ function renderObjects() {
   const selected = new Set(activeLegend.value.map(category => category.id))
   const labelCells = new Set<string>()
   const occupied:ScreenRect[]=[]
+  const contextPriority=terrainId.value==='chernarus'&&isVectorMap.value&&(spawnLabelsEnabled.value||enabledReferences.value.includes('reference'))
+  const serviceCandidates:MapPoint[]=[]
   const refined = lootFilterActive.value && refinedLootActive.value ? refinedCandidateIndexes.value : null
   const groups = new Map<string, PoiGroup>()
   const compact=mapMode.value==='cartographic'
@@ -2535,7 +2603,8 @@ function renderObjects() {
       })
     } else {
       if (tool.value === 'select') marker.on('click', () => { if (map) L.popup().setLatLng(center).setContent(popupText(point)).openOn(map) })
-      if (zoom >= -1 && labelCells.size < 60 && !point.radius && !(terrainId.value==='chernarus'&&isVectorMap.value&&(spawnLabelsEnabled.value||enabledReferences.value.includes('reference')))) {
+      if(contextPriority&&zoom>=0&&!point.radius&&['water','fuel'].includes(point.category))serviceCandidates.push(point)
+      if (zoom >= -1 && labelCells.size < 60 && !point.radius && !contextPriority) {
         const px = map.latLngToContainerPoint([point.z, point.x])
         const cell = Math.floor(px.x / 155) + ':' + Math.floor(px.y / 40)
         if (!labelCells.has(cell)) {
@@ -2550,6 +2619,7 @@ function renderObjects() {
   renderedCount.value = sorted.length
   clusterCount.value = clusters
   drawContextLabels(occupied)
+  if(contextPriority)drawServiceCaptions(serviceCandidates,occupied)
 }
 
 function drawCeOrigins(points:readonly MapPoint[]){
@@ -2571,9 +2641,24 @@ function drawCeOrigins(points:readonly MapPoint[]){
  }
 }
 function drawContextLabels(occupied:ScreenRect[]) {
-  if(!map||!contextLabelLayer||terrainId.value!=='chernarus'||!isVectorMap.value||map.getZoom()<-4.25)return
+  if(!map||!contextLabelLayer||terrainId.value!=='chernarus'||!isVectorMap.value||map.getZoom()<-4.25||(!spawnLabelsEnabled.value&&!enabledReferences.value.includes('reference')))return
   const view=map.getBounds(),size=map.getSize()
-  occupied.push({left:0,top:0,right:56,bottom:112})
+  // Reserve actual viewport controls, including the scale bar (not only zoom).
+  const container=map.getContainer(),box=container.getBoundingClientRect()
+  for(const control of container.querySelectorAll('.leaflet-control')){
+    const r=control.getBoundingClientRect()
+    if(r.width&&r.height)occupied.push({left:r.left-box.left-3,top:r.top-box.top-3,right:r.right-box.left+3,bottom:r.bottom-box.top+3})
+  }
+  for(const mark of filteredMarkers.value){
+    if(!view.contains([mark.y,mark.x]))continue
+    const px=map.latLngToContainerPoint([mark.y,mark.x])
+    occupied.push({left:px.x-11,top:px.y-11,right:px.x+11,bottom:px.y+11})
+  }
+  for(const point of referencePoints.value){
+    if(!view.contains([point.z,point.x]))continue
+    const px=map.latLngToContainerPoint([point.z,point.x])
+    occupied.push({left:px.x-9,top:px.y-9,right:px.x+9,bottom:px.y+9})
+  }
  const visible=(x:number,z:number)=>view.contains([z,x])
   const anchors:PlaceAnchor[]=spawnLabelsEnabled.value?spawnAnchorData.value.filter(point=>visible(point.x,point.z)):[]
  const measure=document.createElement('canvas').getContext('2d')
@@ -2598,6 +2683,30 @@ function drawContextLabels(occupied:ScreenRect[]) {
     })
     shown++
   }
+}
+// Only visible, existing singleton services. Context labels are placed first;
+// no new source data, and no label when it cannot fit beside its real icon.
+function drawServiceCaptions(points:readonly MapPoint[],occupied:ScreenRect[]){
+ if(!map||!contextLabelLayer||map.getZoom()<0||!points.length)return
+ const view=map.getBounds(),size=map.getSize(),center=map.getCenter()
+ const measure=document.createElement('canvas').getContext('2d')
+ if(measure)measure.font='650 11px '+getComputedStyle(map.getContainer()).fontFamily
+ const candidates=points.filter(p=>view.contains([p.z,p.x])).sort((a,b)=>Math.hypot(a.x-center.lng,a.z-center.lat)-Math.hypot(b.x-center.lng,b.z-center.lat)||a.x-b.x||a.z-b.z)
+ let shown=0
+ for(const point of candidates){
+  if(shown>=2)break
+  const px=map.latLngToContainerPoint([point.z,point.x])
+  const text=point.category==='water'?'Водяная колонка':'Заправ. сооружение'
+  const width=Math.ceil((measure?.measureText(text).width??text.length*7)+16),height=23
+  const rect=placeLabelRect(px.x,px.y,width,height,{width:size.x,height:size.y},occupied,mapMode.value==='cartographic'?12:18)
+  if(!rect)continue
+  occupied.push({left:rect.left-3,top:rect.top-3,right:rect.right+3,bottom:rect.bottom+3})
+  const label=document.createElement('span');label.className='context-place-label context-service-caption'
+  label.textContent=text;label.title=point.displayLabel??point.label
+  const marker=L.marker([point.z,point.x],{pane:'contextLabelPane',icon:L.divIcon({html:label,className:'context-place-icon',iconSize:[width,height],iconAnchor:[px.x-rect.left,px.y-rect.top]}),interactive:tool.value==='select',keyboard:tool.value==='select',title:label.title}).addTo(contextLabelLayer)
+  if(tool.value==='select')marker.on('click',()=>{if(map)L.popup().setLatLng([point.z,point.x]).setContent(popupText(point)).openOn(map)})
+  shown++
+ }
 }
 watch(spawnLabelsEnabled,()=>{if(spawnLabelsEnabled.value)loadSpawnAnchors();drawObjects()})
 function drawSchematicGrid() {
@@ -3210,6 +3319,10 @@ onNuxtReady(() => {
   restoreSeasonalPreferences()
   seasonalClockTimer=window.setInterval(()=>{seasonalClock.value=new Date()},60_000)
   try{baseRoadPilot.value=localStorage.getItem('dayz-map-road-pilot-v1')==='true'}catch{/* optional */}
+  try {
+    const savedUsage=localStorage.getItem(usagePreferenceKey)
+    if(isPublicUsageLayer(savedUsage))baseUsage.value=savedUsage
+  } catch { /* optional preferences */ }
   maybeCartographicDefault()
   load()
   panelOpen.value = window.innerWidth >= 880
@@ -3247,6 +3360,7 @@ watch([mapElement, workspaceReady], ([element, ready]) => {
   clusterLayer = L.layerGroup().addTo(map)
   const roadPane=map.createPane('roadPilotPane');roadPane.style.zIndex='344';roadPane.style.pointerEvents='none'
   roadPilotRenderer=L.canvas({pane:'roadPilotPane',padding:.1});roadPilotLayer=L.layerGroup().addTo(map)
+  const usagePane=map.createPane('ceUsagePane');usagePane.style.zIndex='333';usagePane.style.pointerEvents='none'
   map.createPane('tiersPane').style.zIndex = '350'
   map.createPane('buildingPane').style.zIndex = '365'
   buildingRenderer = L.canvas({ pane: 'buildingPane', padding: 0.1 })
@@ -3285,6 +3399,7 @@ watch([mapElement, workspaceReady], ([element, ready]) => {
     }
   })
   drawBasemap()
+  drawUsageMask()
   if(mapMode.value!=='cartographic')loadTileManifest()
   loadNaturalManifest()
   if (enabledClusters.value.length) loadClusterManifest()
@@ -3328,6 +3443,7 @@ onBeforeUnmount(() => {
   stopBuildingBounds()
   stopLootExtents();lootExtentCache.clear()
   stopRoadPilot()
+  stopUsageMask()
   stopReferences()
   stopSeasonal()
   seasonalDataset=undefined

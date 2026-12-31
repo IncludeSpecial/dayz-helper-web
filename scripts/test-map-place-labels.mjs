@@ -21,3 +21,9 @@ test('label rectangles never cover occupied icons, leave the map or overlap',()=
  assert.deepEqual(a,{left:27.5,top:18,right:72.5,bottom:38})
  assert.equal(placeLabelRect(2,2,500,40,{width:200,height:100},[]),null)
 })
+test('larger schematic icons get adequate label separation; controls remain reserved',()=>{
+ const occupied=[{left:34,top:34,right:66,bottom:66},{left:0,top:0,right:30,bottom:110}]
+ const view={width:200,height:100}
+ assert.equal(placeLabelRect(50,50,60,23,view,occupied),null)
+ assert.deepEqual(placeLabelRect(50,50,60,23,view,occupied,18),{left:68,top:38.5,right:128,bottom:61.5})
+})

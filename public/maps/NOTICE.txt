@@ -292,3 +292,12 @@ current passability, full road coverage, HD or new imagery. The final crop/overl
 pairs were independently visually reviewed. Reproduce with
 scripts/build-raster-road-pilot-v3.py (optional --proof-dir).
 V3 SHA256 812372dca5d8f4467de4744c5e0e30d113e6a26a1fc7ca2df6d669b827848a5d.
+
+Chernarus CE Usage classifications / Классификация Usage CE:
+© Bohemia Interactive a.s., official pinned mission areaflags.map and
+cfglimitsdefinition.xml at revision 7d5a0298ed1382d36e1d95c86f4b88b981961a5f,
+ADPL-SA. Twelve separate nonzero Usage bits exported as exact transparent
+4096² native binary masks (3.75 m cells, row zero north); no merged classes,
+including overlaps. Off by default; display one independent class at a time.
+Usage is not terrain, building geography, actual city boundaries, or live
+loot. See /maps/CE-USAGE-NOTICE.txt for source hashes, license and method.
