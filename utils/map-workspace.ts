@@ -8,6 +8,12 @@ export type MapMode = 'satellite' | 'schematic' | 'relief' | 'cartographic'
 export const publicCeLayers = ['ce:path', 'ce:rail', 'ce:fruit', 'ce:vegetation'] as const
 export const publicReferenceLayers = ['ref:reference', 'ref:underground'] as const
 export const publicNaturalLayers = ['natural:fresh-water', 'natural:sea', 'natural:water', 'natural:snow'] as const
+// Only verified nonzero bits of the pinned Chernarus Usage grid. The viewer
+// displays a single independent mask at a time; it never merges classifications.
+export const publicUsageIds = ['Military', 'Police', 'Medic', 'Firefighter', 'Industrial', 'Farm', 'Coast', 'Village', 'Hunting', 'Lunapark', 'ContaminatedArea', 'Historical'] as const
+export type PublicUsageLayer = `usage:${typeof publicUsageIds[number]}`
+export const publicUsageLayers: readonly PublicUsageLayer[] = publicUsageIds.map<PublicUsageLayer>(id => `usage:${id}`)
+export const isPublicUsageLayer = (value: unknown): value is PublicUsageLayer => typeof value === 'string' && (publicUsageLayers as readonly string[]).includes(value)
 export const publicPoiIds = [
   'water', 'fuel', 'water-infra', 'landmark', 'medic', 'police', 'military', 'firefighter', 'hunting',
   'industrial', 'farm', 'town', 'village', 'coast', 'office', 'school', 'prison', 'underground', 'special',
@@ -15,22 +21,23 @@ export const publicPoiIds = [
   'animal-predator', 'animal-game', 'animal-domestic', 'animal-ambient',
 ] as const
 export type PublicMapLayer = typeof publicCeLayers[number] | typeof publicReferenceLayers[number] |
-  typeof publicNaturalLayers[number] | `poi:${typeof publicPoiIds[number]}` |
+  typeof publicNaturalLayers[number] | PublicUsageLayer | `poi:${typeof publicPoiIds[number]}` |
   'exact-vegetation' | 'building-bounds' | 'estimated-y' | 'tier' | 'labels:spawn' | 'loot-extents' | 'origins:ce' | 'roads:raster-pilot' | 'seasonal:christmas-2026'
 const PUBLIC_MAP_LAYERS: readonly PublicMapLayer[] = [
   ...publicCeLayers, 'exact-vegetation', 'building-bounds', 'estimated-y', 'tier', 'labels:spawn', 'loot-extents', 'origins:ce', 'roads:raster-pilot', 'seasonal:christmas-2026',
-  ...publicReferenceLayers, ...publicNaturalLayers, ...publicPoiIds.map(id => `poi:${id}` as const),
+  ...publicReferenceLayers, ...publicNaturalLayers, ...publicUsageLayers, ...publicPoiIds.map(id => `poi:${id}` as const),
 ]
 const layerSet = new Set<string>(PUBLIC_MAP_LAYERS)
 export function isPublicMapLayer(value: unknown): value is PublicMapLayer {
   return typeof value === 'string' && layerSet.has(value)
 }
 export function isPublicMapLayerForTerrain(value: unknown, region: TerrainId): value is PublicMapLayer {
-  return isPublicMapLayer(value) && (value !== 'seasonal:christmas-2026' || region === 'sakhal' || region === 'nasdara') && (region === 'chernarus' || (value !== 'loot-extents' && value !== 'origins:ce' && value !== 'roads:raster-pilot'))
+  return isPublicMapLayer(value) && (value !== 'seasonal:christmas-2026' || region === 'sakhal' || region === 'nasdara') && (region === 'chernarus' || (value !== 'loot-extents' && value !== 'origins:ce' && value !== 'roads:raster-pilot' && !isPublicUsageLayer(value)))
 }
 export function normalizePublicMapLayers(values: readonly unknown[], region?: TerrainId): PublicMapLayer[] {
   const valid = new Set(values.filter((value): value is PublicMapLayer => region === undefined ? isPublicMapLayer(value) : isPublicMapLayerForTerrain(value, region)))
-  return PUBLIC_MAP_LAYERS.filter(id => valid.has(id))
+  const firstUsage = publicUsageLayers.find(id => valid.has(id))
+  return PUBLIC_MAP_LAYERS.filter(id => valid.has(id) && (!isPublicUsageLayer(id) || id === firstUsage))
 }
 // Curated opt-in Chernarus presentation, only published public data. It does
 // not imply complete roads, actual city centres or live potable-water state.
@@ -51,7 +58,7 @@ export function parsePublicMapLayers(params: URLSearchParams, region?: TerrainId
   if (raw === '') return []
   if (raw.length > 1024) return undefined
   const tokens = raw.split(',')
-  if (tokens.length > PUBLIC_MAP_LAYERS.length || !tokens.every(token => region === undefined ? isPublicMapLayer(token) : isPublicMapLayerForTerrain(token, region)) || new Set(tokens).size !== tokens.length) return undefined
+  if (tokens.length > PUBLIC_MAP_LAYERS.length || !tokens.every(token => region === undefined ? isPublicMapLayer(token) : isPublicMapLayerForTerrain(token, region)) || new Set(tokens).size !== tokens.length || tokens.filter(isPublicUsageLayer).length > 1) return undefined
   return normalizePublicMapLayers(tokens, region)
 }
 

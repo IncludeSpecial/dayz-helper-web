@@ -104,3 +104,22 @@ test('Christmas 2026 presentation shares only with the checked regions and defau
   assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,{...view,region,layers:[flag,'poi:water']})).searchParams),{...view,region,layers:['poi:water']})
  }
 })
+
+test('Chernarus Usage shares one exact independent class only; zero flags and other regions are excluded', async () => {
+ const manifest=JSON.parse(await readFile(new URL('../public/maps/data/usage-v1/manifest.json',import.meta.url)))
+ for(const {id} of manifest.classes){
+  const flag='usage:'+id
+  assert.ok(isPublicMapLayer(flag))
+  assert.ok(isPublicMapLayerForTerrain(flag,'chernarus'))
+  assert.ok(!isPublicMapLayerForTerrain(flag,'livonia'))
+  assert.ok(!chernarusCartographicLayers.includes(flag) && !chernarusNeutralCartographicLayers.includes(flag))
+  const shared={...view,layers:[flag]}
+  assert.deepEqual(parseSharedView(new URL(buildSharedViewUrl(base,shared)).searchParams),shared)
+ }
+ for(const id of manifest.zeroUsageFlags)assert.equal(isPublicMapLayer('usage:'+id),false)
+ assert.equal(parsePublicMapLayers(params({layers:'usage:Military,usage:Coast'})),undefined)
+ assert.equal(parsePublicMapLayers(params({layers:'usage:Town'})),undefined)
+ assert.equal(parsePublicMapLayers(params({layers:'usage:military'})),undefined)
+ assert.deepEqual(normalizePublicMapLayers(['usage:Coast','usage:Military','ce:rail'],'chernarus'),['ce:rail','usage:Military'])
+ assert.deepEqual(normalizePublicMapLayers(['usage:Coast','ce:rail'],'sakhal'),['ce:rail'])
+})

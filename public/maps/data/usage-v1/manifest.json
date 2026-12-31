@@ -1,0 +1,108 @@
+{
+  "schema": "dayz-ce-usage-masks-v1",
+  "revision": "7d5a0298ed1382d36e1d95c86f4b88b981961a5f",
+  "region": "chernarus",
+  "worldSize": 15360,
+  "gridSize": 4096,
+  "cellSize": 3.75,
+  "rowOrder": "north-to-south",
+  "sources": {
+    "areaflags.map": "08ecb38450eedaca16e9f531d75920b0a8410fa937f4239a33e66868b2e06d67",
+    "cfglimitsdefinition.xml": "07f4dedfb53e97b6150eb2374c539604b5800b8ec4c4ae243e26419aa77d4d26"
+  },
+  "license": "ADPL-SA",
+  "color": "#8b43b9",
+  "classes": [
+    {
+      "id": "Military",
+      "bit": 0,
+      "cells": 78275,
+      "file": "military.png",
+      "sha256": "bbf082eda74eff500ac1cbe2e6a8af34c7c140a0f73b0541bf13eea57d616d57"
+    },
+    {
+      "id": "Police",
+      "bit": 1,
+      "cells": 3607,
+      "file": "police.png",
+      "sha256": "93dc506be35af84cd4f616385b17f77c6f8f7e0d85dc2a272b2c909feb07332d"
+    },
+    {
+      "id": "Medic",
+      "bit": 2,
+      "cells": 4022,
+      "file": "medic.png",
+      "sha256": "d822a8979087ceecc1cba26fd6ba1104a64a609151a78ebd7eda7bf8e68546a1"
+    },
+    {
+      "id": "Firefighter",
+      "bit": 3,
+      "cells": 1766,
+      "file": "firefighter.png",
+      "sha256": "2c29c6eef7f95b587dac8748683c92e7cbbbf1ead9f843a076b6344469ac95fe"
+    },
+    {
+      "id": "Industrial",
+      "bit": 4,
+      "cells": 120226,
+      "file": "industrial.png",
+      "sha256": "bab4883df8e568d1b676165400d0b7415e1ad8006e8684b4ced8c234d32d1e0c"
+    },
+    {
+      "id": "Farm",
+      "bit": 5,
+      "cells": 17803,
+      "file": "farm.png",
+      "sha256": "293d6b62d2eba95c2d69c3eb3c46449ee6720d8769bfd03a2157ddd96ae1a046"
+    },
+    {
+      "id": "Coast",
+      "bit": 6,
+      "cells": 776214,
+      "file": "coast.png",
+      "sha256": "92a044973d50b6eb9747769547dfd508d0ee2ae4edacff85fd0a5fcaa0c986ef"
+    },
+    {
+      "id": "Village",
+      "bit": 8,
+      "cells": 156,
+      "file": "village.png",
+      "sha256": "07b85af64518887726436671db6c2e38d060f498b3b3b6c24107ea85d29d2a9c"
+    },
+    {
+      "id": "Hunting",
+      "bit": 9,
+      "cells": 67752,
+      "file": "hunting.png",
+      "sha256": "a91d06f3a7a6d3beef6e624a666ef5bf492e4ec8f5b751534d2d3a6f5a6c7980"
+    },
+    {
+      "id": "Lunapark",
+      "bit": 13,
+      "cells": 1432,
+      "file": "lunapark.png",
+      "sha256": "2a21596fbf59e29d96365df77706046817bd19964efe059cc60d98e59c85c88e"
+    },
+    {
+      "id": "ContaminatedArea",
+      "bit": 15,
+      "cells": 6701,
+      "file": "contaminatedarea.png",
+      "sha256": "857dc7ed951df839d4a1cbbb187ffc5a5f2d22cbe879dc7c9e27b38d59038887"
+    },
+    {
+      "id": "Historical",
+      "bit": 16,
+      "cells": 31508,
+      "file": "historical.png",
+      "sha256": "e0fad6dedab1ca06436ab90bee6ed77a9ada6edb35ef41746f64490994f48b1f"
+    }
+  ],
+  "zeroUsageFlags": [
+    "Town",
+    "Office",
+    "School",
+    "Prison",
+    "SeasonalEvent"
+  ]
+}
