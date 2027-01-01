@@ -42,6 +42,17 @@ export const quickSearchDescription:Record<QuickSearchKind,string>={
  'water-infra':'Водная инфраструктура, не питьевой источник',
  event:'Возможное событие CE, появление не гарантировано',
 }
+// The two vanilla cistern variants of this exact Nasdara CE event inherit
+// the game's Well behavior. These are possible truck sites, never pump
+// entries or proof of a truck/water being present on a particular server.
+function isNasdaraWaterTruck(region:string,entry:Pick<QuickSearchEntry,'kind'|'point'>){
+ return region==='nasdara'&&entry.kind==='event'&&entry.point.detail==='StaticWaterTruck'
+}
+export function quickSearchEntryDescription(region:string,entry:Pick<QuickSearchEntry,'kind'|'point'>):string{
+ return isNasdaraWaterTruck(region,entry)
+  ?'Возможная позиция водовоза CE, наличие на сервере не гарантировано'
+  :quickSearchDescription[entry.kind]
+}
 const normalize=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('ru-RU').replaceAll('ё','е').trim().replace(/\s+/gu,' ')
 const services:Record<'water'|'fuel'|'water-infra',string[]>={
  water:['вода','колонка','водяная колонка','water','well','pump'],
@@ -124,7 +135,7 @@ export function parseQuickSearchIndex(raw:unknown,region:string):QuickSearchInde
   const id=kind==='area'?anchor!.id:pointKey(point)
   const title=kind==='area'?anchor!.name:point.displayLabel??point.label
   // Livonia uses only source label components, e.g. Topolin / Тополин; no guessed settlements.
-  const aliases=kind==='area'?[anchor!.name,anchor!.id.slice(3),...(legacy?(extraAreaAliases[anchor!.id]??[]):anchor!.name.split(' · ').filter(part=>part!=='восток'&&part!=='запад'))]:kind==='event'?[]:services[kind]
+  const aliases=kind==='area'?[anchor!.name,anchor!.id.slice(3),...(legacy?(extraAreaAliases[anchor!.id]??[]):anchor!.name.split(' · ').filter(part=>part!=='восток'&&part!=='запад'))]:kind==='event'?(isNasdaraWaterTruck(region,entry)?['вода']:[]):services[kind]
   const key=kind+':'+pointKey(point)
   if(keys.has(key)||ids.has(id))throw new Error('Duplicate quick-search point')
   keys.add(key);ids.add(id);counts[kind]--
@@ -143,6 +154,14 @@ export function findQuickSearchHits(index:QuickSearchIndex,query:string,center:{
   if(rank<3)hits.push({...entry,distance:Math.hypot(entry.point.x-center.x,entry.point.z-center.z),rank})
  }
  return groups.map(kind=>({kind,hits:hits.filter(hit=>hit.kind===kind).sort((a,b)=>a.rank-b.rank||a.distance-b.distance||a.id.localeCompare(b.id)).slice(0,perGroup)})).filter(group=>group.hits.length)
+}
+/** Rounded north-up map bearing from an explicit origin; X is east, Z is
+ * north. Coincident or invalid positions have no direction. This is not a
+ * route, magnetic compass reading, or in-game GPS conversion. */
+export function mapBearingDegrees(origin:{x:number;z:number},target:{x:number;z:number}):number|null{
+ const dx=target.x-origin.x,dz=target.z-origin.z
+ if(!Number.isFinite(dx)||!Number.isFinite(dz)||(dx===0&&dz===0))return null
+ return Math.round((Math.atan2(dx,dz)*180/Math.PI+360)%360)%360
 }
 /** Find the nearest configured pump and fuel structure from an existing, named
  * spawn-group medoid. Distances are independent of the current map centre and

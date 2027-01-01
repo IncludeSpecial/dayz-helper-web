@@ -82,3 +82,53 @@ and local state retained); explicit full/nonbasic/compatibility escalation
 and failed retry, saved nonbasic direct bypass, detail-first shard entry,
 late overview after region switch and uncached detail shard cancellation
 all passed. No source-specific full hash is assigned to the subset.
+
+## Livonia and Sakhal basic overviews
+
+The region-bound compact strategy in #16 also applies to the remaining two
+regions. The generated files preserve all original source indexes/coordinates/
+radii and global category/Tier metadata; they are not full point indexes.
+
+| Region | Full raw bytes | Basic-point subset | Subset raw bytes |
+|---|---:|---:|---:|
+| Livonia | 1,122,795 | 354 of 13,250 | 41,076 |
+| Sakhal | 1,184,773 | 158 of 14,588 | 19,644 |
+
+Livonia basic counts: water 35, medicine 128, police 130, fire service 9,
+contamination 8, fuel 9, landmarks 35. Sakhal: medicine 69, police 26, fire
+service 30, fuel 10, landmarks 23. Sakhal does not have a water-pump or generic
+contamination category in its regional source index; this does not establish
+an absence in the game. Other water infrastructure is not part of this subset
+and is not substituted as potable water. Source remains the ADPL-SA CE
+revision `7d5a0298ed1382d36e1d95c86f4b88b981961a5f`. Full source hashes:
+Livonia `e77a366a41352203ae720c5610c12882ae9874c9fba6664046a8c5b94a1685a0`,
+Sakhal `f52d2214ed42704fff2f9f80a9bdcfb3d7f7f5d1d96dde0b1dcdbd1a6d654ce1`.
+Subset SHA-256: Livonia `68f588b9dba4e3ca324b8424e89b555ccb8f5ddb3ecb67ea4c88697ecbe24962`;
+Sakhal `6dc3d94de502c5dabbaa876da966077fb9ee839078cb4af6ae6818b574db11c9`.
+Original Chernarus and Nasdara assets are byte-identical.
+
+Live #16 measured actual fresh cache-disabled external Chromium 320×700 and
+390×844, direct whole-map schematic and first switch from the default
+Chernarus view. Each Livonia baseline recorded exactly one full-file request:
+122,394 encoded body, 122,694 transfer, 1,122,795 decoded bytes. Each Sakhal
+baseline likewise recorded one full-file request: 138,623 encoded,
+138,923 transfer, 1,184,773 decoded bytes. The exact direct/switch POI
+composition, coordinates, scale and dimensions were captured, not just totals.
+Livonia icon counts 14/24 (320 direct/switch) and 14/28 (390); Sakhal 14/14
+and 14/21 respectively. Candidate raw files are smaller than even the measured
+compressed full responses, but candidate encoded savings must be measured on
+production after rollout. No claim about total-page bytes or latency.
+
+Validation: `node scripts/build-overview-livonia-sakhal.mjs --check` and
+`node --test scripts/test-map-overview*.mjs`. Real Chromium regression
+`scripts/browser-map-overview-livonia-sakhal.py` compares exact direct/switch
+marker/camera composition with full-file fallback and optional live baselines;
+captures existing entry measurements using
+`DAYZ_CAPTURE_REGIONAL_BASELINE=1 DAYZ_BASE_URL=https://team.ne-nas.ru DAYZ_REGIONAL_BASELINE=/tmp/dayz17`
+against the baseline deployment. The existing regional viewer behavior
+remains: detail promotion, retained verified basic subset during browsing,
+retirement on region/full escalation, exact full-file fallback on failure,
+no subset compatibility hash, existing direct-detailed path. Tests include
+ordinary and active-worker repeated browsing, nonbasic and full-search/
+compatibility escalation, Tier metadata, failure retry and delayed responses.
+No new geometry.

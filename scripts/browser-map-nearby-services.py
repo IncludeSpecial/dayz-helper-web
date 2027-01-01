@@ -6,8 +6,8 @@ BASE=os.environ.get('DAYZ_BASE_URL','http://127.0.0.1:3100').rstrip('/')
 EXE=os.environ.get('DAYZ_CHROMIUM','/tmp/chromium')
 ARGS=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']
 FIXTURES={
- 'chernarus':('cartographic',13575,6480,'Солнечный','Солнечный','X 13481.7 · Z 6116.1',('184','X 13391.9 · Z 6276.5'),('508','X 13369.9 · Z 6611.6')),
- 'livonia':('schematic',2174,7461,'Тополин','Topolin · Тополин · запад','X 2173.9 · Z 7460.7',('490','X 1958.6 · Z 7020.8'),('186','X 2014.8 · Z 7364.9')),
+ 'chernarus':('cartographic',13575,6480,'Солнечный','Солнечный','X 13481.7 · Z 6116.1',('184','X 13391.9 · Z 6276.5','331'),('508','X 13369.9 · Z 6611.6','347')),
+ 'livonia':('schematic',2174,7461,'Тополин','Topolin · Тополин · запад','X 2173.9 · Z 7460.7',('490','X 1958.6 · Z 7020.8','206'),('186','X 2014.8 · Z 7364.9','239')),
 }
 POPUP='.leaflet-popup-content'
 
@@ -56,8 +56,10 @@ def run(p,region,w,h):
         expect(popup).to_have_count(1)
         expect(popup).to_contain_text(water[1])
         expect(popup).to_contain_text('наличие воды не гарантировано')
-        expect(popup).to_contain_text('От ориентира «'+title+'» ('+anchor+'): '+water[0]+' м по прямой. Не положение игрока.')
+        expect(popup).to_contain_text('От ориентира «'+title+'» ('+anchor+'): '+water[0]+' м по прямой · '+water[2]+'° от севера карты. Не положение игрока.')
         expect(popup.locator('.popup-nearby-action')).to_have_count(1)
+        assert popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         popup.get_by_role('button',name='К району «'+title+'»',exact=True).click()
         expect(popup).to_have_count(1)
         expect(popup).to_contain_text(anchor)
@@ -65,7 +67,9 @@ def run(p,region,w,h):
         expect(popup).to_have_count(1)
         expect(popup).to_contain_text(fuel[1])
         expect(popup).to_contain_text('наличие топлива не гарантировано')
-        expect(popup).to_contain_text('От ориентира «'+title+'» ('+anchor+'): '+fuel[0]+' м по прямой. Не положение игрока.')
+        expect(popup).to_contain_text('От ориентира «'+title+'» ('+anchor+'): '+fuel[0]+' м по прямой · '+fuel[2]+'° от севера карты. Не положение игрока.')
+        assert popup.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         popup.get_by_role('button',name='К району «'+title+'»',exact=True).click()
         expect(popup).to_have_count(1)
         expect(popup).to_contain_text(anchor)
@@ -95,4 +99,4 @@ def run(p,region,w,h):
 if __name__=='__main__':
     with sync_playwright() as p:
         for w,h in [(320,700),(390,844),(1440,900)]:run(p,'chernarus',w,h)
-        run(p,'livonia',390,844)
+        for w,h in [(320,700),(390,844)]:run(p,'livonia',w,h)

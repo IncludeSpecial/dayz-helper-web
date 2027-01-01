@@ -23,7 +23,7 @@ test('Nasdara basic overview binds exact original records and preserves all regi
 test('coverage and routing are regional; only original available basic categories qualify',()=>{
  assert.equal(overviewUrl('nasdara'),'/maps/data/nasdara-overview-v1.json')
  assert.equal(overviewUrl('chernarus'),'/maps/data/chernarus-overview-v1.json')
- assert.equal(overviewUrl('livonia'),undefined);assert.equal(overviewUrl('sakhal'),undefined)
+ assert.equal(overviewUrl('livonia'),'/maps/data/livonia-overview-v1.json');assert.equal(overviewUrl('sakhal'),'/maps/data/sakhal-overview-v1.json');assert.equal(overviewUrl('unknown'),undefined)
  assert.ok(categoriesCoveredByOverview([], 'nasdara'));assert.ok(categoriesCoveredByOverview(Object.keys(NA_OVERVIEW_CATEGORY_COUNTS),'nasdara'))
  for(const id of ['water','contamination','water-infra','industrial','events','unknown'])assert.equal(categoriesCoveredByOverview([id],'nasdara'),false)
  assert.ok(categoriesCoveredByOverview(['water'],'chernarus'))

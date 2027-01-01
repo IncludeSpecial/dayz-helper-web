@@ -86,3 +86,19 @@ identical map-only PNGs at both 320×700 and 390×844 (same 312×378.75 /
 `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`).
 The Nasdara basic overview and exact fractional personal marker/backup
 handling are functional improvements, not map resolution or geometry.
+
+## 2027-01-01: remaining regional overviews and map workspace
+
+The official Central-Economy, DayZ-Misc, DayZ-Samples and Script-Diff
+heads were rechecked at the existing pinned revisions; no new licensed
+Chernarus geometry or higher-resolution raster was identified. The actual
+live #16 and integrated candidate original benchmark (X13575/Z6480, zoom
+0, geometry-only layers) produced byte-identical map-only PNGs at both
+320×700 and 390×844, respectively 312×378.75 and 382×536.875 CSS px at
+1 m/CSS px. SHA-256 `fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d395ee889e`
+and `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`.
+The original road pilot is unchanged: three/four intersecting traces at
+these sizes, 259.95/411.01 m of clipped source-pixel chain, not surveyed
+road length. Regional overview, search/bearing, and marker draft changes
+improve usability, not topology, imagery or source resolution. No XAM
+asset reuse or geographic parity claim.

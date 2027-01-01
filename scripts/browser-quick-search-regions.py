@@ -7,7 +7,7 @@ EXE=os.environ.get('DAYZ_CHROMIUM','/tmp/chromium')
 FIXTURES={
  'livonia':(2174,7461,[('Тополин','area','X 2173.9 · Z 7460.7'),('вода','water','X 1958.6 · Z 7020.8 · 490 м'),('вода','water-infra','X 1846.5 · Z 7174.2 · 435 м'),('заправка','fuel','X 2014.8 · Z 7364.9 · 186 м')],'StaticHeliCrash','Крушение вертолёта'),
  'sakhal':(13915,11778,[('вода','water-infra','X 13452.7 · Z 12275.2 · 679 м'),('заправка','fuel','X 13914.8 · Z 11778.2')],'StaticHeliCrash','Крушение вертолёта'),
- 'nasdara':(13715,12758,[('вода','water-infra','X 13186.2 · Z 12094.4 · 849 м'),('заправка','fuel','X 13715.2 · Z 12757.9'),('Водовоз','event','X 13731.6 · Z 12853.2 · 97 м')],'StaticWaterTruck','Водовоз'),
+ 'nasdara':(13715,12758,[('вода','water-infra','X 13186.2 · Z 12094.4 · 849 м'),('заправка','fuel','X 13715.2 · Z 12757.9'),('Водовоз','event','X 13731.6 · Z 12853.2 · 97 м'),('вода','event','X 13731.6 · Z 12853.2 · 97 м')],'StaticWaterTruck','Водовоз'),
 }
 
 def check(p,r,w,h):
@@ -22,6 +22,11 @@ def check(p,r,w,h):
             box.fill(q);hit=page.locator(f'[data-search-group="{kind}"] .marker-focus').first;expect(hit).to_contain_text(value,timeout=30000)
         if r!='livonia':
             box.fill('вода');expect(page.locator('[data-search-group="water-infra"]')).to_be_visible();expect(page.locator('[data-search-group="water"]')).to_have_count(0);expect(page.locator('.search-panel')).to_contain_text('Это не означает отсутствия воды в игре.')
+            if r=='nasdara':
+                expect(page.locator('[data-search-group="event"]')).to_be_visible()
+                expect(page.locator('[data-search-group="event"] .marker-focus').first).to_contain_text('Возможная позиция водовоза CE, наличие на сервере не гарантировано')
+            else:
+                expect(page.locator('[data-search-group="event"]')).to_have_count(0)
             box.fill('колонка');expect(page.get_by_text('Ничего не найдено в быстром индексе.',exact=False)).to_be_visible()
         assert req.count(quick)==1 and full not in req,req
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')

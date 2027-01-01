@@ -321,3 +321,14 @@ basic categories in this regional source. No additional water source or
 contamination claim; categories absent in the source index do not establish
 absence in the game. The subset is not a full point index or a new survey.
 See docs/map-loading-performance.md and scripts/build-overview-nasdara.mjs.
+
+Livonia and Sakhal compact overviews: /maps/data/livonia-overview-v1.json and
+/maps/data/sakhal-overview-v1.json. Exact source-bound basic-category
+subsets of 354 and 158 records respectively, copyright © Bohemia Interactive
+a.s., ADPL-SA CE source pinned revision
+7d5a0298ed1382d36e1d95c86f4b88b981961a5f. Retain original source
+indexes, coordinates/radii, and complete category/Tier metadata.
+Not a full point index, geometry, or live availability. Sakhal's missing
+water-pump and generic contamination categories in this index do not
+establish absence in the game; other water infrastructure remains distinct.
+See docs/map-loading-performance.md and scripts/build-overview-livonia-sakhal.mjs.

@@ -17,9 +17,23 @@ export const NA_OVERVIEW_WORLD_SIZE = 16384
 // Only the categories present in the official regional point file. No
 // implication about objects outside that file or live resource availability.
 export const NA_OVERVIEW_CATEGORY_COUNTS = {medic:177,police:264,firefighter:11,fuel:29,landmark:41} as const
+export const LI_OVERVIEW_URL = '/maps/data/livonia-overview-v1.json'
+export const LI_OVERVIEW_SOURCE_SHA256 = 'e77a366a41352203ae720c5610c12882ae9874c9fba6664046a8c5b94a1685a0'
+export const LI_OVERVIEW_POINT_COUNT = 13250
+export const LI_OVERVIEW_WORLD_SIZE = 12800
+export const LI_OVERVIEW_CATEGORY_COUNTS = {water:35,medic:128,police:130,firefighter:9,contamination:8,fuel:9,landmark:35} as const
+export const SA_OVERVIEW_URL = '/maps/data/sakhal-overview-v1.json'
+export const SA_OVERVIEW_SOURCE_SHA256 = 'f52d2214ed42704fff2f9f80a9bdcfb3d7f7f5d1d96dde0b1dcdbd1a6d654ce1'
+export const SA_OVERVIEW_POINT_COUNT = 14588
+export const SA_OVERVIEW_WORLD_SIZE = 15360
+// Sakhal has no water-pump or generic contamination category in this index.
+// This says nothing about the live game or other water infrastructure.
+export const SA_OVERVIEW_CATEGORY_COUNTS = {medic:69,police:26,firefighter:30,fuel:10,landmark:23} as const
 const overviewSpecs = {
  chernarus:{url:CH_OVERVIEW_URL,revision:CH_OVERVIEW_REVISION,sha256:CH_OVERVIEW_SOURCE_SHA256,count:CH_OVERVIEW_POINT_COUNT,size:CH_OVERVIEW_WORLD_SIZE,counts:CH_OVERVIEW_CATEGORY_COUNTS as Readonly<Record<string,number>>},
  nasdara:{url:NA_OVERVIEW_URL,revision:CH_OVERVIEW_REVISION,sha256:NA_OVERVIEW_SOURCE_SHA256,count:NA_OVERVIEW_POINT_COUNT,size:NA_OVERVIEW_WORLD_SIZE,counts:NA_OVERVIEW_CATEGORY_COUNTS as Readonly<Record<string,number>>},
+ livonia:{url:LI_OVERVIEW_URL,revision:CH_OVERVIEW_REVISION,sha256:LI_OVERVIEW_SOURCE_SHA256,count:LI_OVERVIEW_POINT_COUNT,size:LI_OVERVIEW_WORLD_SIZE,counts:LI_OVERVIEW_CATEGORY_COUNTS as Readonly<Record<string,number>>},
+ sakhal:{url:SA_OVERVIEW_URL,revision:CH_OVERVIEW_REVISION,sha256:SA_OVERVIEW_SOURCE_SHA256,count:SA_OVERVIEW_POINT_COUNT,size:SA_OVERVIEW_WORLD_SIZE,counts:SA_OVERVIEW_CATEGORY_COUNTS as Readonly<Record<string,number>>},
 } as const
 export type OverviewRegion = keyof typeof overviewSpecs
 export function isOverviewRegion(region:string):region is OverviewRegion {return Object.hasOwn(overviewSpecs,region)}

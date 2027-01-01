@@ -144,7 +144,7 @@
                       <li v-for="hit in group.hits" :key="hit.id">
                         <button type="button" class="marker-focus" @click="focusQuickObject(hit)">
                           <strong>{{ hit.title }}</strong>
-                          <span>{{ quickSearchDescription[hit.kind] }}</span>
+                          <span>{{ quickSearchEntryDescription(terrainId,hit) }}</span>
                           <span>X {{ hit.point.x }} · Z {{ hit.point.z }} · {{ Math.round(hit.distance) }} м</span>
                         </button>
                       </li>
@@ -584,8 +584,13 @@
               <input v-model.number="markerZ" type="number" step="any" min="0" :max="terrain.size" required />
             </label>
           </div>
+          <template v-if="editingMarker">
+            <p class="field-note">Выбор другой точки карты не меняет координаты редактируемой метки.</p>
+            <button type="button" v-if="coordinateSelected" :disabled="markerX === displayCoordinates.x && markerZ === displayCoordinates.z" @click="applySelectedMarkerCoordinates">Использовать выбранную точку: X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }}</button>
+          </template>
           <button type="submit" class="field-primary">{{ editingMarker ? "Сохранить метку" : "Добавить метку" }}</button>
           <button v-if="editingMarker" type="button" @click="cancelMarkerEdit">Отменить редактирование</button>
+          <button v-else-if="markerLabel" type="button" @click="resetNewMarkerDraft">Сбросить черновик</button>
         </form>
 
         <details v-if="legacyMarkers.length" class="legacy-markers">
@@ -656,7 +661,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch 
 import * as L from 'leaflet'
 import { LocateFixed,Share2,Maximize2,Minimize2,Search,Layers3,MousePointer2,Route as RouteIcon,Circle as CircleIcon,Copy,Info,X as XIcon,ChevronUp,ChevronDown } from 'lucide-vue-next'
 import 'leaflet/dist/leaflet.css'
-import { createQuickSearchLoader,findQuickSearchHits,findNearestQuickServices,isQuickSearchRegion,quickSearchHasAreas,quickSearchGroupLabel,quickSearchDescription,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
+import { createQuickSearchLoader,findQuickSearchHits,findNearestQuickServices,isQuickSearchRegion,quickSearchHasAreas,quickSearchGroupLabel,quickSearchEntryDescription,mapBearingDegrees,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
 import { findObjectMatches,rankObjectMatches } from '~/utils/map-object-search'
 import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
@@ -1974,14 +1979,14 @@ function drawReferences() {
   const view=map.getBounds()
   for (const point of referencePoints.value.filter(p=>view.contains([p.z,p.x])).slice(0,1000)) {
     const color=referenceLegend.find(entry=>entry.id===point.kind)!.color
-    const marker=L.circleMarker([point.z,point.x],{renderer:referenceRenderer,pane:'referencePane',radius:6,color,weight:2,fillColor:'#242d24',fillOpacity:.9,interactive:tool.value==='select'})
-    marker.bindPopup(()=>referencePopup(point)).addTo(referenceLayer)
+    const marker=L.circleMarker([point.z,point.x],{renderer:referenceRenderer,pane:'referencePane',radius:6,color,weight:2,fillColor:'#242d24',fillOpacity:.9,interactive:tool.value==='select',bubblingMouseEvents:false})
+    marker.bindPopup(()=>referencePopup(point)).on('click',()=>setCoordinates(point.x,point.z)).addTo(referenceLayer)
   }
 }
 function focusReference(point:ReferencePoint) {
   if (!map) return
   map.setView([point.z,point.x],isVectorMap.value?0:satelliteMaxZoom.value,{animate:false})
-  setCoordinates(Math.round(point.x),Math.round(point.z))
+  setCoordinates(point.x,point.z)
   L.popup().setLatLng([point.z,point.x]).setContent(referencePopup(point)).openOn(map)
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
@@ -2509,8 +2514,8 @@ async function loadData() {
       return
     }catch{if(id!==activeRequest||controller.signal.aborted)return /* stale/aborted */}
   }
-  // Other regions use the complete regional file on overview; detailed
-  // direct links still request only the visible shards first.
+  // Non-basic or unavailable overviews fall back to the full regional file;
+  // detailed direct links still request only the visible shards first.
   if (map && map.getZoom() >= -3) {
     try {
       const spec = parseVectorRegion(await vectorManifest(), region, terrain.value.size)
@@ -2550,7 +2555,7 @@ function popupText(point: MapPoint, quick?: QuickSearchHit, nearbyOrigin?:QuickS
   const heading = document.createElement('strong')
   heading.textContent = quick?.title??point.displayLabel??point.label
   wrapper.append(heading)
-  if(quick){const note=document.createElement('p');note.textContent=quickSearchDescription[quick.kind];wrapper.append(note)}
+  if(quick){const note=document.createElement('p');note.textContent=quickSearchEntryDescription(terrainId.value,quick);wrapper.append(note)}
   if(point.eventGroup){const eventNote=document.createElement('p');eventNote.textContent='Группа возможного события CE: '+point.eventGroup+'. Не центр населённого пункта и не гарантия появления.';wrapper.append(eventNote)}
   const detail = document.createElement('div')
   const category = document.createElement('div')
@@ -2559,8 +2564,7 @@ function popupText(point: MapPoint, quick?: QuickSearchHit, nearbyOrigin?:QuickS
   detail.textContent = point.detail ? 'Класс: ' + point.detail : 'Объект CE'
   wrapper.append(detail)
   const coords = document.createElement('div')
-  const exactCoords=quick?.kind==='area'||nearbyOrigin
-  coords.textContent = 'X ' + (exactCoords?point.x:Math.round(point.x)) + ' · Z ' + (exactCoords?point.z:Math.round(point.z))
+  coords.textContent = 'X ' + point.x + ' · Z ' + point.z
   wrapper.append(coords)
   // Only a named quick-search anchor can expose the service actions. They use
   // its source coordinates rather than the map centre (which can autopan).
@@ -2576,7 +2580,8 @@ function popupText(point: MapPoint, quick?: QuickSearchHit, nearbyOrigin?:QuickS
     if(nearbyOrigin){
       const note=document.createElement('div')
       note.className='popup-nearby-note'
-      note.textContent='От ориентира «'+nearbyOrigin.title+'» (X '+nearbyOrigin.point.x+' · Z '+nearbyOrigin.point.z+'): '+Math.round(quick.distance)+' м по прямой. Не положение игрока.'
+      const bearing=mapBearingDegrees(nearbyOrigin.point,quick.point)
+      note.textContent='От ориентира «'+nearbyOrigin.title+'» (X '+nearbyOrigin.point.x+' · Z '+nearbyOrigin.point.z+'): '+Math.round(quick.distance)+' м по прямой'+(bearing===null?'':' · '+bearing+'° от севера карты')+'. Не положение игрока.'
       wrapper.append(note)
       action('К району «'+nearbyOrigin.title+'»',()=>focusObject(nearbyOrigin.point,nearbyOrigin))
     }else if(quick.kind==='area'){
@@ -2614,12 +2619,18 @@ function popupText(point: MapPoint, quick?: QuickSearchHit, nearbyOrigin?:QuickS
   button.type = 'button'
   button.textContent = 'Создать метку здесь'
   button.className = 'popup-action'
+  const region = terrainId.value
   button.addEventListener('click', () => {
-    setCoordinates(Math.round(point.x), Math.round(point.z))
+    if (!wrapper.isConnected || region !== terrainId.value || !inside(point.x,point.z)) return
     switchPanelTab('markers')
-    markerLabel.value = (quick?.title??point.displayLabel??point.label).slice(0, 80)
     panelOpen.value = true
     map?.closePopup()
+    if (!canReplaceMarkerDraft()) {
+      nextTick(() => markerNameInput.value?.focus({ preventScroll: false }))
+      return
+    }
+    setCoordinates(point.x, point.z)
+    markerLabel.value = (quick?.title??point.displayLabel??point.label).slice(0, 80)
     nextTick(() => markerNameInput.value?.focus({ preventScroll: false }))
   })
   wrapper.append(button)
@@ -2772,7 +2783,7 @@ function renderObjects() {
         } else L.popup().setLatLng(center).setContent(clusterPopup(group, center)).openOn(map)
       })
     } else {
-      if (tool.value === 'select') marker.on('click', () => { if (map) L.popup().setLatLng(center).setContent(popupText(point)).openOn(map) })
+      if (tool.value === 'select') marker.on('click', () => { if (map) { setCoordinates(point.x,point.z); L.popup().setLatLng(center).setContent(popupText(point)).openOn(map) } })
       if(contextPriority&&zoom>=0&&!point.radius&&['water','fuel'].includes(point.category))serviceCandidates.push(point)
       if (zoom >= -1 && labelCells.size < 60 && !point.radius && !contextPriority) {
         const px = map.latLngToContainerPoint([point.z, point.x])
@@ -2805,8 +2816,8 @@ function drawCeOrigins(points:readonly MapPoint[]){
   if(seen.has(key)||pixels.has(pixel))continue
   seen.add(key);pixels.add(pixel)
   if(count>=2400)break
-  const marker=L.circleMarker([point.z,point.x],{renderer:ceOriginRenderer,pane:'ceOriginPane',radius:zoom>=0?2:1.55,stroke:false,fillColor:'#777a73',fillOpacity:.72,interactive:tool.value==='select'})
-  if(tool.value==='select')marker.bindPopup(()=>popupText(point))
+  const marker=L.circleMarker([point.z,point.x],{renderer:ceOriginRenderer,pane:'ceOriginPane',radius:zoom>=0?2:1.55,stroke:false,fillColor:'#777a73',fillOpacity:.72,interactive:tool.value==='select',bubblingMouseEvents:false})
+  if(tool.value==='select')marker.bindPopup(()=>popupText(point)).on('click',()=>setCoordinates(point.x,point.z))
   marker.addTo(ceOriginLayer);count++
  }
 }
@@ -2848,8 +2859,8 @@ function drawContextLabels(occupied:ScreenRect[]) {
     label.textContent=text;label.title=anchor.source==='spawn'?'Именованная группа появления CE, не центр поселения':'Ориентир разработчиков, не центр поселения'
     const marker=L.marker([anchor.z,anchor.x],{pane:'contextLabelPane',icon:L.divIcon({html:label,className:'context-place-icon',iconSize:[width,height],iconAnchor:[px.x-rect.left,px.y-rect.top]}),interactive:tool.value==='select',keyboard:tool.value==='select',title:label.title}).addTo(contextLabelLayer)
     if(tool.value==='select')marker.on('click',()=>{
-      if(anchor.point){if(map)L.popup().setLatLng([anchor.z,anchor.x]).setContent(popupText(anchor.point)).openOn(map);setCoordinates(Math.round(anchor.x),Math.round(anchor.z))}
-      else {const point=referencePoints.value.find(p=>p.id===anchor.id);if(point&&map)L.popup().setLatLng([anchor.z,anchor.x]).setContent(referencePopup(point)).openOn(map)}
+      if(anchor.point){if(map){setCoordinates(anchor.x,anchor.z);L.popup().setLatLng([anchor.z,anchor.x]).setContent(popupText(anchor.point)).openOn(map)}}
+      else {const point=referencePoints.value.find(p=>p.id===anchor.id);if(point&&map){setCoordinates(point.x,point.z);L.popup().setLatLng([anchor.z,anchor.x]).setContent(referencePopup(point)).openOn(map)}}
     })
     shown++
   }
@@ -2874,7 +2885,7 @@ function drawServiceCaptions(points:readonly MapPoint[],occupied:ScreenRect[]){
   const label=document.createElement('span');label.className='context-place-label context-service-caption'
   label.textContent=text;label.title=point.displayLabel??point.label
   const marker=L.marker([point.z,point.x],{pane:'contextLabelPane',icon:L.divIcon({html:label,className:'context-place-icon',iconSize:[width,height],iconAnchor:[px.x-rect.left,px.y-rect.top]}),interactive:tool.value==='select',keyboard:tool.value==='select',title:label.title}).addTo(contextLabelLayer)
-  if(tool.value==='select')marker.on('click',()=>{if(map)L.popup().setLatLng([point.z,point.x]).setContent(popupText(point)).openOn(map)})
+  if(tool.value==='select')marker.on('click',()=>{if(map){setCoordinates(point.x,point.z);L.popup().setLatLng([point.z,point.x]).setContent(popupText(point)).openOn(map)}})
   shown++
  }
 }
@@ -3129,15 +3140,24 @@ function focusObject(point: MapPoint, quick?:QuickSearchHit, nearbyOrigin?:Quick
   if (!quick && !lootFilterActive.value && !enabledCategories.value.includes(point.category)) enabledCategories.value = [...enabledCategories.value, point.category]
   selectionLayer.clearLayers()
   map.setView([point.z, point.x], Math.max(isVectorMap.value ? 0 : satelliteMaxZoom.value, map.getZoom()), { animate: false })
-  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point,quick,nearbyOrigin)).openPopup()
-  setCoordinates(Math.round(point.x), Math.round(point.z))
+  L.circleMarker([point.z, point.x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer).bindPopup(popupText(point,quick,nearbyOrigin)).on('click',event=>{if(tool.value==='select'){L.DomEvent.stopPropagation(event);setCoordinates(point.x,point.z)}}).openPopup()
+  setCoordinates(point.x, point.z)
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 
 function setCoordinates(x: number, z: number) {
   displayCoordinates.value={x,z};coordinateSelected.value=true
-  markerX.value = x
-  markerZ.value = z
+  // Browsing and copying points must not move an existing marker silently.
+  // Keep the new-marker prefill, but make relocating an active edit explicit.
+  if (!editingMarker.value) {
+    markerX.value = x
+    markerZ.value = z
+  }
+}
+function applySelectedMarkerCoordinates() {
+  if (!editingMarker.value || !coordinateSelected.value) return
+  const {x,z}=displayCoordinates.value
+  if (inside(x,z)) { markerX.value=x; markerZ.value=z }
 }
 
 function goToCoordinates() {
@@ -3385,7 +3405,12 @@ function drawMarkers() {
     safeText.textContent = mark.label
     L.circleMarker([mark.y, mark.x], { radius: 8, color: '#182419', fillColor: '#f5cb6b', fillOpacity: 1, weight: 2 })
       .bindTooltip(safeText, { direction: 'top', offset: [0, -4] })
-      .on('click', () => { markerX.value = mark.x; markerZ.value = mark.y })
+      .on('click', event => {
+        if (tool.value === 'select') {
+          L.DomEvent.stopPropagation(event)
+          setCoordinates(mark.x,mark.y)
+        }
+      })
       .addTo(markerLayer)
   }
   if (fromMarker.value && toMarker.value && inside(fromMarker.value.x, fromMarker.value.y) && inside(toMarker.value.x, toMarker.value.y)) {
@@ -3393,7 +3418,21 @@ function drawMarkers() {
   }
 }
 
+function canReplaceMarkerDraft() {
+  if (!editingMarker.value && !markerLabel.value) return true
+  notice.value = editingMarker.value
+    ? 'Сначала сохраните или отмените редактирование текущей метки.'
+    : 'Сначала добавьте метку или сбросьте текущий черновик.'
+  return false
+}
+function resetNewMarkerDraft() {
+  if (editingMarker.value) return
+  markerLabel.value = ''
+  const {x,z}=displayedMapCoordinates.value
+  markerX.value=x; markerZ.value=z
+}
 function reviewLegacyMarker(mark: PersonalMarker) {
+  if (!canReplaceMarkerDraft()) return
   markerLabel.value = mark.label
   markerX.value = 0
   markerZ.value = 0
@@ -3419,6 +3458,8 @@ function addMarker() {
   drawMarkers()
 }
 function editMarker(mark:PersonalMarker) {
+  if (editingMarker.value === mark.id) { markerNameInput.value?.focus(); return }
+  if (!canReplaceMarkerDraft()) return
   editingMarker.value = mark.id; markerLabel.value = mark.label
   markerX.value = mark.x; markerZ.value = mark.y
   nextTick(() => markerNameInput.value?.focus())

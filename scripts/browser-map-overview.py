@@ -140,8 +140,8 @@ def cancelled(p):
         try:held[0].fulfill(status=200,content_type='application/json',path='public/maps/data/chernarus-overview-v1.json')
         except Exception:pass
         expect(page.locator('.dayz-poi-icon').first).to_be_visible(timeout=30000)
-        assert '/maps/data/livonia.json' in req
-        expect(page.get_by_test_id('point-overview-status')).to_have_count(0)
+        assert '/maps/data/livonia-overview-v1.json' in req and '/maps/data/livonia.json' not in req
+        expect(page.get_by_test_id('point-overview-status')).to_have_count(1)
         assert not err,err
         print('Delayed overview cancelled on region switch; no stale Chernarus overview')
     finally:browser.close()
