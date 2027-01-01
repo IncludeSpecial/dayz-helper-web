@@ -21,6 +21,11 @@ def run(p,w,h):
         # Exact publicly released #16 Nasdara overview link.
         page.goto(BASE+'/map?region=nasdara&mode=schematic&x=8192&z=8192&zoom=-6',wait_until='domcontentloaded')
         expect(page.locator('.coordinate-value')).to_contain_text('X 8192 · Z 8192',timeout=30000)
+        # First-load defaults may hydrate after the camera on a cold network.
+        # Compare user state only after the actual overview and defaults settle.
+        page.wait_for_function("(path)=>performance.getEntriesByType('resource').some(r=>new URL(r.name).pathname===path)",arg=ROOT+'nasdara-overview-v1.json',timeout=30000)
+        expect(page.get_by_test_id('point-overview-status')).to_have_count(1,timeout=30000)
+        page.wait_for_function("()=>localStorage.getItem('dayz-map-layers:nasdara')!==null",timeout=30000)
         page.get_by_role('button',name='Поиск на карте',exact=True).click()
         expect(page.get_by_role('button',name='Быстрый поиск',exact=True)).to_have_attribute('aria-pressed','true')
         box=page.locator('.search-panel input[type=search]').first

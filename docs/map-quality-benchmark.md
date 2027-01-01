@@ -102,3 +102,16 @@ these sizes, 259.95/411.01 m of clipped source-pixel chain, not surveyed
 road length. Regional overview, search/bearing, and marker draft changes
 improve usability, not topology, imagery or source resolution. No XAM
 asset reuse or geographic parity claim.
+
+## 2027-01-01: personal map persistence
+
+Official CE, DayZ-Misc, DayZ-Samples and Script-Diff heads remain at
+the existing pinned commits. No new admitted licensed geometry or
+higher-resolution Chernarus source was identified. The actual live
+#17 and initial integrated candidate original benchmark (X13575/Z6480
+zoom 0, same geometry-only layers) produced identical map-only PNGs
+at 320×700 and 390×844 respectively 312×378.75 and 382×536.875 CSS px
+at 1 m/CSS px. SHA-256 `fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d395ee889e`
+and `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`.
+Storage integrity is a user-workspace reliability improvement, not
+cartographic geometry or resolution; no claim of XAM parity.

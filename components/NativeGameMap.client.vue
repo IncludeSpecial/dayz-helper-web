@@ -507,34 +507,55 @@
         <section v-show="panelTab === 'routes'" class="personal-panel">
           <h3>{{ routeDraft.id ? 'Редактирование маршрута' : 'Новый маршрут' }}</h3>
           <p class="field-note">Точки и маршруты сохраняются в этом браузере для текущего региона. Дистанция по прямым отрезкам, без автоматического поиска дорог.</p>
-          <label>Название маршрута<input v-model.trim="routeDraft.name" maxlength="80" placeholder="Например, за припасами" /></label>
+          <label>Название маршрута<input v-model.trim="routeDraft.name" :disabled="routeBusy" maxlength="80" placeholder="Например, за припасами" /></label>
           <strong>{{ routeDraft.points.length }} точек · {{ formatMetres(draftDistance) }}</strong>
-          <p class="field-note" v-if="routeDirty">Черновик сохранён автоматически. Нажмите «Сохранить маршрут», чтобы обновить список.</p>
+          <div v-if="routeConflict" data-testid="route-storage-conflict" class="field-note" role="status">
+            Данные маршрутов изменились в другой вкладке. Ваш черновик остаётся в этой вкладке; более новые данные не перезаписаны.
+            <button type="button" :disabled="routeBusy" @click="refreshRouteData">Обновить список маршрутов</button>
+          </div>
+          <div v-else-if="routeWriteState === 'unverified'" data-testid="route-storage-status" class="field-note" role="status">
+            {{ routeVerificationMessage }}
+            <button type="button" :disabled="routeBusy" @click="refreshRouteData">Обновить список маршрутов</button>
+          </div>
+          <div v-else-if="routeRecoveryPending" data-testid="route-storage-recovery" class="field-note" role="status">
+            Список обновлён. Черновики различаются: выберите, какой оставить в хранилище.
+            <button type="button" :disabled="routeBusy" @click="retryRouteDraft">Повторить сохранение черновика</button>
+            <button type="button" :disabled="routeBusy" @click="loadStoredRouteDraft">Загрузить сохранённый черновик</button>
+          </div>
+          <p v-else-if="routeWriteState === 'pending'" data-testid="route-storage-status" class="field-note" role="status">Сохранение…</p>
+          <div v-else-if="routeWriteState === 'failure'" data-testid="route-storage-status" class="field-note" role="status">
+            <template v-if="!routeDraftIsPersisted">Черновик не сохранён. Он остаётся только в этой вкладке. Не закрывайте её до сохранения.
+              <button type="button" :disabled="routeBusy" @click="retryRouteDraft">Повторить сохранение черновика</button>
+            </template>
+            <template v-else>Запись не выполнена. Сохранённые данные не изменены.</template>
+            <button type="button" :disabled="routeBusy" @click="refreshRouteData">Обновить список маршрутов</button>
+          </div>
+          <p v-else-if="routeDirty && routeDraftIsPersisted" data-testid="route-storage-status" class="field-note">Черновик сохранён автоматически. Нажмите «Сохранить маршрут», чтобы обновить список.</p>
           <div class="layer-actions">
-            <button type="button" :aria-pressed="tool === 'route'" @click="changeTool('route')">Добавлять на карте</button>
-            <button type="button" :disabled="routeDraft.points.length < 2 || !routeDraft.name.trim()" class="field-primary" @click="saveRoute">Сохранить маршрут</button>
-            <button type="button" @click="newRoute">Новый черновик</button>
+            <button type="button" :disabled="routeBusy" :aria-pressed="tool === 'route'" @click="changeTool('route')">Добавлять на карте</button>
+            <button type="button" :disabled="routeBusy || routeWriteBlocked || routeDraft.points.length < 2 || !routeDraft.name.trim()" class="field-primary" @click="saveRoute">Сохранить маршрут</button>
+            <button type="button" :disabled="routeBusy" @click="newRoute">Новый черновик</button>
           </div>
           <form class="marker-form" @submit.prevent="submitRoutePoint">
             <h3>{{ routeEditIndex === null ? 'Добавить точку по координатам' : 'Изменить точку ' + (routeEditIndex + 1) }}</h3>
             <div class="coords">
-              <label>X<input v-model.number="routeX" type="number" min="0" :max="terrain.size" step="any" required /></label>
-              <label>Z<input v-model.number="routeZ" type="number" min="0" :max="terrain.size" step="any" required /></label>
+              <label>X<input v-model.number="routeX" :disabled="routeBusy" type="number" min="0" :max="terrain.size" step="any" required /></label>
+              <label>Z<input v-model.number="routeZ" :disabled="routeBusy" type="number" min="0" :max="terrain.size" step="any" required /></label>
             </div>
-            <button type="submit">{{ routeEditIndex === null ? 'Добавить точку' : 'Обновить точку' }}</button>
-            <button v-if="routeEditIndex !== null" type="button" @click="routeEditIndex = null">Отменить изменение точки</button>
+            <button type="submit" :disabled="routeBusy">{{ routeEditIndex === null ? 'Добавить точку' : 'Обновить точку' }}</button>
+            <button v-if="routeEditIndex !== null" type="button" :disabled="routeBusy" @click="routeEditIndex = null">Отменить изменение точки</button>
           </form>
           <ol class="route-edit-list" v-if="routeDraft.points.length">
             <li v-for="(point, index) in routeDraft.points" :key="index">
-              <button type="button" class="marker-focus" @click="editRoutePoint(index)">
+              <button type="button" class="marker-focus" :disabled="routeBusy" @click="editRoutePoint(index)">
                 <strong>{{ index + 1 }}. X {{ point.x }} · Z {{ point.z }}</strong>
                 <span v-if="index">{{ formatMetres(Math.hypot(point.x - routeDraft.points[index-1].x, point.z - routeDraft.points[index-1].z)) }} от предыдущей</span>
                 <span v-else>Начало</span>
               </button>
               <div class="layer-actions">
-                <button type="button" :disabled="index === 0" :aria-label="'Выше точка ' + (index+1)" @click="reorderRoutePoint(index, -1)">↑</button>
-                <button type="button" :disabled="index === routeDraft.points.length-1" :aria-label="'Ниже точка ' + (index+1)" @click="reorderRoutePoint(index, 1)">↓</button>
-                <button type="button" :aria-label="'Убрать точку ' + (index+1)" @click="removeRoutePoint(index)">×</button>
+                <button type="button" :disabled="routeBusy || index === 0" :aria-label="'Выше точка ' + (index+1)" @click="reorderRoutePoint(index, -1)">↑</button>
+                <button type="button" :disabled="routeBusy || index === routeDraft.points.length-1" :aria-label="'Ниже точка ' + (index+1)" @click="reorderRoutePoint(index, 1)">↓</button>
+                <button type="button" :disabled="routeBusy" :aria-label="'Убрать точку ' + (index+1)" @click="removeRoutePoint(index)">×</button>
               </div>
             </li>
           </ol>
@@ -542,11 +563,11 @@
             <h3>Сохранённые маршруты ({{ routeWorkspace.routes.length }})</h3>
             <ul v-if="routeWorkspace.routes.length">
               <li v-for="route in routeWorkspace.routes" :key="route.id">
-                <button type="button" class="marker-focus" @click="loadRoute(route)">
+                <button type="button" class="marker-focus" :disabled="routeBusy" @click="loadRoute(route)">
                   <strong>{{ route.name }}</strong>
                   <span>{{ route.points.length }} точек · {{ formatMetres(routeDistance(route.points)) }}</span>
                 </button>
-                <button type="button" :aria-label="'Удалить маршрут ' + route.name" @click="deleteRoute(route.id)">×</button>
+                <button type="button" :disabled="routeBusy || routeWriteBlocked" :aria-label="'Удалить маршрут ' + route.name" @click="deleteRoute(route.id)">×</button>
               </li>
             </ul>
             <p v-else class="field-note">Сохранённых маршрутов пока нет.</p>
@@ -555,42 +576,54 @@
             <h3>Резервная копия маршрутов</h3>
             <p class="field-note">Отдельный JSON-файл сохранённых маршрутов этого региона. Черновик, метки и подложка карты не входят в файл. Обработка локальная.</p>
             <div class="layer-actions">
-              <button type="button" :disabled="!routeWorkspace.routes.length" @click="exportRoutes">Экспорт маршрутов</button>
-              <button type="button" @click="routeFileInput?.click()">Импорт маршрутов</button>
-              <input ref="routeFileInput" type="file" accept=".json,application/json" hidden aria-label="Импорт сохранённых маршрутов JSON" @change="previewRouteImport" />
+              <button type="button" :disabled="routeBusy || routeConflict || routeWriteState === 'unverified' || !routeWorkspace.routes.length" @click="exportRoutes">Экспорт маршрутов</button>
+              <button type="button" :disabled="routeBusy" @click="routeFileInput?.click()">Импорт маршрутов</button>
+              <input ref="routeFileInput" :disabled="routeBusy" type="file" accept=".json,application/json" hidden aria-label="Импорт сохранённых маршрутов JSON" @change="previewRouteImport" />
             </div>
             <div v-if="routeImportPlan" class="route-import-preview">
               <p>Проверено: {{ routeImport?.routes.length }} · Новых: {{ routeImportPlan.additions.length }} · Дубликатов: {{ routeImportPlan.duplicates }}</p>
               <p v-if="routeImportPlan.overLimit" class="field-note">Превышен предел 50 маршрутов. Сначала удалите ненужные сохранённые маршруты.</p>
               <div class="layer-actions">
-                <button type="button" class="field-primary" :disabled="routeImportPlan.overLimit || !routeImportPlan.additions.length" @click="applyRouteImport">Добавить маршруты</button>
-                <button type="button" @click="routeImport = null">Отменить импорт</button>
+                <button type="button" class="field-primary" :disabled="routeBusy || routeWriteBlocked || routeImportPlan.overLimit || !routeImportPlan.additions.length" @click="applyRouteImport">Добавить маршруты</button>
+                <button type="button" :disabled="routeBusy" @click="routeImport = null">Отменить импорт</button>
               </div>
             </div>
             <p v-if="routeTransferStatus" class="field-note" role="status">{{ routeTransferStatus }}</p>
           </div>
         </section>
         <div v-show="panelTab === 'markers'" class="personal-panel">
+        <div v-if="markerStorageStatus !== 'ready'" class="marker-transfer" data-testid="marker-storage-status" role="status">
+          <p v-if="markerStorageStatus === 'conflict'" class="field-note">Сохранённые метки изменились в другой вкладке. Обновите список перед записью.</p>
+          <p v-else-if="markerStorageStatus === 'unverified'" class="field-note">Не удалось проверить актуальность сохранённых меток. Обновите список перед следующей записью.</p>
+          <p v-else-if="markerStorageStatus === 'unreadable'" class="field-note">Не удалось прочитать сохранённые метки. Неизвестные данные не будут перезаписаны. Обновите список после восстановления доступа к хранилищу.</p>
+          <p v-else class="field-note">Не удалось записать метки в хранилище браузера. Последний сохранённый список не изменён; повторите действие.</p>
+          <p class="field-note">Несохранённый черновик и ожидающий импорт остаются только в памяти этой вкладки. Не закрывайте и не перезагружайте её до сохранения.</p>
+          <button type="button" :disabled="markerBusy" @click="refreshSavedMarkers">Обновить сохранённые метки</button>
+        </div>
         <form @submit.prevent="addMarker" class="marker-form">
           <h3>{{ editingMarker ? 'Редактирование метки' : 'Новая метка' }}</h3>
           <label>Название
-            <input ref="markerNameInput" v-model.trim="markerLabel" maxlength="80" placeholder="Например, лагерь" required />
+            <input ref="markerNameInput" v-model.trim="markerLabel" :disabled="markerBusy" maxlength="80" placeholder="Например, лагерь" required />
           </label>
           <div class="coords">
             <label>X
-              <input v-model.number="markerX" type="number" step="any" min="0" :max="terrain.size" required />
+              <input v-model.number="markerX" :disabled="markerBusy" type="number" step="any" min="0" :max="terrain.size" required />
             </label>
             <label>Z
-              <input v-model.number="markerZ" type="number" step="any" min="0" :max="terrain.size" required />
+              <input v-model.number="markerZ" :disabled="markerBusy" type="number" step="any" min="0" :max="terrain.size" required />
             </label>
           </div>
-          <template v-if="editingMarker">
-            <p class="field-note">Выбор другой точки карты не меняет координаты редактируемой метки.</p>
-            <button type="button" v-if="coordinateSelected" :disabled="markerX === displayCoordinates.x && markerZ === displayCoordinates.z" @click="applySelectedMarkerCoordinates">Использовать выбранную точку: X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }}</button>
+          <template v-if="editingMarker || (markerDraftLocked && markerLabel)">
+            <p class="field-note">Выбор другой точки карты не меняет координаты текущего черновика.</p>
+            <button type="button" v-if="coordinateSelected" :disabled="markerBusy || (markerX === displayCoordinates.x && markerZ === displayCoordinates.z)" @click="applySelectedMarkerCoordinates">Использовать выбранную точку: X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }}</button>
           </template>
-          <button type="submit" class="field-primary">{{ editingMarker ? "Сохранить метку" : "Добавить метку" }}</button>
-          <button v-if="editingMarker" type="button" @click="cancelMarkerEdit">Отменить редактирование</button>
-          <button v-else-if="markerLabel" type="button" @click="resetNewMarkerDraft">Сбросить черновик</button>
+          <div v-if="markerEditConflict" class="field-note" data-testid="marker-edit-conflict">
+            Исходная метка изменилась или удалена в другой вкладке. Черновик остался только в памяти этой вкладки. Можно добавить его как новую отдельную метку или отменить редактирование.
+            <button type="button" :disabled="markerBusy" @click="detachMarkerEdit">Добавить черновик как новую метку</button>
+          </div>
+          <button type="submit" class="field-primary" :disabled="markerBusy || markerEditConflict || markerStorageBlocked">{{ editingMarker ? "Сохранить метку" : "Добавить метку" }}</button>
+          <button v-if="editingMarker" type="button" :disabled="markerBusy" @click="cancelMarkerEdit">Отменить редактирование</button>
+          <button v-else-if="markerLabel" type="button" :disabled="markerBusy" @click="resetNewMarkerDraft">Сбросить черновик</button>
         </form>
 
         <details v-if="legacyMarkers.length" class="legacy-markers">
@@ -598,7 +631,7 @@
           <p class="field-note">Старая сетка не совпадала с координатами игры. Выберите метку, уточните точку на карте и сохраните её заново.</p>
           <ul>
             <li v-for="mark in legacyMarkers" :key="mark.id">
-              <button type="button" class="marker-focus" @click="reviewLegacyMarker(mark)">
+              <button type="button" class="marker-focus" :disabled="markerBusy" @click="reviewLegacyMarker(mark)">
                 <strong>{{ mark.label }}</strong>
                 <span>Раньше: X {{ mark.x }} · Y {{ mark.y }}</span>
               </button>
@@ -617,7 +650,7 @@
                 <strong>{{ mark.label }}</strong>
                 <span>X {{ mark.x }} · Z {{ mark.y }}</span>
               </button>
-              <div class="layer-actions"><button type="button" :aria-label="'Изменить ' + mark.label" @click="editMarker(mark)">✎</button><button type="button" :aria-label="'Добавить к маршруту ' + mark.label" @click="appendMarkerRoute(mark)">＋</button><button type="button" class="field-secondary" :aria-label="'Удалить ' + mark.label" @click="deleteMarker(mark.id)">×</button></div>
+              <div class="layer-actions"><button type="button" :aria-label="'Изменить ' + mark.label" :disabled="markerBusy || markerStorageBlocked" @click="editMarker(mark)">✎</button><button type="button" :aria-label="'Добавить к маршруту ' + mark.label" @click="appendMarkerRoute(mark)">＋</button><button type="button" class="field-secondary" :aria-label="'Удалить ' + mark.label" :disabled="markerBusy || markerStorageBlocked" @click="deleteMarker(mark.id)">×</button></div>
             </li>
           </ul>
           <p v-else class="field-note">Метки не найдены.</p>
@@ -627,9 +660,17 @@
           <h3>Резервная копия меток</h3>
           <p class="field-note">Только личные метки текущего региона. Файл не отправляется на сервер и не содержит подложку карты.</p>
           <div class="layer-actions">
-            <button type="button" :disabled="!personal.markers.length" @click="exportMarkers">Экспорт меток</button>
-            <button type="button" @click="markerFileInput?.click()">Импорт меток</button>
+            <button type="button" :disabled="markerBusy || !personal.markers.length || markerStorageBlocked" @click="exportMarkers">Экспорт меток</button>
+            <button type="button" :disabled="markerBusy || !!markerPendingImport || !!markerRetryFile" @click="markerFileInput?.click()">Импорт меток</button>
             <input ref="markerFileInput" type="file" accept=".json,application/json" hidden aria-label="Импорт личных меток JSON" @change="importMarkers" />
+          </div>
+          <div v-if="markerPendingImport || markerRetryFile" data-testid="marker-import-pending">
+            <p v-if="markerPendingImport" class="field-note">Ожидают импорта: {{ markerPendingImport.markers.length }} меток. Они ещё не добавлены в сохранённый список.</p>
+            <p v-else class="field-note">Импорт файла ещё не завершён, его можно повторить.</p>
+            <div class="layer-actions">
+              <button type="button" :disabled="markerBusy || markerStorageBlocked" @click="applyPendingMarkerImport">Повторить импорт меток</button>
+              <button type="button" :disabled="markerBusy" @click="cancelPendingMarkerImport">Отменить импорт меток</button>
+            </div>
           </div>
           <p class="field-note">Импорт добавляет новые метки, не удаляя существующие.</p>
         </div>
@@ -675,8 +716,9 @@ import {visibleRoadChainCount} from '~/utils/map-road-viewport'
 import {parseWaterCells,type WaterCells} from '~/utils/map-water-cells'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
-import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute } from '~/utils/map-routes'
-import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker } from '~/utils/native-map'
+import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute, type RouteDraft, type RouteWorkspace } from '~/utils/map-routes'
+import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker, type PersonalMap } from '~/utils/native-map'
+import { commitMapSnapshot } from '~/utils/map-storage-guard'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
 import { ceUsageChoices, ceUsageMaskUrl } from '~/utils/map-usage'
@@ -721,13 +763,44 @@ const workspaceInitController = new AbortController()
 const router = useRouter()
 const markerLabel = ref('')
 const editingMarker = ref<string | null>(null)
+const markerBusy = ref(false)
+const markerStorageStatus = ref<'ready' | 'conflict' | 'failure' | 'unverified' | 'unreadable'>('ready')
+const markerStorageBlocked = computed(() => markerStorageStatus.value === 'conflict' || markerStorageStatus.value === 'unverified' || markerStorageStatus.value === 'unreadable')
+const markerEditConflict = ref(false)
+const markerDraftLocked = ref(false)
+type PendingMarkerImport = {region: string; markers: {label:string; x:number; z:number}[]}
+const markerPendingImport = ref<PendingMarkerImport | null>(null)
+const markerRetryFile = shallowRef<File | null>(null)
+let markerReadingFile: File | null = null
+let markerLoadedRegion: string | null = null
+type MarkerRecovery = {
+  draft: {label:string; x:number; z:number; editId:string|null; original:PersonalMarker|null; editConflict:boolean} | null
+  pending: PendingMarkerImport | null
+  readingFile: File | null
+}
+const markerRecoveryByRegion = new Map<string,MarkerRecovery>()
+let markerBaseRaw: string | null | undefined
+let markerGeneration = 0
+let markerEditOriginal: PersonalMarker | null = null
 const routeWorkspace = ref(blankRoutes())
+const routeBusy = ref(false)
+const routeConflict = ref(false)
+const routeRecoveryPending = ref(false)
+const routeWriteState = ref<'idle'|'pending'|'failure'|'unverified'>('idle')
+const routeVerificationMessage=ref('')
+const routeWriteBlocked=computed(()=>routeConflict.value || routeRecoveryPending.value || routeWriteState.value==='unverified')
+const routePersistedDraft = ref<string|undefined>(undefined)
+type RouteSession = { region: string; key: string; size: number; raw: string|null|undefined; base: RouteWorkspace; tail: Promise<void>; revision:number; writingRaw?:string }
+let routeSession: RouteSession | undefined
+const routePendingRegions = new Map<string,{workspace:RouteWorkspace;raw:string|null|undefined;base:RouteWorkspace;recovery:boolean;imported:{region:string;routes:RouteBackup[]}|null}>()
+let routeHydrating = false
 const routeFileInput = ref<HTMLInputElement | null>(null)
 const routeImport = ref<{region: string; routes: RouteBackup[]} | null>(null)
 const routeTransferStatus = ref('')
 let routeImportRequest = 0
 const routeImportPlan = computed(() => routeImport.value?.region === terrainId.value ? planRouteImport(routeWorkspace.value.routes,routeImport.value.routes) : null)
 const routeDraft = computed(() => routeWorkspace.value.draft)
+const routeDraftIsPersisted = computed(()=>!routeWriteBlocked.value && routePersistedDraft.value===JSON.stringify(routeDraft.value))
 const routeX = ref(0)
 const routeZ = ref(0)
 const routeEditIndex = ref<number | null>(null)
@@ -2186,6 +2259,11 @@ async function shareView(includeLayers=false) {
 }
 
 function exportRoutes() {
+  if (!routeSession || routeBusy.value || routeConflict.value || routeWriteState.value==='unverified') return
+  // Only export a known, current saved list; never label a stale view as a backup.
+  try {
+    if (localStorage.getItem(routeSession.key)!==routeSession.raw) { markRouteConflict(); return }
+  } catch { markRouteUnverified();routeTransferStatus.value='Не удалось прочитать сохранённые маршруты.'; return }
   const content = encodeRouteFile(terrainId.value, routeWorkspace.value.routes)
   const url = URL.createObjectURL(new Blob([content], {type:'application/json'}))
   const anchor=document.createElement('a')
@@ -2197,7 +2275,7 @@ async function previewRouteImport(event: Event) {
   const input=event.target as HTMLInputElement
   const file=input.files?.[0]
   input.value=''
-  if (!file) return
+  if (!file || routeBusy.value) return
   const requestId=++routeImportRequest, region=terrainId.value, size=terrain.value.size
   routeImport.value=null; routeTransferStatus.value=''
   try {
@@ -2212,20 +2290,40 @@ async function previewRouteImport(event: Event) {
   }
 }
 function applyRouteImport() {
-  if (!routeImport.value || routeImport.value.region!==terrainId.value) return
-  try {
-    const before=routeWorkspace.value.routes.length
-    routeWorkspace.value.routes=mergeRouteImport(routeWorkspace.value.routes,routeImport.value.routes,()=>crypto.randomUUID())
-    const added=routeWorkspace.value.routes.length-before
-    routeImport.value=null
-    persistRoutes()
-    routeTransferStatus.value='Добавлено маршрутов: '+added+'. Черновик и метки не изменены.'
-  } catch(error) {
-    routeTransferStatus.value=error instanceof Error?error.message:'Не удалось добавить маршруты.'
-  }
+  const pending = routeImport.value
+  if (!pending || pending.region!==terrainId.value) return
+  runRouteMutation(async session => {
+    try {
+      const proposed = cloneRouteWorkspace(routeWorkspace.value)
+      const before=proposed.routes.length
+      proposed.routes=mergeRouteImport(proposed.routes,pending.routes,()=>crypto.randomUUID())
+      const added=proposed.routes.length-before
+      if (!added) {
+        try {
+          if (localStorage.getItem(session.key)!==session.raw) { markRouteConflict(); return }
+          routeTransferStatus.value='Новых маршрутов нет.'
+        } catch { markRouteUnverified() }
+        return
+      }
+      if (!await commitRouteWorkspace(session,proposed)) {
+        if (isRouteSessionCurrent(session)) routeTransferStatus.value='Импорт не сохранён. Повторите после восстановления записи.'
+        return
+      }
+      adoptRouteWorkspace(proposed)
+      routeImport.value=null
+      routeTransferStatus.value=routeConflict.value
+        ? 'Импорт записан, но данные уже изменились в другой вкладке. Обновите список перед следующей операцией.'
+        : routeWriteState.value==='unverified'
+          ? 'Импорт записан; не удалось проверить текущее состояние хранилища. Обновите список.'
+          : 'Добавлено маршрутов: '+added+'. Черновик и метки не изменены.'
+    } catch(error) {
+      if (isRouteSessionCurrent(session)) routeTransferStatus.value=error instanceof Error?error.message:'Не удалось добавить маршруты.'
+    }
+  })
 }
 
 function exportMarkers() {
+  if (markerBusy.value || !checkMarkerBase()) return
   const content = encodeMarkerFile(terrainId.value, personal.value.markers)
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
   const anchor = document.createElement('a')
@@ -2240,28 +2338,71 @@ async function importMarkers(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  const region = terrainId.value
+  if (!file || markerBusy.value || markerPendingImport.value || markerRetryFile.value) return
+  await readMarkerImport(file)
+}
+
+async function readMarkerImport(file: File) {
+  const generation = markerGeneration, region = terrainId.value
+  markerBusy.value = true
+  markerReadingFile = file
   try {
     if (file.size > markerFileLimit) throw new Error(markerFileLimitMessage)
     const imported = decodeMarkerFile(await file.text(), region)
-    if (terrainId.value !== region) throw new Error('Регион изменился. Повторите импорт.')
+    if (generation !== markerGeneration || terrainId.value !== region) return
+    markerPendingImport.value = {region, markers: imported}
+  } catch (error) {
+    if (generation === markerGeneration && terrainId.value === region) notice.value = error instanceof Error ? error.message : 'Не удалось прочитать файл меток.'
+  } finally {
+    if (generation === markerGeneration && terrainId.value === region) {
+      markerBusy.value = false
+      markerReadingFile = null
+    }
+  }
+  if (generation === markerGeneration && terrainId.value === region && markerPendingImport.value) await applyPendingMarkerImport()
+}
+
+function cancelPendingMarkerImport() {
+  if (markerBusy.value) return
+  markerPendingImport.value = null
+  markerRetryFile.value = null
+}
+
+async function applyPendingMarkerImport() {
+  if (markerBusy.value || markerStorageBlocked.value) return
+  const file = markerRetryFile.value
+  if (file) {
+    markerRetryFile.value = null
+    await readMarkerImport(file)
+    return
+  }
+  const pending = markerPendingImport.value
+  if (!pending || pending.region !== terrainId.value || markerBusy.value) return
+  const generation = markerGeneration
+  if (markerStorageBlocked.value) return
+  try {
     const markers = personal.value.markers
     const keys = new Set(markers.map(mark => JSON.stringify([mark.label, mark.x, mark.y])))
     const added: PersonalMarker[] = []
-    for (const mark of imported) {
+    for (const mark of pending.markers) {
       const key = JSON.stringify([mark.label, mark.x, mark.z])
       if (keys.has(key)) continue
       keys.add(key)
       added.push({ id: crypto.randomUUID(), label: mark.label, x: mark.x, y: mark.z })
     }
     if (markers.length + added.length > 1000) throw new Error('Импорт превысит предел в 1000 меток. Существующие метки не изменены.')
-    personal.value.markers.push(...added)
-    save()
-    drawMarkers()
-    notice.value = 'Добавлено меток: ' + added.length + '. Дубликаты пропущены: ' + (imported.length - added.length) + '.'
+    // Recheck even a no-op import: another tab may have removed a previously
+    // matching marker. Never report stale duplicates as the current result.
+    if (added.length ? !(await writeMarkerSnapshot({...personal.value, markers:[...markers,...added]})) : !checkMarkerBase()) return
+    if (generation !== markerGeneration || markerPendingImport.value !== pending) return
+    markerPendingImport.value = null
+    noticeMarkerSuccess('Добавлено меток: ' + added.length + '. Дубликаты пропущены: ' + (pending.markers.length - added.length) + '.')
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : 'Не удалось прочитать файл меток.'
+    if (generation === markerGeneration) {
+      // Invalid/over-limit imports can be selected again after adjusting the list.
+      markerPendingImport.value = null
+      notice.value = error instanceof Error ? error.message : 'Не удалось добавить метки.'
+    }
   }
 }
 
@@ -3149,13 +3290,13 @@ function setCoordinates(x: number, z: number) {
   displayCoordinates.value={x,z};coordinateSelected.value=true
   // Browsing and copying points must not move an existing marker silently.
   // Keep the new-marker prefill, but make relocating an active edit explicit.
-  if (!editingMarker.value) {
+  if (!editingMarker.value && !markerBusy.value && !(markerLabel.value && (markerDraftLocked.value || markerStorageStatus.value !== 'ready'))) {
     markerX.value = x
     markerZ.value = z
   }
 }
 function applySelectedMarkerCoordinates() {
-  if (!editingMarker.value || !coordinateSelected.value) return
+  if (markerBusy.value || !(editingMarker.value || (markerDraftLocked.value && markerLabel.value)) || !coordinateSelected.value) return
   const {x,z}=displayCoordinates.value
   if (inside(x,z)) { markerX.value=x; markerZ.value=z }
 }
@@ -3182,25 +3323,229 @@ async function copyCoordinates() {
   } catch { notice.value = 'Копирование недоступно. Координаты указаны под картой.' }
 }
 
-function persistRoutes() {
-  try { localStorage.setItem('dayz-map-routes-v1:' + terrainId.value, JSON.stringify(routeWorkspace.value)) }
-  catch { notice.value = 'Не удалось сохранить маршруты в браузере.' }
+function cloneRouteWorkspace(value:RouteWorkspace):RouteWorkspace {
+  return JSON.parse(JSON.stringify(value)) as RouteWorkspace
 }
+function adoptRouteWorkspace(value:RouteWorkspace) {
+  routeHydrating=true
+  try { routeWorkspace.value=value } finally { routeHydrating=false }
+}
+function adoptRouteDraft(value:RouteDraft) {
+  routeHydrating=true
+  try { routeWorkspace.value.draft=value } finally { routeHydrating=false }
+}
+function isRouteSessionCurrent(session:RouteSession) {
+  return session===routeSession && session.region===terrainId.value
+}
+function parseRouteStorage(raw:string|null|undefined,size:number):RouteWorkspace|undefined {
+  if(raw===undefined)return undefined
+  if(raw!==null) {
+    try {
+      const parsed=JSON.parse(raw)
+      if(!parsed || typeof parsed!=='object' || Array.isArray(parsed) || !Array.isArray(parsed.routes))return undefined
+    } catch {return undefined}
+  }
+  return parseRoutes(raw,size)
+}
+function makeRouteSession(region:string,size:number,raw:string|null|undefined,base:RouteWorkspace):RouteSession {
+  return {region,key:'dayz-map-routes-v1:'+region,size,raw,base:cloneRouteWorkspace(base),tail:Promise.resolve(),revision:0}
+}
+function setRouteBase(session:RouteSession,raw:string|null|undefined,base:RouteWorkspace) {
+  session.raw=raw
+  session.base=cloneRouteWorkspace(base)
+  routePersistedDraft.value=raw===undefined?undefined:JSON.stringify(base.draft)
+}
+function markRouteConflict(writeCompleted=false) {
+  routeConflict.value=true
+  routeWriteState.value='idle'
+  notice.value=writeCompleted
+    ? 'Запись выполнена, но данные маршрутов уже изменились в другой вкладке. Обновите список.'
+    : 'Данные маршрутов изменились в другой вкладке. Обновите список перед записью.'
+}
+function markRouteUnverified(writeCompleted=false) {
+  routeWriteState.value='unverified'
+  routeVerificationMessage.value=writeCompleted
+    ? 'Запись выполнена, но не удалось проверить текущее состояние хранилища. Обновите список перед следующей записью.'
+    : 'Не удалось проверить текущее состояние хранилища. Обновите список перед следующей записью.'
+  notice.value=routeVerificationMessage.value
+}
+function markRouteFailure() {
+  routeWriteState.value='failure'
+  notice.value='Не удалось сохранить маршруты в браузере.'
+}
+function routeStorageChanged(event:StorageEvent) {
+  const session=routeSession
+  if (!session || !isRouteSessionCurrent(session) || (event.key!==null && event.key!==session.key)) return
+  try {
+    const raw=localStorage.getItem(session.key)
+    if (raw!==session.raw && raw!==session.writingRaw) markRouteConflict()
+  } catch { markRouteUnverified() }
+}
+function enqueueRouteWrite(session:RouteSession,task:()=>Promise<void>) {
+  session.tail=session.tail.then(async()=>{if(isRouteSessionCurrent(session))await task()}).catch(()=>{
+    if(isRouteSessionCurrent(session)) markRouteFailure()
+  })
+}
+async function commitRouteWorkspace(session:RouteSession,proposed:RouteWorkspace):Promise<boolean> {
+  const raw=JSON.stringify(proposed)
+  session.writingRaw=raw
+  const result=await commitMapSnapshot(session.key,session.raw,raw,()=>isRouteSessionCurrent(session))
+  session.writingRaw=undefined
+  if (!isRouteSessionCurrent(session)) return false
+  if (result.status==='saved') {
+    // Update the base for the next queued write, not the current editable draft.
+    setRouteBase(session,result.raw,proposed)
+    try {
+      if (localStorage.getItem(session.key)!==session.raw) markRouteConflict(true)
+      else if (!routeConflict.value) {
+        routeWriteState.value='idle'
+        if(notice.value==='Не удалось сохранить маршруты в браузере.')notice.value=''
+      }
+    } catch { markRouteUnverified(true) }
+    return true
+  }
+  if (result.status==='conflict') markRouteConflict()
+  else if (result.status==='failure') markRouteFailure()
+  return false
+}
+function persistRoutes() {
+  const session=routeSession
+  if (!session || !isRouteSessionCurrent(session) || routeHydrating) return
+  const revision=++session.revision
+  if (routeWriteBlocked.value) return
+  routeWriteState.value='pending'
+  enqueueRouteWrite(session,async()=>{
+    // Coalesce pending edits. An earlier successful write cannot confirm a
+    // later edit: the status is derived from the exact latest draft fingerprint.
+    if (revision!==session.revision || routeWriteBlocked.value) return
+    const proposed=cloneRouteWorkspace(routeWorkspace.value)
+    if (session.raw!==undefined && JSON.stringify(proposed)===JSON.stringify(session.base)) {
+      routeWriteState.value='idle'
+      return
+    }
+    await commitRouteWorkspace(session,proposed)
+    if (isRouteSessionCurrent(session) && revision!==session.revision && !routeWriteBlocked.value) routeWriteState.value='pending'
+  })
+}
+function runRouteMutation(task:(session:RouteSession)=>Promise<void>,recover=false) {
+  const session=routeSession
+  if (!session || !isRouteSessionCurrent(session) || routeBusy.value || routeConflict.value || routeWriteState.value==='unverified' || (routeRecoveryPending.value && !recover)) return
+  routeBusy.value=true
+  enqueueRouteWrite(session,async()=>{
+    try {
+      if (routeConflict.value || routeWriteState.value==='unverified' || (routeRecoveryPending.value && !recover)) return
+      await task(session)
+    } finally { if (isRouteSessionCurrent(session)) routeBusy.value=false }
+  })
+}
+function refreshRouteData() {
+  const session=routeSession
+  if (!session || !isRouteSessionCurrent(session) || routeBusy.value) return
+  // Invalidate queued writes before accepting a new base, including A→B→A.
+  const current=cloneRouteWorkspace(routeWorkspace.value)
+  const next=makeRouteSession(session.region,session.size,session.raw,session.base)
+  routeSession=next
+  let raw:string|null
+  try { raw=localStorage.getItem(next.key) } catch { markRouteUnverified(); return }
+  const latest=parseRouteStorage(raw,next.size)
+  if(!latest){markRouteUnverified();notice.value='Не удалось прочитать сохранённые маршруты. Данные не изменены.';return}
+  const localDirty=routeRecoveryPending.value || routeDirty.value || JSON.stringify(current.draft)!==JSON.stringify(session.base.draft)
+  const draft=localDirty?current.draft:latest.draft
+  let detached=false
+  if (localDirty && draft.id) {
+    const old=session.base.routes.find(r=>r.id===draft.id)
+    const replacement=latest.routes.find(r=>r.id===draft.id)
+    // A changed/deleted ID is now a separate unsaved draft, not an edit that
+    // could restore a removed route or overwrite the other tab's edit.
+    if (!old || !replacement || JSON.stringify(old)!==JSON.stringify(replacement)) {draft.id=null;detached=true}
+  }
+  setRouteBase(next,raw,latest)
+  adoptRouteWorkspace({routes:latest.routes,draft})
+  routeConflict.value=false
+  routeRecoveryPending.value=JSON.stringify(draft)!==JSON.stringify(latest.draft)
+  routeWriteState.value='idle'
+  routeEditIndex.value=null
+  routeX.value=0;routeZ.value=0
+  drawMeasure()
+  notice.value=routeRecoveryPending.value
+    ? 'Список маршрутов обновлён. Ваш черновик не перезаписан.'+(detached?' Изменённый или удалённый маршрут можно сохранить отдельно.':'')
+    : 'Список маршрутов обновлён из хранилища.'
+}
+function retryRouteDraft() {
+  if (routeConflict.value || routeWriteState.value==='unverified') return
+  if (routeRecoveryPending.value && !window.confirm('Сохранить черновик этой вкладки вместо черновика в хранилище? Сохранённые маршруты не изменятся.')) return
+  runRouteMutation(async session=>{
+    const proposed=cloneRouteWorkspace(routeWorkspace.value)
+    if (await commitRouteWorkspace(session,proposed)) {
+      routeRecoveryPending.value=false
+      if(!routeConflict.value && routeWriteState.value!=='unverified')notice.value='Черновик сохранён.'
+    }
+  },true)
+}
+function loadStoredRouteDraft() {
+  const session=routeSession
+  if (!session || !isRouteSessionCurrent(session) || routeConflict.value || routeBusy.value || routeWriteState.value==='unverified' || !routeRecoveryPending.value) return
+  if (!window.confirm('Заменить несохранённый черновик этой вкладки на черновик из хранилища?')) return
+  // The other tab may write while the confirmation is displayed, before its
+  // storage event reaches this tab. Never discard the local draft in that case.
+  try { if(localStorage.getItem(session.key)!==session.raw){markRouteConflict();return} }
+  catch {markRouteUnverified();return}
+  adoptRouteDraft(cloneRouteWorkspace(session.base).draft)
+  routeRecoveryPending.value=false
+  routeEditIndex.value=null
+  routeWriteState.value='idle'
+  drawMeasure()
+}
+function loadRouteWorkspace() {
+  // Retain a blocked or genuinely unsaved local draft while switching worlds.
+  const previous=routeSession
+  let otherDraftMayHaveChanged=false
+  if(previous && routeDirty.value){
+    try{otherDraftMayHaveChanged=localStorage.getItem(previous.key)!==previous.raw}catch{otherDraftMayHaveChanged=true}
+  }
+  if (previous && (otherDraftMayHaveChanged || routeConflict.value || routeRecoveryPending.value || routeWriteState.value!=='idle' || routeBusy.value || routeImport.value || JSON.stringify(routeDraft.value)!==JSON.stringify(previous.base.draft))) {
+    routePendingRegions.set(previous.region,{workspace:cloneRouteWorkspace(routeWorkspace.value),raw:previous.raw,base:cloneRouteWorkspace(previous.base),recovery:routeRecoveryPending.value,imported:routeImport.value?JSON.parse(JSON.stringify(routeImport.value)):null})
+  }
+  const region=terrainId.value,size=terrain.value.size
+  const stashed=routePendingRegions.get(region)
+  routePendingRegions.delete(region)
+  let raw:string|null|undefined
+  try { raw=localStorage.getItem('dayz-map-routes-v1:'+region) } catch { raw=undefined }
+  const parsed=parseRouteStorage(raw,size)
+  if(!parsed){raw=undefined;notice.value='Не удалось прочитать сохранённые маршруты. Данные не изменены.'}
+  const latest=parsed??blankRoutes()
+  const session=makeRouteSession(region,size,stashed?stashed.raw:raw,stashed?stashed.base:latest)
+  routeSession=session
+  setRouteBase(session,session.raw,session.base)
+  adoptRouteWorkspace(stashed?stashed.workspace:latest)
+  routeConflict.value=!!stashed && raw!==undefined && raw!==session.raw
+  routeRecoveryPending.value=!!stashed?.recovery
+  routeWriteState.value=raw===undefined || (!!stashed && !routeConflict.value && !routeRecoveryPending.value && routePersistedDraft.value!==JSON.stringify(routeDraft.value))?'failure':'idle'
+  if(raw===undefined && stashed && stashed.raw!==undefined)markRouteUnverified()
+  routeBusy.value=false
+  routeImportRequest++
+  routeImport.value=stashed?.imported??null
+  routeTransferStatus.value=''
+}
+function stopRouteSession(){routeSession=undefined;routePendingRegions.clear();window.removeEventListener('storage',routeStorageChanged)}
+
 function openRoutePanel(){openPanel('routes')}
 function changeTool(value: typeof tool.value) {
   tool.value = value
   drawMeasure()
 }
 function clearMeasure() {
-  if (tool.value === 'route') { routeDraft.value.points = []; routeEditIndex.value = null; persistRoutes() }
+  if (tool.value === 'route') { if(routeBusy.value)return; routeDraft.value.points = []; routeEditIndex.value = null; persistRoutes() }
   else circlePoints.value = []
   drawMeasure()
 }
 function appendRoutePoint(x:number, z:number) {
+  if(routeBusy.value){notice.value='Дождитесь сохранения маршрутов.';return}
   if (!inside(x,z) || routeDraft.value.points.length >= maxRoutePoints) { notice.value = 'Проверьте координаты; не более 200 точек на маршрут.'; return }
   routeDraft.value.points.push({x,z}); persistRoutes(); drawMeasure()
 }
 function submitRoutePoint() {
+  if(routeBusy.value)return
   if (!inside(routeX.value, routeZ.value)) { notice.value = 'Координаты вне карты.'; return }
   if (routeEditIndex.value !== null) {
     routeDraft.value.points[routeEditIndex.value] = {x:routeX.value,z:routeZ.value}
@@ -3208,16 +3553,19 @@ function submitRoutePoint() {
   } else appendRoutePoint(routeX.value, routeZ.value)
 }
 function editRoutePoint(index:number) {
+  if(routeBusy.value)return
   const point = routeDraft.value.points[index]
   if (!point) return
   routeX.value = point.x; routeZ.value = point.z; routeEditIndex.value = index
   map?.panTo([point.z,point.x])
 }
 function reorderRoutePoint(index:number, direction:-1|1) {
+  if(routeBusy.value)return
   routeDraft.value.points = moveRoutePoint(routeDraft.value.points,index,direction)
   routeEditIndex.value = null; persistRoutes(); drawMeasure()
 }
 function removeRoutePoint(index: number) {
+  if(routeBusy.value)return
   routeDraft.value.points = routeDraft.value.points.filter((_, position) => position !== index)
   routeEditIndex.value = null; persistRoutes(); drawMeasure()
 }
@@ -3226,34 +3574,45 @@ function undoMeasure() {
   else { circlePoints.value = circlePoints.value.slice(0,-1); drawMeasure() }
 }
 function saveRoute() {
-  const draft = routeDraft.value
-  if (draft.points.length < 2 || !draft.name.trim()) return
-  if (!draft.id && routeWorkspace.value.routes.length >= maxSavedRoutes) { notice.value = 'Не более 50 сохранённых маршрутов на регион.'; return }
-  const route: SavedRoute = { id: draft.id || crypto.randomUUID(), name: draft.name.trim().slice(0,80), points: draft.points.map(p => ({...p})) }
-  const i = routeWorkspace.value.routes.findIndex(r=>r.id===route.id)
-  if (i >= 0) routeWorkspace.value.routes[i] = route
-  else routeWorkspace.value.routes.push(route)
-  draft.id = route.id; draft.name = route.name; persistRoutes(); notice.value = 'Маршрут сохранён.'
+  runRouteMutation(async session=>{
+    const proposed=cloneRouteWorkspace(routeWorkspace.value)
+    const draft=proposed.draft
+    if (draft.points.length < 2 || !draft.name.trim()) return
+    if (!draft.id && proposed.routes.length >= maxSavedRoutes) { notice.value = 'Не более 50 сохранённых маршрутов на регион.'; return }
+    const route:SavedRoute={id:draft.id||crypto.randomUUID(),name:draft.name.trim().slice(0,80),points:draft.points.map(p=>({...p}))}
+    const i=proposed.routes.findIndex(r=>r.id===route.id)
+    if (draft.id && i<0) { markRouteConflict();return }
+    if(i>=0)proposed.routes[i]=route
+    else proposed.routes.push(route)
+    draft.id=route.id; draft.name=route.name
+    if (await commitRouteWorkspace(session,proposed)) {
+      adoptRouteWorkspace(proposed)
+      if(!routeConflict.value && routeWriteState.value!=='unverified')notice.value='Маршрут сохранён.'
+    }
+  })
 }
 function confirmDraftReplacement() { return !routeDirty.value || window.confirm('Заменить текущий несохранённый черновик маршрута?') }
 function newRoute() {
-  if (!confirmDraftReplacement()) return
-  routeWorkspace.value.draft = {id:null,name:'',points:[]}
+  if (routeBusy.value || !confirmDraftReplacement()) return
+  adoptRouteDraft({id:null,name:'',points:[]})
   routeEditIndex.value = null; persistRoutes(); changeTool('route')
 }
 function loadRoute(route:SavedRoute) {
-  if (!confirmDraftReplacement()) return
-  routeWorkspace.value.draft = {id:route.id,name:route.name,points:route.points.map(p => ({...p}))}
+  if (routeBusy.value || !confirmDraftReplacement()) return
+  adoptRouteDraft({id:route.id,name:route.name,points:route.points.map(p => ({...p}))})
   routeEditIndex.value = null; persistRoutes(); changeTool('route')
   coordinateSelected.value=false
   map?.fitBounds(L.latLngBounds(route.points.map(p=>[p.z,p.x])),{padding:[40,40],animate:false,maxZoom:isVectorMap.value?0:satelliteMaxZoom.value})
   if(window.innerWidth<880){closePanel(false);nextTick(()=>mapElement.value?.focus({preventScroll:true}))}
 }
 function deleteRoute(id:string) {
-  if (!window.confirm('Удалить сохранённый маршрут?')) return
-  routeWorkspace.value.routes = routeWorkspace.value.routes.filter(r=>r.id!==id)
-  if (routeDraft.value.id===id) routeDraft.value.id=null
-  persistRoutes()
+  if(routeBusy.value || routeWriteBlocked.value || !window.confirm('Удалить сохранённый маршрут?')) return
+  runRouteMutation(async session=>{
+    const proposed=cloneRouteWorkspace(routeWorkspace.value)
+    proposed.routes=proposed.routes.filter(r=>r.id!==id)
+    if(proposed.draft.id===id)proposed.draft.id=null
+    if(await commitRouteWorkspace(session,proposed)){adoptRouteWorkspace(proposed);if(!routeConflict.value && routeWriteState.value!=='unverified')notice.value='Маршрут удалён.'}
+  })
 }
 function appendMarkerRoute(mark:PersonalMarker) { appendRoutePoint(mark.x,mark.y); changeTool('route'); openRoutePanel() }
 function drawMeasure() {
@@ -3269,37 +3628,177 @@ function drawMeasure() {
   }
 }
 
-function save() {
+function markerWriteProblem(status: 'conflict' | 'failure') {
+  markerStorageStatus.value = status
+  if (editingMarker.value || markerLabel.value) markerDraftLocked.value = true
+  notice.value = status === 'conflict'
+    ? 'Метки изменились в другой вкладке. Обновите сохранённые метки; черновик остался в памяти этой вкладки.'
+    : 'Не удалось сохранить данные в браузере. Последний сохранённый список не изменён; повторите действие.'
+}
+
+function noticeMarkerSuccess(message: string) {
+  // A committed write must never be replayed automatically, even if another
+  // cooperating tab has already made a subsequent change. The visible list
+  // is the snapshot we committed, not a promise that it is still current.
+  notice.value = markerStorageStatus.value === 'conflict'
+    ? 'Запись выполнена, но сохранённые метки уже изменились в другой вкладке. Обновите список, чтобы проверить результат.'
+    : markerStorageStatus.value === 'unverified'
+      ? 'Запись выполнена, но не удалось проверить актуальность списка. Обновите сохранённые метки.'
+      : message
+}
+
+// Existing parsePersonalMap deliberately tolerates legacy and malformed row
+// shapes. For the current persisted workspace, reject an unreadable outer
+// snapshot rather than treating unknown bytes as an empty writable list.
+function readMarkerSnapshot(raw: string | null): PersonalMap {
+  if (raw === null) return blankMap()
+  const decoded = JSON.parse(raw)
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded) || !Array.isArray(decoded.markers)) throw new Error('Unreadable marker snapshot')
+  return parsePersonalMap(raw)
+}
+function markerReadProblem() {
+  markerStorageStatus.value = 'unreadable'
+  if (editingMarker.value || markerLabel.value) markerDraftLocked.value = true
+  notice.value = 'Не удалось прочитать сохранённые метки. Имеющиеся данные не перезаписаны.'
+}
+
+function checkMarkerBase(): boolean {
   try {
-    localStorage.setItem(storageKey(), JSON.stringify(personal.value))
+    if (markerBaseRaw === undefined) { markerReadProblem(); return false }
+    if (localStorage.getItem(storageKey()) !== markerBaseRaw) { markerWriteProblem('conflict'); return false }
+    return true
+  } catch { markerReadProblem(); return false }
+}
+
+async function writeMarkerSnapshot(candidate: PersonalMap): Promise<boolean> {
+  if (markerBusy.value || markerStorageBlocked.value) return false
+  const generation = markerGeneration, key = storageKey()
+  const isCurrent = () => generation === markerGeneration && key === storageKey()
+  markerBusy.value = true
+  try {
+    const result = await commitMapSnapshot(key, markerBaseRaw, JSON.stringify(candidate), isCurrent)
+    if (!isCurrent()) return false
+    if (result.status !== 'saved') {
+      if (result.status !== 'cancelled') markerWriteProblem(result.status)
+      return false
+    }
+    markerBaseRaw = result.raw
+    personal.value = candidate
+    markerStorageStatus.value = 'ready'
+    try {
+      if (localStorage.getItem(key) !== result.raw) markerStorageStatus.value = 'conflict'
+    } catch { markerStorageStatus.value = 'unverified' }
+    return true
   } catch {
-    notice.value = 'Не удалось сохранить данные в браузере. Текущие метки пока доступны в этой вкладке.'
+    if (isCurrent()) markerWriteProblem('failure')
+    return false
+  } finally {
+    if (isCurrent()) markerBusy.value = false
   }
 }
 
-function load() {
+function samePersonalMarker(a: PersonalMarker | null, b: PersonalMarker | undefined): boolean {
+  return !!a && !!b && a.id === b.id && a.label === b.label && a.x === b.x && a.y === b.y
+}
+
+function refreshSavedMarkers() {
+  if (markerBusy.value) return
   try {
-    personal.value = parsePersonalMap(localStorage.getItem(storageKey()))
-    legacyMarkers.value = parsePersonalMap(localStorage.getItem('dayz-native-map-v1:' + terrainId.value)).markers
+    const raw = localStorage.getItem(storageKey())
+    const latest = readMarkerSnapshot(raw)
+    if (editingMarker.value && !samePersonalMarker(markerEditOriginal, latest.markers.find(mark=>mark.id===editingMarker.value))) markerEditConflict.value = true
+    markerBaseRaw = raw
+    personal.value = latest
+    if (markerStorageStatus.value !== 'ready' && (editingMarker.value || markerLabel.value)) markerDraftLocked.value = true
+    if (fromId.value && !latest.markers.some(mark=>mark.id===fromId.value)) fromId.value = ''
+    if (toId.value && !latest.markers.some(mark=>mark.id===toId.value)) toId.value = ''
+    markerStorageStatus.value = 'ready'
+    notice.value = 'Список сохранённых меток обновлён. Черновик и ожидающий импорт не изменены.'
+    drawMarkers()
+  } catch { markerReadProblem() }
+}
+
+function onMarkerStorage(event: StorageEvent) {
+  if (event.key !== null && event.key !== storageKey()) return
+  try {
+    if (event.storageArea !== localStorage || markerBaseRaw === undefined) return
+    if (localStorage.getItem(storageKey()) !== markerBaseRaw) {
+      markerStorageStatus.value = 'conflict'
+      if (editingMarker.value || markerLabel.value) markerDraftLocked.value = true
+    }
+  } catch { markerReadProblem() }
+}
+
+// Retain only interrupted/rejected work across an explicit region switch.
+// Ordinary untouched edits still follow the existing region-reset behavior.
+// This recovery buffer lives in this tab, never in localStorage or a share URL.
+function stashMarkerRecovery() {
+  const region = markerLoadedRegion
+  if (!region || region === terrainId.value) return
+  const preserve = markerBusy.value || markerDraftLocked.value || markerStorageStatus.value !== 'ready'
+  const draft = preserve && (markerLabel.value || editingMarker.value) ? {
+    label:markerLabel.value, x:markerX.value, z:markerZ.value, editId:editingMarker.value,
+    original:markerEditOriginal, editConflict:markerEditConflict.value,
+  } : null
+  const pending = markerPendingImport.value
+  const readingFile = markerReadingFile ?? markerRetryFile.value
+  if (draft || pending || readingFile) markerRecoveryByRegion.set(region,{draft,pending,readingFile})
+  else markerRecoveryByRegion.delete(region)
+}
+
+function restoreMarkerRecovery() {
+  const recovery = markerRecoveryByRegion.get(terrainId.value)
+  if (!recovery) return
+  markerRecoveryByRegion.delete(terrainId.value)
+  if (recovery.draft) {
+    const draft = recovery.draft
+    markerLabel.value = draft.label; markerX.value = draft.x; markerZ.value = draft.z
+    editingMarker.value = draft.editId; markerEditOriginal = draft.original
+    markerEditConflict.value = draft.editConflict || (!!draft.editId && !samePersonalMarker(draft.original,personal.value.markers.find(mark=>mark.id===draft.editId)))
+    markerDraftLocked.value = true
+  }
+  markerPendingImport.value = recovery.pending
+  markerRetryFile.value = recovery.readingFile
+  notice.value = 'Восстановлен незавершённый черновик или импорт из этой вкладки. Повторите сохранение.'
+}
+
+function load() {
+  stashMarkerRecovery()
+  markerLoadedRegion = terrainId.value
+  markerGeneration++
+  markerBusy.value = false
+  markerBaseRaw = undefined
+  markerStorageStatus.value = 'ready'
+  markerEditOriginal = null
+  markerEditConflict.value = false
+  markerDraftLocked.value = false
+  markerPendingImport.value = null
+  markerRetryFile.value = null
+  markerReadingFile = null
+  try {
+    const raw = localStorage.getItem(storageKey())
+    personal.value = readMarkerSnapshot(raw)
+    markerBaseRaw = raw
   } catch {
     personal.value = blankMap()
+    markerReadProblem()
+  }
+  try {
+    legacyMarkers.value = parsePersonalMap(localStorage.getItem('dayz-native-map-v1:' + terrainId.value)).markers
+  } catch {
     legacyMarkers.value = []
-    notice.value = 'Локальное хранилище недоступно.'
   }
   markerLabel.value = ''
   markerX.value = 0
   markerZ.value = 0
+  editingMarker.value = null
+  restoreMarkerRecovery()
   fromId.value = ''
   toId.value = ''
   search.value = ''
   coordinateInput.value = ''
   displayCoordinates.value={x:0,z:0};coordinateSelected.value=false
-  try { routeWorkspace.value = parseRoutes(localStorage.getItem('dayz-map-routes-v1:' + terrainId.value), terrain.value.size) }
-  catch { routeWorkspace.value = blankRoutes() }
-  routeImportRequest++
-  routeImport.value = null
-  routeTransferStatus.value = ''
-  editingMarker.value = null
+  loadRouteWorkspace()
   routeEditIndex.value = null
   routeX.value = 0; routeZ.value = 0
   circlePoints.value = []
@@ -3419,6 +3918,7 @@ function drawMarkers() {
 }
 
 function canReplaceMarkerDraft() {
+  if (markerBusy.value) return false
   if (!editingMarker.value && !markerLabel.value) return true
   notice.value = editingMarker.value
     ? 'Сначала сохраните или отмените редактирование текущей метки.'
@@ -3426,8 +3926,8 @@ function canReplaceMarkerDraft() {
   return false
 }
 function resetNewMarkerDraft() {
-  if (editingMarker.value) return
-  markerLabel.value = ''
+  if (markerBusy.value || editingMarker.value) return
+  markerLabel.value = ''; markerDraftLocked.value = false
   const {x,z}=displayedMapCoordinates.value
   markerX.value=x; markerZ.value=z
 }
@@ -3439,7 +3939,8 @@ function reviewLegacyMarker(mark: PersonalMarker) {
   markerNameInput.value?.focus()
 }
 
-function addMarker() {
+async function addMarker() {
+  if (markerBusy.value || markerEditConflict.value || markerStorageBlocked.value) return
   if (!markerLabel.value || !inside(markerX.value, markerZ.value)) {
     notice.value = 'Введите название и координаты внутри области.'
     return
@@ -3449,30 +3950,42 @@ function addMarker() {
     return
   }
   const editing = personal.value.markers.find(m => m.id === editingMarker.value)
-  if (editing) Object.assign(editing, {label:markerLabel.value.slice(0,80),x:markerX.value,y:markerZ.value})
-  else personal.value.markers.push({ id: crypto.randomUUID(), label: markerLabel.value.slice(0, 80), x: markerX.value, y: markerZ.value })
-  editingMarker.value = null
-  markerLabel.value = ''
-  notice.value = editing ? 'Метка обновлена.' : 'Метка добавлена.'
-  save()
-  drawMarkers()
+  if (editingMarker.value && !samePersonalMarker(markerEditOriginal, editing)) { markerEditConflict.value = true; return }
+  const replacement: PersonalMarker = {id:editing?.id??crypto.randomUUID(),label:markerLabel.value.slice(0,80),x:markerX.value,y:markerZ.value}
+  const markers = editing
+    ? personal.value.markers.map(mark=>mark.id===editing.id?replacement:mark)
+    : [...personal.value.markers,replacement]
+  const generation = markerGeneration
+  if (!(await writeMarkerSnapshot({...personal.value,markers})) || generation !== markerGeneration) return
+  cancelMarkerEdit()
+  noticeMarkerSuccess(editing ? 'Метка обновлена.' : 'Метка добавлена.')
 }
 function editMarker(mark:PersonalMarker) {
+  if (markerBusy.value || markerStorageBlocked.value) return
   if (editingMarker.value === mark.id) { markerNameInput.value?.focus(); return }
   if (!canReplaceMarkerDraft()) return
-  editingMarker.value = mark.id; markerLabel.value = mark.label
+  editingMarker.value = mark.id; markerEditOriginal = {...mark}; markerEditConflict.value = false; markerDraftLocked.value = false
+  markerLabel.value = mark.label
   markerX.value = mark.x; markerZ.value = mark.y
   nextTick(() => markerNameInput.value?.focus())
 }
-function cancelMarkerEdit() { editingMarker.value = null; markerLabel.value = '' }
-function deleteMarker(id: string) {
+function cancelMarkerEdit() {
+  if (markerBusy.value) return
+  editingMarker.value = null; markerEditOriginal = null; markerEditConflict.value = false; markerLabel.value = ''; markerDraftLocked.value = false
+}
+function detachMarkerEdit() {
+  if (markerBusy.value || !markerEditConflict.value) return
+  editingMarker.value = null; markerEditOriginal = null; markerEditConflict.value = false; markerDraftLocked.value = true
+  notice.value = 'Черновик готов к добавлению новой отдельной метки.'
+}
+async function deleteMarker(id: string) {
+  if (markerBusy.value || markerStorageBlocked.value || !personal.value.markers.some(mark=>mark.id===id)) return
+  const generation = markerGeneration
+  if (!(await writeMarkerSnapshot({...personal.value,markers:personal.value.markers.filter(mark=>mark.id!==id)})) || generation !== markerGeneration) return
   if (editingMarker.value === id) cancelMarkerEdit()
-  personal.value.markers = personal.value.markers.filter(mark => mark.id !== id)
   if (fromId.value === id) fromId.value = ''
   if (toId.value === id) toId.value = ''
-  notice.value = 'Метка удалена.'
-  save()
-  drawMarkers()
+  noticeMarkerSuccess('Метка удалена.')
 }
 function focusMarker(mark: PersonalMarker) {
   if (!inside(mark.x, mark.y)) {
@@ -3518,7 +4031,7 @@ watch([objectQuery,quickSearchActive,dataStatus],([value,quick,status])=>{
  else if(status==='ready'&&!fullDataReady.value)ensureFullData()
 })
 watch([filteredMarkers, fromId, toId], drawMarkers)
-watch(() => routeDraft.value.name, persistRoutes)
+watch(() => routeDraft.value.name, persistRoutes,{flush:'sync'})
 watch(tool, drawObjects)
 watch(tool,drawLootExtents)
 watch(tool,drawReferences)
@@ -3545,8 +4058,10 @@ onNuxtReady(() => {
   maybeCartographicDefault()
   load()
   panelOpen.value = window.innerWidth >= 880
+  window.addEventListener('storage',routeStorageChanged)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('keydown',onMapEscape)
+  window.addEventListener('storage', onMarkerStorage)
   workspaceReady.value = true
 }, { signal: workspaceInitController.signal })
 
@@ -3636,7 +4151,10 @@ watch([mapElement, workspaceReady], ([element, ready]) => {
   }
 }, { flush: 'post' })
 onBeforeUnmount(() => {
+  stopRouteSession()
   workspaceInitController.abort()
+  markerGeneration++
+  window.removeEventListener('storage', onMarkerStorage)
   activeRequest++
   request?.abort()
   stopViewport()
