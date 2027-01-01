@@ -88,3 +88,35 @@ shows both coordinates and the reference, with a return action. No new
 assets, files or geometry from external sources; only already shipped quick
 index data. Tests: `node --test scripts/test-map-nearby-services.mjs`,
 `python scripts/browser-map-nearby-services.py`.
+
+## Map bearing and Nasdara water-event discoverability (2027-01-01)
+
+A selected nearby-service popup now adds the rounded bearing from the named
+anchor, not the current camera or a player's position. Its north-up map
+direction is computed with `atan2(ΔX, ΔZ)`, in degrees normalized to 0–359
+after rounding; coincident points have no bearing. From the same Solnichniy
+anchor, the pump is 184 m at 331° and the fuel structure 508 m at 347° from
+map north. In Livonia, the Topolin anchor yields 490 m at 206° and 186 m at
+239°. This is a geometric direction, not a road route, safe path, magnetic
+compass reading or GPS conversion. Data and camera sharing are unchanged.
+
+Nasdara's existing 66 possible `StaticWaterTruck` sites are now also
+discoverable by the Russian quick-search term «вода» (in addition to
+«водовоз» or the raw event ID). The alias is limited to this exact regional
+event class; its results remain in the possible-events group and are
+separate from non-potable water infrastructure. The official
+[pinned spawn positions](https://github.com/BohemiaInteractive/DayZ-Central-Economy/blob/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/dayzOffline.nasdara/cfgeventspawns.xml#L357-L424)
+and [event definition](https://github.com/BohemiaInteractive/DayZ-Central-Economy/blob/7d5a0298ed1382d36e1d95c86f4b88b981961a5f/dayzOffline.nasdara/db/events.xml#L976-L993)
+underlie the exact indexed sites. The two cistern variants are subclasses
+of the game's Well in the pinned 1.30.164484 scripts
+([variant 1](https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/entities/building/wrecks/wreck_truck01_aban1_cistern.c),
+[variant 2](https://github.com/BohemiaInteractive/DayZ-Script-Diff/blob/806f1085c4f350b96ea2adfb314d16738f634659/scripts/4_world/entities/building/wrecks/wreck_truck01_aban2_cistern.c)).
+Neither event presence, water stock or access on a live server is verified.
+No additional well locations are inferred. All index assets, CE categories,
+coordinates, and hashes remain unchanged. From the original released
+Nasdara overview X8192/Z8192 the nearest candidate truck is at
+X7889.3/Z8073.4, 325 m by straight line from map center. No full-index
+request simply to search for water. Regression checks:
+`node --test scripts/test-map-nearby-services.mjs scripts/test-map-quick-search-regions.mjs`,
+`python scripts/browser-map-nearby-services.py`,
+`python scripts/browser-map-nasdara-water-search.py`.

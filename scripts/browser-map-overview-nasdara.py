@@ -217,8 +217,8 @@ def delayed(p):
   try:held[0].fulfill(status=200,content_type='application/json',path='public/maps/data/nasdara-overview-v1.json')
   except Error:pass
   expect(page.locator('.dayz-poi-icon').first).to_be_visible(timeout=30000)
-  expect(page.get_by_test_id(STATUS)).to_have_count(0)
-  assert '/maps/data/livonia.json' in req and FULL not in req and not err
+  expect(page.get_by_test_id(STATUS)).to_have_count(1)
+  assert '/maps/data/livonia-overview-v1.json' in req and '/maps/data/livonia.json' not in req and FULL not in req and not err
  finally:b.close()
  # Hold uncached detail shards then zoom out and release responses: no stale
  # shard result or escalation can overwrite the retained regional overview.
