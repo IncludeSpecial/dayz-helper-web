@@ -44,3 +44,34 @@ test('versioned backup validates region and bounds atomically, strips IDs and pr
  assert.equal(planRouteImport(full,decoded).overLimit,true)
  assert.throws(()=>mergeRouteImport(full,decoded,()=>'x'),/предел/)
 })
+
+import { routeLegs } from '../utils/map-routes.ts'
+test('route leg bearings use each previous exact point, north-up clockwise, and omit coincident direction',()=>{
+ const o={x:12345.5,z:6789.25}
+ const directions=[[[0,1],0],[[1,1],45],[[1,0],90],[[1,-1],135],[[0,-1],180],[[-1,-1],225],[[-1,0],270],[[-1,1],315],[[0,0],null],[[-0.001,1],0]]
+ for(const [[dx,dz],b] of directions) {
+  const target={x:o.x+dx,z:o.z+dz}
+  const [leg]=routeLegs([o,target])
+  assert.equal(leg.bearing,b)
+  assert.ok(Math.abs(leg.distance-Math.hypot(dx,dz))<1e-10)
+ }
+ assert.deepEqual(routeLegs([]),[])
+ assert.deepEqual(routeLegs([o]),[])
+ assert.deepEqual(routeLegs([o,{x:o.x+.25,z:o.z}]),[{distance:.25,bearing:90}])
+})
+test('order, point edit/removal and route backup recalculate leg sequence without mutating points',()=>{
+ const points=[{x:1000.25,z:2000.5},{x:1100.25,z:2000.5},{x:1100.25,z:2100.5},{x:1100.25,z:2100.5}]
+ const route={id:'seg',name:'Segments',points}
+ const raw=JSON.stringify(points)
+ const expected=[{distance:100,bearing:90},{distance:100,bearing:0},{distance:0,bearing:null}]
+ assert.deepEqual(routeLegs(points),expected)
+ const reordered=moveRoutePoint(points,1,1)
+ assert.deepEqual(routeLegs(reordered),[{distance:Math.SQRT2*100,bearing:45},{distance:100,bearing:180},{distance:100,bearing:0}])
+ const edited=reordered.map((p,i)=>i===1?{x:p.x,z:p.z-100}:p)
+ assert.deepEqual(routeLegs(edited),[{distance:100,bearing:90},{distance:0,bearing:null},{distance:100,bearing:0}])
+ assert.deepEqual(routeLegs(edited.filter((_,i)=>i!==2)),[{distance:100,bearing:90},{distance:100,bearing:0}])
+ const backup=encodeRouteFile('chernarus',[route])
+ assert.deepEqual(routeLegs(decodeRouteFile(backup,'chernarus',15360)[0].points),expected)
+ assert.equal(JSON.stringify(points),raw)
+ assert.equal(Object.keys(JSON.parse(backup).routes[0]).sort().join(','),'name,points')
+})
