@@ -115,3 +115,27 @@ at 1 m/CSS px. SHA-256 `fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d3
 and `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`.
 Storage integrity is a user-workspace reliability improvement, not
 cartographic geometry or resolution; no claim of XAM parity.
+
+## 2027-01-02: deliberate scale retention for typed coordinates
+
+Official CE, DayZ-Misc, DayZ-Samples and Script-Diff heads are still
+unchanged. No admitted new geometry or higher-resolution raster was
+identified. Real live #18 and integrated #19 original benchmark
+(X13575/Z6480 zoom 0, same geometry-only layers) produced identical
+map-only PNGs at both 320×700 and 390×844, respectively 312×378.75 and
+382×536.875 CSS px, 1 m/CSS px. SHA-256
+`fdc0ed8a040c41882806ba965f19817f93d35886ad94d0b6c09a06d395ee889e`
+and `db1c428c4674f4a47b1d738d71f729de7f8b1f119055ae7fc38c718baabba6c0`.
+
+An independent real mobile comparison on #18 from X13418/Z6357 zoom 1
+(0.5 m/CSS px), entering X13575/Z6480 in the coordinate form, reset the
+camera to zoom 0 (1 m/CSS px). It silently changed the comparison scale.
+The coordinate action now retains a more detailed current vector zoom
+(up to the current map maximum), while overview jumps still promote to
+zoom 0. Satellite/relief behavior remains unchanged. Ten real Chromium
+scenarios in `scripts/browser-map-coordinate-zoom.py` cover both mobile
+sizes, schematic/cartographic, deep and overview, active service
+worker, exact coordinate reading/copying, equivalent search scale,
+shared public layers, and unchanged local marker/route/preference bytes.
+This is navigation quality at a deliberate scale, not a new cartographic
+source, higher native resolution, or XAM parity.

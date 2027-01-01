@@ -13,7 +13,12 @@
         </div>
         <a :href="catalog.sourceUrl" target="_blank" rel="noopener noreferrer" class="craft-source-link"><FileCode2 class="h-4 w-4" aria-hidden="true" /> Исходный код</a>
       </section>
-      <section class="craft-toolbar" aria-label="Фильтры справочника">
+      <section v-if="directRecipe" class="craft-toolbar" aria-label="Рецепт по ссылке">
+        <p>Открыт точный рецепт из справочника.</p>
+        <NuxtLink to="/craft" class="craft-reset">Все рецепты</NuxtLink>
+      </section>
+      <p v-else-if="recipeParameter !== undefined" class="my-4 text-sm text-muted-foreground" role="status">Рецепт по этой ссылке не найден. Показан обычный справочник.</p>
+      <section v-if="!directRecipe" class="craft-toolbar" aria-label="Фильтры справочника">
         <label class="craft-label" for="craft-search">Название, результат или ингредиент
           <span class="craft-search-field"><Search class="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" /><input id="craft-search" v-model="query" type="search" maxlength="160" placeholder="Например, игровой класс предмета…" /></span>
         </label>
@@ -23,16 +28,16 @@
         <button type="button" class="craft-toggle" :aria-pressed="favoritesOnly" @click="favoritesOnly = !favoritesOnly"><Star :class="['h-5 w-5', favoritesOnly ? 'fill-current' : '']" aria-hidden="true" /> Только избранное <span v-if="ready" class="craft-count">{{ favorites.length }}</span></button>
         <button v-if="query || category || favoritesOnly" type="button" class="craft-reset" @click="resetFilters">Сбросить</button>
       </section>
-      <p class="my-4 text-sm text-muted-foreground" role="status">Найдено: {{ filtered.length }} из {{ catalog.recipes.length }}. Избранное остаётся только в этом браузере.</p>
+      <p class="my-4 text-sm text-muted-foreground" role="status">Найдено: {{ displayed.length }} из {{ catalog.recipes.length }}. Избранное остаётся только в этом браузере.</p>
       <p v-if="!storageAvailable" role="status" class="mb-4 text-sm text-amber-500">Браузер ограничил локальное хранилище; избранное может не сохраниться после закрытия.</p>
-      <div v-if="!filtered.length" class="rounded-md border border-dashed border-border p-8 text-center">
+      <div v-if="!displayed.length" class="rounded-md border border-dashed border-border p-8 text-center">
         <Search class="mx-auto mb-2 h-7 w-7 text-muted-foreground" aria-hidden="true" />
         <p class="font-semibold">{{ favoritesOnly ? 'Нет избранных рецептов по этому запросу' : 'Рецепты не найдены' }}</p>
         <p class="mt-2 text-sm text-muted-foreground">Попробуйте другое название, ингредиент или категорию.</p>
         <button type="button" class="craft-reset mt-4" @click="resetFilters">Показать все</button>
       </div>
       <div v-else class="grid gap-4 lg:grid-cols-2" aria-label="Рецепты">
-        <article v-for="recipe in filtered" :key="recipe.id" class="craft-card">
+        <article v-for="recipe in displayed" :key="recipe.id" :id="'recipe-' + recipe.id" :tabindex="directRecipe ? -1 : undefined" class="craft-card">
           <div class="craft-card__header">
             <div class="min-w-0">
               <p class="field-kicker">{{ craftCategories[recipe.category] }}</p><h2 class="mt-2 text-xl font-bold">{{ recipe.title }}</h2><p class="mt-1 text-xs font-mono break-all text-muted-foreground">{{ recipe.id }}</p>
@@ -70,7 +75,7 @@
 <script setup lang="ts">
 import { ArrowRightLeft, ExternalLink, FileCode2, Info, Package, Search, Star } from 'lucide-vue-next'
 import sourceData from '~/data/craft-recipes.json'
-import { craftCategories, normalizeCraftFavorites, parseCraftCatalog, searchCraftRecipes, type CraftCategory, type CraftCatalog } from '~/utils/craft-catalog'
+import { craftCategories, normalizeCraftFavorites, parseCraftCatalog, searchCraftRecipes, findExactCraftRecipe, type CraftCategory, type CraftCatalog } from '~/utils/craft-catalog'
 useSeoMeta({ title:'Рецепты и ремонт DayZ', description:'Проверенный игровой справочник бытовых рецептов и ремонта DayZ: ингредиенты, результаты и условия из официальных скриптов.' })
 let catalog: CraftCatalog | null = null
 try { catalog = parseCraftCatalog(sourceData) } catch { /* fail closed; never surface unverified rows */ }
@@ -85,6 +90,16 @@ const storageKey = 'dayz-craft-favorites-v1'
 const categoryCounts = Object.fromEntries(Object.keys(craftCategories).map(key=>[key,recipes.filter(recipe=>recipe.category===key).length])) as Record<CraftCategory,number>
 const availableCategories = (Object.entries(craftCategories) as Array<[CraftCategory,string]>).filter(entry=>categoryCounts[entry[0]]>0)
 const filtered = computed(()=>searchCraftRecipes(recipes, query.value, category.value || undefined, favoritesOnly.value, favorites.value))
+const route = useRoute()
+const recipeParameter = computed(() => route.query.recipe)
+const directRecipe = computed(() => findExactCraftRecipe(recipes, recipeParameter.value))
+const displayed = computed(() => directRecipe.value ? [directRecipe.value] : filtered.value)
+watch([directRecipe, ready], async ([recipe, mounted]) => {
+  if (!mounted || !recipe) return
+  await nextTick()
+  if (directRecipe.value?.id === recipe.id) document.getElementById('recipe-' + recipe.id)?.focus()
+}, { flush: 'post' })
+
 onMounted(()=>{
   try { favorites.value = normalizeCraftFavorites(JSON.parse(localStorage.getItem(storageKey) ?? '[]'), recipes) } catch { storageAvailable.value = false }
   ready.value = true

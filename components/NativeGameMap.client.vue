@@ -482,6 +482,8 @@
                 <dt>Nominal / Min</dt><dd>{{ selectedItem.nominal }} / {{ selectedItem.min }}</dd>
               </dl>
               <p class="field-note">Nominal и Min — значения конфигурации экономики, а не количество предметов в здании или в текущий момент.</p>
+              <a v-if="craftRecipeHref(selectedItem.id)" :href="craftRecipeHref(selectedItem.id) || undefined" target="_blank" rel="noopener noreferrer" class="ce-craft-link">Как изготовить <span>(в новой вкладке)</span></a>
+              <p v-if="craftRecipeHref(selectedItem.id)" class="field-note">В справочнике есть проверенный игровой рецепт этого класса. Другие способы получения и наличие на сервере не проверяются.</p>
               <h4>Потенциальные категории лута (широкий Usage)</h4>
               <ul v-if="candidateCategoryNames.length" class="candidate-categories">
                 <li v-for="category in candidateCategoryNames" :key="category.id"><span class="poi-legend-icon" :class="'poi-shape-' + poiShape(category.id)" :style="{ backgroundColor: validPoiColor(category.color) }"><img :src="poiIcon(category.id)" alt="" aria-hidden="true" /></span>{{ category.label }}</li>
@@ -613,7 +615,7 @@
               <input v-model.number="markerZ" :disabled="markerBusy" type="number" step="any" min="0" :max="terrain.size" required />
             </label>
           </div>
-          <template v-if="editingMarker || (markerDraftLocked && markerLabel)">
+          <template v-if="markerDraftProtected">
             <p class="field-note">Выбор другой точки карты не меняет координаты текущего черновика.</p>
             <button type="button" v-if="coordinateSelected" :disabled="markerBusy || (markerX === displayCoordinates.x && markerZ === displayCoordinates.z)" @click="applySelectedMarkerCoordinates">Использовать выбранную точку: X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }}</button>
           </template>
@@ -719,6 +721,7 @@ import { dayzTerrains } from '~/utils/dayz-version'
 import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute, type RouteDraft, type RouteWorkspace } from '~/utils/map-routes'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker, type PersonalMap } from '~/utils/native-map'
 import { commitMapSnapshot } from '~/utils/map-storage-guard'
+import { craftRecipeHref } from '~/utils/craft-links'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
 import { ceUsageChoices, ceUsageMaskUrl } from '~/utils/map-usage'
@@ -763,6 +766,7 @@ const workspaceInitController = new AbortController()
 const router = useRouter()
 const markerLabel = ref('')
 const editingMarker = ref<string | null>(null)
+const markerDraftProtected = computed(() => !!editingMarker.value || !!markerLabel.value)
 const markerBusy = ref(false)
 const markerStorageStatus = ref<'ready' | 'conflict' | 'failure' | 'unverified' | 'unreadable'>('ready')
 const markerStorageBlocked = computed(() => markerStorageStatus.value === 'conflict' || markerStorageStatus.value === 'unverified' || markerStorageStatus.value === 'unreadable')
@@ -774,7 +778,7 @@ const markerRetryFile = shallowRef<File | null>(null)
 let markerReadingFile: File | null = null
 let markerLoadedRegion: string | null = null
 type MarkerRecovery = {
-  draft: {label:string; x:number; z:number; editId:string|null; original:PersonalMarker|null; editConflict:boolean} | null
+  draft: {label:string; x:number | string; z:number | string; editId:string|null; original:PersonalMarker|null; editConflict:boolean} | null
   pending: PendingMarkerImport | null
   readingFile: File | null
 }
@@ -808,8 +812,8 @@ const draftDistance = computed(() => routeDistance(routeDraft.value.points))
 const routeDirty = computed(() => { const stored = routeWorkspace.value.routes.find(r => r.id === routeDraft.value.id); return stored ? JSON.stringify([stored.name, stored.points]) !== JSON.stringify([routeDraft.value.name, routeDraft.value.points]) : !!(routeDraft.value.name || routeDraft.value.points.length) })
 const markerNameInput = ref<HTMLInputElement | null>(null)
 const legacyMarkers = ref<PersonalMarker[]>([])
-const markerX = ref(0)
-const markerZ = ref(0)
+const markerX = ref<number | string>(0)
+const markerZ = ref<number | string>(0)
 const search = ref('')
 const fromId = ref('')
 const toId = ref('')
@@ -3288,15 +3292,15 @@ function focusObject(point: MapPoint, quick?:QuickSearchHit, nearbyOrigin?:Quick
 
 function setCoordinates(x: number, z: number) {
   displayCoordinates.value={x,z};coordinateSelected.value=true
-  // Browsing and copying points must not move an existing marker silently.
-  // Keep the new-marker prefill, but make relocating an active edit explicit.
-  if (!editingMarker.value && !markerBusy.value && !(markerLabel.value && (markerDraftLocked.value || markerStorageStatus.value !== 'ready'))) {
+  // Untitled drafts follow the selected map point; a named draft (new or
+  // existing) retains its own coordinates until an explicit relocation.
+  if (!markerDraftProtected.value && !markerBusy.value) {
     markerX.value = x
     markerZ.value = z
   }
 }
 function applySelectedMarkerCoordinates() {
-  if (markerBusy.value || !(editingMarker.value || (markerDraftLocked.value && markerLabel.value)) || !coordinateSelected.value) return
+  if (markerBusy.value || !markerDraftProtected.value || !coordinateSelected.value) return
   const {x,z}=displayCoordinates.value
   if (inside(x,z)) { markerX.value=x; markerZ.value=z }
 }
@@ -3309,7 +3313,13 @@ function goToCoordinates() {
   }
   const [x, z] = values
   setCoordinates(x, z)
-  map?.setView([z, x], isVectorMap.value ? 0 : satelliteMaxZoom.value, { animate: false })
+  if (map) {
+    // Match object search for vector navigation: promote an overview to zoom
+    // 0, but keep a more detailed current view for same-scale comparisons.
+    // Raster/relief jumps retain their existing native-resolution policy.
+    const zoom = isVectorMap.value ? Math.min(map.getMaxZoom(), Math.max(0, map.getZoom())) : satelliteMaxZoom.value
+    map.setView([z, x], zoom, { animate: false })
+  }
   selectionLayer?.clearLayers()
   if (selectionLayer) L.circleMarker([z, x], { radius: 9, color: '#f5cb6b', fillOpacity: 0, weight: 3 }).addTo(selectionLayer)
   notice.value = 'Координаты найдены.'
@@ -3934,14 +3944,19 @@ function resetNewMarkerDraft() {
 function reviewLegacyMarker(mark: PersonalMarker) {
   if (!canReplaceMarkerDraft()) return
   markerLabel.value = mark.label
-  markerX.value = 0
-  markerZ.value = 0
+  // Old-grid coordinates are not game-world coordinates. Required empty
+  // fields prevent an unintended marker at the initial origin. Choose the
+  // selected point explicitly or enter both game coordinates manually.
+  markerX.value = ''
+  markerZ.value = ''
+  notice.value = 'Уточните координаты метки: выберите точку на карте или введите X/Z.'
   markerNameInput.value?.focus()
 }
 
 async function addMarker() {
   if (markerBusy.value || markerEditConflict.value || markerStorageBlocked.value) return
-  if (!markerLabel.value || !inside(markerX.value, markerZ.value)) {
+  const x = markerX.value, z = markerZ.value
+  if (!markerLabel.value || typeof x !== 'number' || typeof z !== 'number' || !inside(x, z)) {
     notice.value = 'Введите название и координаты внутри области.'
     return
   }
@@ -3951,7 +3966,7 @@ async function addMarker() {
   }
   const editing = personal.value.markers.find(m => m.id === editingMarker.value)
   if (editingMarker.value && !samePersonalMarker(markerEditOriginal, editing)) { markerEditConflict.value = true; return }
-  const replacement: PersonalMarker = {id:editing?.id??crypto.randomUUID(),label:markerLabel.value.slice(0,80),x:markerX.value,y:markerZ.value}
+  const replacement: PersonalMarker = {id:editing?.id??crypto.randomUUID(),label:markerLabel.value.slice(0,80),x,y:z}
   const markers = editing
     ? personal.value.markers.map(mark=>mark.id===editing.id?replacement:mark)
     : [...personal.value.markers,replacement]
@@ -4333,6 +4348,9 @@ onBeforeUnmount(() => {
 .loot-filter-banner { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; border:1px solid #9c9b6b; border-radius:.4rem; padding:.45rem; color:#f5cb6b; font-size:.8rem; margin-top:.4rem; }
 .item-card { background:#273027; padding:.65rem; border:1px solid #55634b; border-radius:.5rem; display:grid; gap:.5rem; min-width:0; overflow-wrap:anywhere; }
 .item-card h4 { font-size:.92rem; font-weight:650; }
+.ce-craft-link { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; min-height:44px; padding:.45rem .6rem; color:#e8eadf; background:#283226; border:1px solid #788766; border-radius:.4rem; font-weight:650; text-decoration:underline; text-underline-offset:.18em; }
+.ce-craft-link span { font-size:.75rem; font-weight:400; }
+.ce-craft-link:focus-visible { outline:2px solid #e8eadf; outline-offset:2px; }
 .item-details { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0,3fr); gap:.25rem .4rem; font-size:.8rem; }
 .item-details dt { color:#b8c0ab; }
 .item-details dd { color:#e8eadf; }
