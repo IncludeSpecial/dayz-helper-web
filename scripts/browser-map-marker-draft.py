@@ -231,21 +231,21 @@ def candidate(page,w,h,worker=False):
     f.get_by_role('button',name='Сохранить метку',exact=True).click()
     expect(page.locator('.panel-notice')).to_contain_text('Метка обновлена.')
     assert marks(page)[-1]==dict(id=fresh_id,label='Солнечный',x=FUEL[0],y=FUEL[1])
-    # A named new draft must also survive create and legacy review attempts;
-    # normal selection still prefills the new position. Clear lets another
-    # legacy/new draft start intentionally.
+    # A named new draft also retains coordinates during browsing and survives
+    # create and legacy review attempts. Clear restores normal selected-point
+    # prefill and lets another legacy/new draft start intentionally.
     panel(page,'Метки')
     form(page).get_by_label('Название').fill('QA unsaved new')
     popup=select_anchor(page)
     popup.get_by_role('button',name='Создать метку здесь',exact=True).click()
     expect(page.locator('.panel-notice')).to_contain_text('Сначала добавьте метку или сбросьте текущий черновик.')
-    fields(page,'QA unsaved new',ANCHOR)
+    fields(page,'QA unsaved new',FUEL)
     page.locator('.legacy-markers .marker-focus').filter(has_text=OLD['label']).click()
-    fields(page,'QA unsaved new',ANCHOR)
+    fields(page,'QA unsaved new',FUEL)
     form(page).get_by_role('button',name='Сбросить черновик',exact=True).click()
     fields(page,'',ANCHOR)
     page.locator('.legacy-markers .marker-focus').filter(has_text=OLD['label']).click()
-    fields(page,OLD['label'],(0,0))
+    fields(page,OLD['label'],('',''))
     form(page).get_by_role('button',name='Сбросить черновик',exact=True).click()
     saved=storage(page);assert storage(page,LEGACY)==legacy
     # Stale regional popup cannot create or move a marker after region reset.

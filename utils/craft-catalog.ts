@@ -67,3 +67,10 @@ export function normalizeCraftFavorites(raw: unknown, recipes: CraftRecipe[]): s
   const valid = new Set(recipes.map(recipe=>recipe.id))
   return Array.isArray(raw) ? [...new Set(raw.filter((value): value is string => typeof value === 'string' && valid.has(value)))] : []
 }
+
+/** A deep link names precisely one catalogued recipe, never a search query.
+ * Repeated or malformed query values are not interpreted as valid IDs.
+ */
+export function findExactCraftRecipe(recipes: CraftRecipe[], value: unknown): CraftRecipe | null {
+  return typeof value === 'string' ? recipes.find(recipe => recipe.id === value) ?? null : null
+}

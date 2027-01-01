@@ -37,3 +37,33 @@ python scripts/test-craft-recipes.py
 Notes: `InsertIngredient` may register a parent class rather than a concrete item or an exact set of descendants. Selected ingredient examples are not all possible alternatives. `Inventory_Base` is explicitly conditional: game tags, config values and `PluginRepairing` determine compatibility; no complete item applicability list is claimed. Empty results means this action replaces or modifies an existing item; open-can is a dynamic result. Drysack is a color prefix, not a concrete item. Some recipes may not run due to health, quantity, attachment or game/server-specific state. Seed output depends on the inherited script and is random, not guaranteed even when the static result quantity is set. Only fixed values directly verified in the reviewed scripts are displayed. Commented registrations (e.g. CleanRags, RepairEyePatch) are not included. Other omitted recipes are intentional. Actual server configuration and live inventory behavior were not tested.
 
 For a new patch, review the new stable commit, source usage rights, exact bytes and registrations. Update curated rows and `HASHES` only after review; never bypass source checking or auto-import arbitrary recipes.
+
+## Exact CE-to-recipe navigation (#19)
+
+The map item card now links only two reviewed exact static result
+classes: `CourierBag` → `craftcourierbag` and `ImprovisedBag` →
+`craftimprovisedbag`. The current pinned catalogue already verifies
+the former from BurlapSack and Rope and the latter from WoodenStick
+and CourierBag. These are in-game recipes only. All four existing
+regional CE item tables contain those exact class IDs with Nominal 0
+(not proof of recipe-only acquisition or actual availability).
+Related/similarly named, abstract, or otherwise unknown classes do
+not receive links. A tiny static allowlist does not import the full
+craft catalogue into the map or add a cold-map network request.
+
+The explicit «Как изготовить (в новой вкладке)» link opens
+`/craft?recipe=<exact catalogued ID>` without leaving the user's map
+session. The destination shows/focuses only the exact validated
+recipe; unknown, invalid, or repeated query values give a warning and
+normal catalogue rather than guessing. The normal search/category and
+favorite filters are unaffected when moving within Craft; opening a
+link does not write favorites or map state. Returning to the original
+tab preserves selected item, filters and local map drafts. Existing
+nominal/usage warnings still apply.
+
+`scripts/test-craft-links.mjs` verifies exact catalogue output IDs and
+all four existing item tables. `scripts/browser-craft-links.py` checks
+both 320×700 and 390×844 real Chromium, direct and new-tab navigation,
+favorite/filter state and back/forward, invalid/duplicate queries,
+no unintended links or cold item/recipe fetch, and narrow layout.
+The original pinned recipe dataset and attribution are unchanged.
