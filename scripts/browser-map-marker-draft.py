@@ -200,12 +200,14 @@ def candidate(page,w,h,worker=False):
     fields(page,RENAME,DRAFT)
     assert storage(page)==before and storage(page,LEGACY)==legacy
     f.get_by_role('button',name='Сохранить метку',exact=True).click()
+    expect(page.locator('.panel-notice')).to_contain_text('Метка обновлена.')
     assert marks(page)==[dict(id=ORIGINAL['id'],label=RENAME,x=DRAFT[0],y=DRAFT[1]),OTHER],marks(page)
     # No active edit: create-here prefills the exact selected source point.
     popup=select_anchor(page)
     popup.get_by_role('button',name='Создать метку здесь',exact=True).click()
     f=fields(page,'Солнечный',ANCHOR)
     f.get_by_role('button',name='Добавить метку',exact=True).click()
+    expect(page.locator('.panel-notice')).to_contain_text('Метка добавлена.')
     stored=marks(page);assert len(stored)==3
     assert (stored[-1]['label'],stored[-1]['x'],stored[-1]['y'])==('Солнечный',*ANCHOR)
     fresh_id=stored[-1]['id'];assert fresh_id not in (ORIGINAL['id'],OTHER['id'])
@@ -227,6 +229,7 @@ def candidate(page,w,h,worker=False):
     f.get_by_role('button',name=re.compile('Использовать выбранную точку')).click()
     fields(page,'Солнечный',FUEL)
     f.get_by_role('button',name='Сохранить метку',exact=True).click()
+    expect(page.locator('.panel-notice')).to_contain_text('Метка обновлена.')
     assert marks(page)[-1]==dict(id=fresh_id,label='Солнечный',x=FUEL[0],y=FUEL[1])
     # A named new draft must also survive create and legacy review attempts;
     # normal selection still prefills the new position. Clear lets another
