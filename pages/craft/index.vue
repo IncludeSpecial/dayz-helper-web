@@ -28,6 +28,12 @@
         <button type="button" class="craft-toggle" :aria-pressed="favoritesOnly" @click="favoritesOnly = !favoritesOnly"><Star :class="['h-5 w-5', favoritesOnly ? 'fill-current' : '']" aria-hidden="true" /> Только избранное <span v-if="ready" class="craft-count">{{ favorites.length }}</span></button>
         <button v-if="query || category || favoritesOnly" type="button" class="craft-reset" @click="resetFilters">Сбросить</button>
       </section>
+      <section class="craft-toolbar craft-lookup-toolbar" aria-label="Поиск ингредиентов на карте">
+        <label class="craft-label" for="ingredient-region">Регион для справочника CE
+          <select id="ingredient-region" v-model="ingredientRegion" class="craft-select"><option value="">Выберите регион</option><option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option></select>
+        </label>
+        <p class="craft-lookup-note text-sm text-muted-foreground">Новая вкладка · точные классы. Потенциальные категории CE, не наличие лута.</p>
+      </section>
       <p class="my-4 text-sm text-muted-foreground" role="status">Найдено: {{ displayed.length }} из {{ catalog.recipes.length }}. Избранное остаётся только в этом браузере.</p>
       <p v-if="!storageAvailable" role="status" class="mb-4 text-sm text-amber-500">Браузер ограничил локальное хранилище; избранное может не сохраниться после закрытия.</p>
       <div v-if="!displayed.length" class="rounded-md border border-dashed border-border p-8 text-center">
@@ -47,7 +53,7 @@
           <div class="craft-ingredients">
             <h3 class="craft-subhead"><Package class="h-4 w-4" aria-hidden="true" /> Ингредиенты</h3>
             <ol>
-              <li v-for="(ingredient, i) in recipe.ingredients" :key="i"><strong>{{ i + 1 }}. {{ ingredient.label }}</strong><div class="craft-chips"><code v-for="name in ingredient.classes" :key="name">{{ name }}</code></div></li>
+              <li v-for="(ingredient, i) in recipe.ingredients" :key="i"><strong>{{ i + 1 }}. {{ ingredient.label }}</strong><div class="craft-chips"><template v-for="name in ingredient.classes" :key="name"><a v-if="ingredientCeHref(name, ingredientRegion)" :href="ingredientCeHref(name, ingredientRegion) || undefined" target="_blank" rel="noopener noreferrer" class="craft-ingredient-link" :aria-label="'Конфигурация CE: ' + name + ' (в новой вкладке)'"><code>{{ name }}</code><ExternalLink class="h-4 w-4 shrink-0" aria-hidden="true" /></a><code v-else>{{ name }}</code></template></div></li>
             </ol>
           </div>
           <div class="craft-results">
@@ -75,12 +81,15 @@
 <script setup lang="ts">
 import { ArrowRightLeft, ExternalLink, FileCode2, Info, Package, Search, Star } from 'lucide-vue-next'
 import sourceData from '~/data/craft-recipes.json'
+import { dayzTerrains } from '~/utils/dayz-version'
+import { ingredientCeHref } from '~/utils/craft-ingredient-links'
 import { craftCategories, normalizeCraftFavorites, parseCraftCatalog, searchCraftRecipes, findExactCraftRecipe, type CraftCategory, type CraftCatalog } from '~/utils/craft-catalog'
 useSeoMeta({ title:'Рецепты и ремонт DayZ', description:'Проверенный игровой справочник бытовых рецептов и ремонта DayZ: ингредиенты, результаты и условия из официальных скриптов.' })
 let catalog: CraftCatalog | null = null
 try { catalog = parseCraftCatalog(sourceData) } catch { /* fail closed; never surface unverified rows */ }
 const recipes = catalog?.recipes ?? []
 const query = ref('')
+const ingredientRegion = ref('')
 const category = ref<CraftCategory | ''>('')
 const favoritesOnly = ref(false)
 const favorites = ref<string[]>([])
@@ -133,6 +142,10 @@ function resetFilters() { query.value='';category.value='';favoritesOnly.value=f
 .craft-subhead { display:flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:700;color:hsl(var(--primary));margin-bottom:.55rem; }
 .craft-chips { display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.35rem; }
 .craft-chips code { border:1px solid hsl(var(--border));background:hsl(var(--background));padding:.18rem .35rem;font-size:.75rem;overflow-wrap:anywhere;max-width:100%; }
+.craft-lookup-toolbar {padding:.65rem .8rem;gap:.45rem;}
+.craft-lookup-note { flex:2 1 270px;line-height:1.4; }
+.craft-ingredient-link { display:inline-flex;align-items:center;gap:.3rem;min-height:44px;max-width:100%;padding:.28rem .4rem;border:1px solid hsl(var(--primary)/.55);color:hsl(var(--primary));text-decoration:underline;text-underline-offset:.2em; }
+.craft-ingredient-link code { min-width:0;border:0;background:transparent;padding:0; }
 .craft-card__footer { margin-top:auto;border-top:1px solid hsl(var(--border));padding:.3rem 1rem; }
 @media(max-width:640px) { .craft-toggle { flex:1; } .craft-reset { flex:0 0 auto; } }
 </style>

@@ -10,6 +10,7 @@
         <button type="button" class="icon-action" aria-label="Ссылка на карту" title="Ссылка на карту" @click="shareView(false)"><Share2 aria-hidden="true"/><span>Ссылка</span></button>
         <button ref="workspaceFullscreenButton" type="button" class="icon-action" :aria-label="immersive?'Свернуть карту':'На весь экран'" :title="immersive?'Свернуть карту':'На весь экран'" @click="toggleFullscreen"><Minimize2 v-if="immersive" aria-hidden="true"/><Maximize2 v-else aria-hidden="true"/><span>{{ immersive?'Свернуть':'Экран' }}</span></button>
       </div>
+      <p v-if="invalidIngredientLink" class="field-note" role="status">Ссылка на ингредиент CE не распознана. Открыта обычная карта.</p>
       <div class="field-controls">
         <label class="region-control"><span>Регион</span>
           <select v-model="terrainId" aria-label="Регион"><option v-for="terrain in dayzTerrains" :key="terrain.id" :value="terrain.id">{{ terrain.label }}</option></select>
@@ -60,9 +61,12 @@
           <details v-if="tool === 'route' && measurePoints.length" class="route-points">
             <summary>Точки маршрута ({{ measurePoints.length }})</summary>
             <ol>
-              <li v-for="(point, index) in measurePoints" :key="index">
-                <span>{{ index + 1 }}. X {{ Math.round(point.lng) }} · Z {{ Math.round(point.lat) }}</span>
-                <span v-if="index > 0">{{ formatMetres(Math.hypot(point.lng - measurePoints[index - 1].lng, point.lat - measurePoints[index - 1].lat)) }}</span>
+              <li v-for="(point, index) in routeDraft.points" :key="index">
+                <div class="route-point-description">
+                  <span>{{ index + 1 }}. X {{ point.x }} · Z {{ point.z }}</span>
+                  <span v-if="index > 0" class="route-leg">{{ formatRouteLeg(draftLegs[index - 1]) }}</span>
+                  <span v-else>Начало</span>
+                </div>
                 <button type="button" :aria-label="'Удалить точку маршрута ' + (index + 1)" @click="removeRoutePoint(index)">×</button>
               </li>
             </ol>
@@ -456,13 +460,14 @@
         <section v-if="panelTab === 'loot'" class="layer-panel loot-panel" aria-label="Справочник лута">
           <h3>Справочник лута CE</h3>
           <p class="field-note">Официальная ванильная конфигурация выбранной карты. Поиск по игровому имени класса, категории, usage или тегу.</p>
+          <p v-if="directIngredientClass" class="field-note" role="status">Точный класс ингредиента: {{ directIngredientClass }} · {{ terrain.label }}. Потенциальные категории лута, не наличие предмета на сервере.</p>
           <p v-if="itemStatus === 'loading'" class="field-note" role="status">Загружаем справочник предметов…</p>
           <p v-else-if="itemStatus === 'error'" class="field-note" role="status">Справочник временно недоступен. <button type="button" @click="loadItems">Повторить</button></p>
           <template v-else-if="itemStatus === 'ready'">
             <label>Предмет
-              <input v-model.trim="itemQuery" type="search" placeholder="Например, BandageDressing" />
+              <input v-model.trim="itemQuery" type="search" placeholder="Например, BandageDressing" @input="leaveExactIngredientLookup" />
             </label>
-            <p class="field-note">{{ itemData.items.length.toLocaleString('ru-RU') }} записей конфигурации. {{ itemQuery.length < 2 ? 'Введите не менее двух символов.' : 'Первые 40 совпадений.' }}</p>
+            <p class="field-note">{{ itemData.items.length.toLocaleString('ru-RU') }} записей конфигурации. {{ directIngredientClass ? 'Точное совпадение класса.' : (itemQuery.length < 2 ? 'Введите не менее двух символов.' : 'Первые 40 совпадений.') }}</p>
             <ul v-if="itemQuery.length >= 2" class="object-results">
               <li v-for="item in itemResults" :key="item.id">
                 <button type="button" class="marker-focus" :aria-pressed="selectedItem?.id === item.id" @click="selectItem(item)">
@@ -470,7 +475,7 @@
                   <span>{{ item.category || 'Без категории' }} · {{ item.usages.join(', ') || 'Usage не указан' }}</span>
                 </button>
               </li>
-              <li v-if="!itemResults.length" class="field-note">Ничего не найдено.</li>
+              <li v-if="!itemResults.length" class="field-note">{{ directIngredientClass ? 'Точная запись с целевым запасом и категориями CE в текущей ревизии не подтверждена.' : 'Ничего не найдено.' }}</li>
             </ul>
             <div v-if="selectedItem" class="item-card">
               <h3>{{ selectedItem.id }}</h3>
@@ -508,7 +513,7 @@
         </section>
         <section v-show="panelTab === 'routes'" class="personal-panel">
           <h3>{{ routeDraft.id ? 'Редактирование маршрута' : 'Новый маршрут' }}</h3>
-          <p class="field-note">Точки и маршруты сохраняются в этом браузере для текущего региона. Дистанция по прямым отрезкам, без автоматического поиска дорог.</p>
+          <p class="field-note">Точки и маршруты сохраняются в этом браузере для текущего региона. Дистанция по прямым отрезкам, без автоматического поиска дорог. Направление каждого отрезка от предыдущей точки, по часовой стрелке от севера карты (не показание компаса игрока).</p>
           <label>Название маршрута<input v-model.trim="routeDraft.name" :disabled="routeBusy" maxlength="80" placeholder="Например, за припасами" /></label>
           <strong>{{ routeDraft.points.length }} точек · {{ formatMetres(draftDistance) }}</strong>
           <div v-if="routeConflict" data-testid="route-storage-conflict" class="field-note" role="status">
@@ -551,7 +556,7 @@
             <li v-for="(point, index) in routeDraft.points" :key="index">
               <button type="button" class="marker-focus" :disabled="routeBusy" @click="editRoutePoint(index)">
                 <strong>{{ index + 1 }}. X {{ point.x }} · Z {{ point.z }}</strong>
-                <span v-if="index">{{ formatMetres(Math.hypot(point.x - routeDraft.points[index-1].x, point.z - routeDraft.points[index-1].z)) }} от предыдущей</span>
+                <span v-if="index" class="route-leg">{{ formatRouteLeg(draftLegs[index - 1]) }}</span>
                 <span v-else>Начало</span>
               </button>
               <div class="layer-actions">
@@ -718,10 +723,11 @@ import {visibleRoadChainCount} from '~/utils/map-road-viewport'
 import {parseWaterCells,type WaterCells} from '~/utils/map-water-cells'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
-import { blankRoutes, parseRoutes, routeDistance, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute, type RouteDraft, type RouteWorkspace } from '~/utils/map-routes'
+import { blankRoutes, parseRoutes, routeDistance, routeLegs, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute, type RouteDraft, type RouteWorkspace } from '~/utils/map-routes'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker, type PersonalMap } from '~/utils/native-map'
 import { commitMapSnapshot } from '~/utils/map-storage-guard'
 import { craftRecipeHref } from '~/utils/craft-links'
+import { parseIngredientCeLookup, findExactIngredientCeItem } from '~/utils/craft-ingredient-links'
 import { poiIcon, poiShape, validPoiColor } from '~/utils/map-poi'
 import { createVectorViewportLoader, parseVectorRegion, type VectorRegion, type VectorPoint } from '~/utils/vector-shards'
 import { ceUsageChoices, ceUsageMaskUrl } from '~/utils/map-usage'
@@ -809,6 +815,7 @@ const routeX = ref(0)
 const routeZ = ref(0)
 const routeEditIndex = ref<number | null>(null)
 const draftDistance = computed(() => routeDistance(routeDraft.value.points))
+const draftLegs = computed(() => routeLegs(routeDraft.value.points))
 const routeDirty = computed(() => { const stored = routeWorkspace.value.routes.find(r => r.id === routeDraft.value.id); return stored ? JSON.stringify([stored.name, stored.points]) !== JSON.stringify([routeDraft.value.name, routeDraft.value.points]) : !!(routeDraft.value.name || routeDraft.value.points.length) })
 const markerNameInput = ref<HTMLInputElement | null>(null)
 const legacyMarkers = ref<PersonalMarker[]>([])
@@ -901,6 +908,12 @@ let viewportRequestId = 0
 let viewportKey = ''
 let fullPromise: Promise<boolean> | undefined
 let fullPromiseId = -1
+// A recipe lookup opens a new temporary regional view. Restoring its
+// metadata must not overwrite the user's workspace/layer preferences.
+let temporaryIngredientEntry = false
+let ingredientCategoryEdited = false
+let ingredientTierEdited = false
+const invalidIngredientLink = ref(false)
 const panelOpen = ref(true)
 type PanelTab='search'|'layers'|'loot'|'markers'|'routes'|'info'
 const panelTab=ref<PanelTab>('layers')
@@ -909,12 +922,12 @@ const panelTitles:Record<PanelTab,string>={search:'Поиск и координ�
 const baseCategories=ref<string[]>([])
 const enabledCategories=computed<string[]>({
  get:()=>layerOverride.value===null?baseCategories.value:overridden('poi:').filter(id=>data.value.categories.some(category=>category.id===id)),
- set:ids=>{if(!overrideGroup('poi:',ids))baseCategories.value=ids}
+ set:ids=>{if(!overrideGroup('poi:',ids)){ingredientCategoryEdited=true;baseCategories.value=ids}}
 })
 const baseTier=ref(false)
 const tiersEnabled=computed({
  get:()=>layerOverride.value===null?baseTier.value:layerOverride.value.includes('tier')&&!!data.value.tierOverlay,
- set:value=>{if(!overrideFlag('tier',value))baseTier.value=value}
+ set:value=>{if(!overrideFlag('tier',value)){ingredientTierEdited=true;baseTier.value=value}}
 })
 let tierLayer: L.ImageOverlay | undefined
 const usagePreferenceKey = 'dayz-map-ce-usage-v1'
@@ -961,9 +974,14 @@ const emptyItemData = (): ItemData => ({ revision: '', items: [] })
 const itemData = shallowRef<ItemData>(emptyItemData())
 const itemStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const itemQuery = ref('')
+const directIngredientClass = ref<string | null>(null)
 const selectedItem = shallowRef<ItemRecord | null>(null)
 const lootFilterActive = ref(false)
 const itemResults = computed(() => {
+  if (directIngredientClass.value !== null) {
+    const exact = findExactIngredientCeItem(itemData.value, directIngredientClass.value)
+    return exact ? [exact] : []
+  }
   const q = itemQuery.value.toLocaleLowerCase('ru-RU')
   if (q.length < 2) return []
   const matches = itemData.value.items.filter(item => [item.id, item.category, ...item.usages, ...item.tags, ...item.values].some(value => value?.toLocaleLowerCase('ru-RU').includes(q)))
@@ -1079,6 +1097,12 @@ async function loadItems() {
     if (!Array.isArray(result.items)) throw new Error('Invalid data')
     if (itemRequestId !== id || terrainId.value !== region) return
     itemData.value = result
+    if (directIngredientClass.value !== null) {
+      // Only select the exact class in the verified region. No automatic
+      // Usage or Tier filter; a stale/incomplete table fails closed.
+      const exact = findExactIngredientCeItem(result, directIngredientClass.value)
+      if (exact) selectItem(exact)
+    }
     itemStatus.value = 'ready'
   } catch {
     if (itemRequestId === id) itemStatus.value = 'error'
@@ -1094,6 +1118,15 @@ function resetItems() {
   selectedItem.value = null
   lootFilterActive.value = false
   itemQuery.value = ''
+  directIngredientClass.value = null
+}
+
+function leaveExactIngredientLookup() {
+  if (directIngredientClass.value === null) return
+  directIngredientClass.value = null
+  selectedItem.value = null
+  lootFilterActive.value = false
+  refineLoot.value = false
 }
 
 function selectItem(item: ItemRecord) {
@@ -2145,6 +2178,11 @@ function formatMetres(value: number) {
   return value >= 1000 ? (value / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км' : Math.round(value).toLocaleString('ru-RU') + ' м'
 }
 
+function formatRouteLeg(leg: ReturnType<typeof routeLegs>[number]) {
+  const distance = leg.distance > 0 && leg.distance < 1 ? '<1 м' : formatMetres(leg.distance)
+  return `${distance} от предыдущей по прямой · ${leg.bearing === null ? 'нет направления' : `${leg.bearing}° от севера карты`}`
+}
+
 function applyPreset(ids: string[]) {
   enabledCategories.value = data.value.categories.filter(category => ids.includes(category.id) && category.count > 0).map(category => category.id)
 }
@@ -2176,7 +2214,11 @@ function persistWorkspace() {
 }
 
 function restoreWorkspace() {
-  initialView = parseSharedView(new URL(router.currentRoute.value.fullPath, window.location.origin).searchParams)
+  const params = new URL(router.currentRoute.value.fullPath, window.location.origin).searchParams
+  initialView = parseSharedView(params)
+  const ingredient = parseIngredientCeLookup(params)
+  invalidIngredientLink.value = params.has('ingredient') && ingredient === null
+  temporaryIngredientEntry = params.has('ingredient')
   try {
     const saved = JSON.parse(localStorage.getItem('dayz-map-workspace-v1') ?? 'null')
     if (isTerrainId(saved?.region)) terrainId.value = saved.region
@@ -2186,6 +2228,11 @@ function restoreWorkspace() {
     if(initialView.layers!==undefined){layerOverride.value=[...initialView.layers];layerOverrideReason.value='shared'}
     terrainId.value = initialView.region
     mapMode.value = initialView.mode
+  }
+  if (ingredient) {
+    terrainId.value = ingredient.region
+    directIngredientClass.value = ingredient.className
+    itemQuery.value = ingredient.className
   }
   if (!isMapModeForTerrain(mapMode.value,terrainId.value)) mapMode.value = mapMode.value==='cartographic'?'schematic':'satellite'
 }
@@ -2689,11 +2736,16 @@ function drawTiers() {
   layer.on('error', () => {
     if (tierLayer !== layer) return
     notice.value = 'Не удалось загрузить зоны лута.'
-    tiersEnabled.value = false
+    // A failed overlay in a temporary recipe view must not update a
+    // previously saved personal Tier choice.
+    if (temporaryIngredientEntry && !ingredientTierEdited) {
+      if (layerOverride.value === null) baseTier.value = false
+      else layerOverride.value = layerOverride.value.filter(id => id !== 'tier')
+    } else tiersEnabled.value = false
   }).addTo(map)
 }
 watch(tiersEnabled, drawTiers)
-watch(baseTier,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-tiers:'+terrainId.value,String(baseTier.value))}catch{/* optional */}})
+watch(baseTier,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null||(temporaryIngredientEntry&&!ingredientTierEdited))return;try{localStorage.setItem('dayz-map-tiers:'+terrainId.value,String(baseTier.value))}catch{/* optional */}})
 
 function popupText(point: MapPoint, quick?: QuickSearchHit, nearbyOrigin?:QuickSearchHit) {
   const wrapper = document.createElement('div')
@@ -3251,6 +3303,7 @@ function drawRelief() {
 
 function setMapMode(value: typeof mapMode.value) {
   if (mapMode.value === value || !isMapModeForTerrain(value,terrainId.value)) return
+  temporaryIngredientEntry = false
   syncingTiles=true
   resetTiles()
   stopVegetation()
@@ -4014,6 +4067,8 @@ function focusMarker(mark: PersonalMarker) {
 
 watch(terrainId, () => {
   if (!map) return
+  temporaryIngredientEntry = false
+  invalidIngredientLink.value = false
   notice.value = ''
   sharedUrl.value = ''
   clearLayerOverride(false)
@@ -4053,7 +4108,7 @@ watch(tool,drawReferences)
 watch([tool,seasonalArchive],drawSeasonal)
 watch(enabledCategories,drawObjects,{deep:true})
 watch(activeLegend,refreshOverviewCoverage)
-watch(baseCategories,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null)return;try{localStorage.setItem('dayz-map-layers:'+terrainId.value,JSON.stringify(baseCategories.value))}catch{/* optional */}},{deep:true})
+watch(baseCategories,()=>{if(dataStatus.value!=='ready'||layerOverride.value!==null||(temporaryIngredientEntry&&!ingredientCategoryEdited))return;try{localStorage.setItem('dayz-map-layers:'+terrainId.value,JSON.stringify(baseCategories.value))}catch{/* optional */}},{deep:true})
 
 // Nuxt 4 temporarily uses the prerendered payload route while hydrating,
 // then restores the requested query. Read shared state after that restoration.
@@ -4070,9 +4125,10 @@ onNuxtReady(() => {
     const savedUsage=localStorage.getItem(usagePreferenceKey)
     if(isPublicUsageLayer(savedUsage))baseUsage.value=savedUsage
   } catch { /* optional preferences */ }
-  maybeCartographicDefault()
+  maybeCartographicDefault(!temporaryIngredientEntry)
   load()
   panelOpen.value = window.innerWidth >= 880
+  if (directIngredientClass.value !== null) openPanel('loot')
   window.addEventListener('storage',routeStorageChanged)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('keydown',onMapEscape)
@@ -4365,7 +4421,9 @@ onBeforeUnmount(() => {
 .route-points { flex-basis:100%; }
 .route-points summary { cursor:pointer; padding:.25rem; }
 .route-points ol { max-height: 7rem; overflow: auto; display:grid; gap:.3rem; }
-.route-points li { display:flex; align-items:center; gap:.5rem; justify-content:space-between; }
+.route-points li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.4rem; }
+.route-point-description { display:grid; gap:.15rem; min-width:0; overflow-wrap:anywhere; }
+.route-leg { font-variant-numeric:tabular-nums; }
 .field-map .route-points button { min-height:32px; min-width:32px; padding:.2rem; }
 .field-map :deep(.popup-ce-flags) { margin-top:.4rem; border-top:1px solid #b5c29a; padding-top:.35rem; font-size:.75rem; }
 .field-map :deep(.popup-ce-flags small) { display:block; margin-top:.25rem; }

@@ -67,3 +67,30 @@ both 320×700 and 390×844 real Chromium, direct and new-tab navigation,
 favorite/filter state and back/forward, invalid/duplicate queries,
 no unintended links or cold item/recipe fetch, and narrow layout.
 The original pinned recipe dataset and attribution are unchanged.
+
+## Exact recipe ingredient CE navigation
+
+Select an explicit region in Craft (no preselected region or stored preference).
+Links are shown only for 18 concrete ingredient IDs with a positive nominal
+target and nonempty candidate categories in **each** of the four existing
+regional CE item tables. This is a conservative navigation allowlist verified
+against the existing pinned catalog and published CE configuration; the
+absence of a link does not imply absence from the game. Abstract/inherited
+classes, unknown classes, zero nominal and missing category records are not
+linked. The links do not fetch CE datasets or preload the map from Craft.
+
+A native new-tab link opens `/map?region=<exact region>&ingredient=<exact class>`
+and shows the exact CE item card, if the selected region's fetched table
+still confirms the exact positive-nominal record and matches the pinned CE
+revision `7d5a0298ed1382d36e1d95c86f4b88b981961a5f`. Neither the Usage filter nor
+Tier display is enabled automatically. Candidate categories and configured
+Nominal/Min are not observed item availability or a live server guarantee.
+Unknown, repeated, incomplete and mixed camera-link parameters do not trigger
+the lookup. Normal share URLs do not contain the ingredient search field.
+
+Opening a lookup does not write the saved workspace region, marker/route
+drafts or automatically restored layer preferences; explicit interaction with
+the new map session remains available. The originating Craft tab retains its
+search, category, favorites and chosen region. No dataset, source pin, license,
+or storage schema changes. The unit test `scripts/test-craft-ingredient-links.mjs`
+verifies exact classes, region-specific flags, and fail-closed lookup.

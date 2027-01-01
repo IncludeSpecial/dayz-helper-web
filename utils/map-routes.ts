@@ -1,3 +1,5 @@
+import { mapBearingDegrees } from './map-quick-search.ts'
+
 export type RoutePoint = { x: number; z: number }
 export type SavedRoute = { id: string; name: string; points: RoutePoint[] }
 export type RouteDraft = { id: string | null; name: string; points: RoutePoint[] }
@@ -6,6 +8,15 @@ export const maxRoutePoints = 200
 export const maxSavedRoutes = 50
 export const blankRoutes = (): RouteWorkspace => ({ routes: [], draft: { id: null, name: '', points: [] } })
 export const routeDistance = (points: RoutePoint[]): number => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.z - points[i].z), 0)
+/** One leg per pair of consecutive user-selected points, preserving order.
+ * Distances are straight X/Z distances; bearings reference north of the map,
+ * never a road, player heading, magnetic compass or game GPS. */
+export function routeLegs(points: readonly RoutePoint[]): {distance:number; bearing:number|null}[] {
+  return points.slice(1).map((point,index)=>{
+    const previous=points[index]
+    return {distance:Math.hypot(point.x-previous.x,point.z-previous.z),bearing:mapBearingDegrees(previous,point)}
+  })
+}
 export const routePointValid = (p: unknown, size: number): p is RoutePoint => {
   const point = p as RoutePoint | null
   return !!point && typeof point.x === 'number' && typeof point.z === 'number' && Number.isFinite(point.x) && Number.isFinite(point.z) && point.x >= 0 && point.z >= 0 && point.x <= size && point.z <= size
