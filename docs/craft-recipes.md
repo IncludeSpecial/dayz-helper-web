@@ -94,3 +94,24 @@ the new map session remains available. The originating Craft tab retains its
 search, category, favorites and chosen region. No dataset, source pin, license,
 or storage schema changes. The unit test `scripts/test-craft-ingredient-links.mjs`
 verifies exact classes, region-specific flags, and fail-closed lookup.
+
+## Exact recipe-to-recipe ingredient navigation
+
+Three reviewed ingredient classes have an exact static result in another
+catalogued recipe: WoodenPlank in `craftwoodencrate` → `craftwoodenplank`,
+CourierBag in `craftimprovisedbag` → `craftcourierbag`, and Rag in
+`craftarmbandrag` → `craftrag`. The «Как изготовить» link opens
+the exact recipe in Craft (same tab), independent of the region and search
+filters. The consumer must actually list the class and the producer must
+uniquely list that static result. No parent-class guessing, dynamic result,
+or ambiguous producer link is inferred. The three classes have zero
+Nominal in the existing CE tables, not proof of actual game availability.
+
+The original ingredient counts, source conditions and official script links
+remain visible; the new navigation neither calculates a guaranteed
+production quantity nor asserts any live server availability. Returning
+through browser history restores the prior recipe or filtered list, with
+region selection and favorites unchanged. Recipe links do not prefetch
+CE items, trigger local storage writes, or alter the 18 existing regional
+CE link classes. Tests: `scripts/test-craft-recipe-chain.mjs`,
+`scripts/browser-craft-recipe-chain.py`.

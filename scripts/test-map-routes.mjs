@@ -75,3 +75,35 @@ test('order, point edit/removal and route backup recalculate leg sequence withou
  assert.equal(JSON.stringify(points),raw)
  assert.equal(Object.keys(JSON.parse(backup).routes[0]).sort().join(','),'name,points')
 })
+
+import { formatRouteLeg, routeDraftText } from '../utils/map-routes.ts'
+test('current draft text references exact ordered points and map-north legs without leaking saved IDs',()=>{
+ const points=[{x:1000.25,z:2000.5},{x:1100.25,z:2000.5},{x:1100.5,z:2000.5},{x:1100.5,z:2000.5}]
+ const draft={id:'private-route-id',name:'Черновик\nQA',points}
+ const before=JSON.stringify(draft)
+ assert.equal(routeDraftText('Чернарусь',draft),[
+  'DayZ Helper — текущий черновик маршрута',
+  'Регион: Чернарусь',
+  'Название: "Черновик\\nQA"',
+  'Точек: 4 · Общая длина по прямым отрезкам: 100 м',
+  'Направления от предыдущей точки по часовой стрелке от севера карты; не показания компаса игрока. Не маршрут по дорогам.',
+  '1. X 1000.25 · Z 2000.5 — Начало',
+  '2. X 1100.25 · Z 2000.5 — 100 м от предыдущей по прямой · 90° от севера карты',
+  '3. X 1100.5 · Z 2000.5 — <1 м от предыдущей по прямой · 90° от севера карты',
+  '4. X 1100.5 · Z 2000.5 — 0 м от предыдущей по прямой · нет направления',
+ ].join('\n'))
+ assert.equal(JSON.stringify(draft),before)
+ assert.ok(!routeDraftText('Чернарусь',draft).includes(draft.id))
+ const reordered=moveRoutePoint(points,1,1)
+ assert.match(routeDraftText('Ливония',{...draft,points:reordered}),/2\. X 1100\.5 · Z 2000\.5 — 100 м от предыдущей по прямой · 90°/)
+ assert.match(routeDraftText('Ливония',{...draft,points:reordered}),/3\. X 1100\.25 · Z 2000\.5 — <1 м от предыдущей по прямой · 270°/)
+})
+test('unnamed and one-point draft, sub-metre total, and kilometre labels',()=>{
+ const point={x:1.75,z:0.25}
+ const draft={name:'  ',points:[point]}
+ assert.match(routeDraftText('Насдара',draft),/Название: без названия\nТочек: 1 · Общая длина по прямым отрезкам: 0 м/)
+ assert.match(routeDraftText('Насдара',draft),/1\. X 1\.75 · Z 0\.25 — Начало$/)
+ assert.match(routeDraftText('Насдара',{...draft,points:[point,{x:2,z:.25}]}),/Общая длина по прямым отрезкам: <1 м/)
+ assert.equal(formatRouteLeg({distance:1234.56,bearing:0}),'1,23 км от предыдущей по прямой · 0° от севера карты')
+ assert.equal(formatRouteLeg({distance:0,bearing:null}),'0 м от предыдущей по прямой · нет направления')
+})

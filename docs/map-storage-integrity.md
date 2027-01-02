@@ -94,3 +94,17 @@ Chromium verification used isolated synthetic profiles only:
 - Existing exact-coordinate and 1000 Unicode-marker backup round-trip
   checks passed, as did old active-worker and shared/personal layer
   checks. The original Chernarus geometry benchmark is byte-identical.
+
+## Current-tab text preview
+
+The route editor's «Текст текущего черновика» is a read-only, human-readable
+view of the current tab's point list: region, name, exact X/Z coordinates
+in order, direct distances and bearings from the preceding point relative
+to map north (not a game compass or a road route). It excludes route IDs,
+personal markers and other saved routes. It is not a JSON backup, route
+save or confirmation that the current draft was persisted. In particular,
+a draft kept only in the current tab after a storage rejection may still
+be copied before leaving that tab. Clipboard copying requires the user's
+explicit action; a failure leaves the same selectable text for manual
+copy. Neither viewing nor copying initiates a storage write, changes the
+public camera link, or uploads or sends the text.

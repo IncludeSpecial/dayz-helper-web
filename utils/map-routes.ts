@@ -17,6 +17,28 @@ export function routeLegs(points: readonly RoutePoint[]): {distance:number; bear
     return {distance:Math.hypot(point.x-previous.x,point.z-previous.z),bearing:mapBearingDegrees(previous,point)}
   })
 }
+/** Display-only distance, with the same rounding used by route legs. */
+function routeDistanceLabel(value: number): string {
+  if (value > 0 && value < 1) return '<1 м'
+  return value >= 1000 ? (value / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км' : Math.round(value).toLocaleString('ru-RU') + ' м'
+}
+export function formatRouteLeg(leg: ReturnType<typeof routeLegs>[number]): string {
+  return `${routeDistanceLabel(leg.distance)} от предыдущей по прямой · ${leg.bearing === null ? 'нет направления' : `${leg.bearing}° от севера карты`}`
+}
+/** A local, human-readable snapshot of the current draft. No IDs, saved-list
+ * contents, links, game compass reading or inferred roads are added. Quoting
+ * the name makes an imported multiline name unambiguously one header field. */
+export function routeDraftText(regionLabel: string, draft: Pick<RouteDraft,'name'|'points'>): string {
+  const legs = routeLegs(draft.points)
+  return [
+    'DayZ Helper — текущий черновик маршрута',
+    'Регион: ' + regionLabel,
+    'Название: ' + (draft.name.trim() ? JSON.stringify(draft.name) : 'без названия'),
+    'Точек: ' + draft.points.length + ' · Общая длина по прямым отрезкам: ' + routeDistanceLabel(routeDistance(draft.points)),
+    'Направления от предыдущей точки по часовой стрелке от севера карты; не показания компаса игрока. Не маршрут по дорогам.',
+    ...draft.points.map((point,index)=>`${index+1}. X ${point.x} · Z ${point.z} — ${index ? formatRouteLeg(legs[index-1]) : 'Начало'}`),
+  ].join('\n')
+}
 export const routePointValid = (p: unknown, size: number): p is RoutePoint => {
   const point = p as RoutePoint | null
   return !!point && typeof point.x === 'number' && typeof point.z === 'number' && Number.isFinite(point.x) && Number.isFinite(point.z) && point.x >= 0 && point.z >= 0 && point.x <= size && point.z <= size

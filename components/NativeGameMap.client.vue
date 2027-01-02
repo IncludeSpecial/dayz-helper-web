@@ -543,6 +543,15 @@
             <button type="button" :disabled="routeBusy || routeWriteBlocked || routeDraft.points.length < 2 || !routeDraft.name.trim()" class="field-primary" @click="saveRoute">Сохранить маршрут</button>
             <button type="button" :disabled="routeBusy" @click="newRoute">Новый черновик</button>
           </div>
+          <details v-if="routeDraft.points.length" class="route-text-preview">
+            <summary>Текст текущего черновика</summary>
+            <p class="field-note">Текущий список точек (включая несохранённые изменения), не резервная копия. Текст формируется в браузере; передавайте его только по своему желанию.</p>
+            <label>Текст маршрута
+              <textarea readonly rows="6" :value="draftText" />
+            </label>
+            <button type="button" class="route-copy-button" :disabled="routeCopyBusy" @click="copyRouteDraftText">Копировать текст черновика</button>
+            <p v-if="routeCopyResult?.text === draftText" class="field-note" role="status">{{ routeCopyResult.message }}</p>
+          </details>
           <form class="marker-form" @submit.prevent="submitRoutePoint">
             <h3>{{ routeEditIndex === null ? 'Добавить точку по координатам' : 'Изменить точку ' + (routeEditIndex + 1) }}</h3>
             <div class="coords">
@@ -723,7 +732,7 @@ import {visibleRoadChainCount} from '~/utils/map-road-viewport'
 import {parseWaterCells,type WaterCells} from '~/utils/map-water-cells'
 import { parseBuildingBounds, type BuildingBounds } from '~/utils/map-building-bounds'
 import { dayzTerrains } from '~/utils/dayz-version'
-import { blankRoutes, parseRoutes, routeDistance, routeLegs, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute, type RouteDraft, type RouteWorkspace } from '~/utils/map-routes'
+import { blankRoutes, parseRoutes, routeDistance, routeLegs, formatRouteLeg, routeDraftText, moveRoutePoint, maxRoutePoints, maxSavedRoutes, encodeRouteFile, decodeRouteFile, routeFileLimit, planRouteImport, mergeRouteImport, type RouteBackup, type SavedRoute, type RouteDraft, type RouteWorkspace } from '~/utils/map-routes'
 import { blankMap, markerDistance, parsePersonalMap, type PersonalMarker, type PersonalMap } from '~/utils/native-map'
 import { commitMapSnapshot } from '~/utils/map-storage-guard'
 import { craftRecipeHref } from '~/utils/craft-links'
@@ -816,6 +825,11 @@ const routeZ = ref(0)
 const routeEditIndex = ref<number | null>(null)
 const draftDistance = computed(() => routeDistance(routeDraft.value.points))
 const draftLegs = computed(() => routeLegs(routeDraft.value.points))
+const draftText = computed(() => routeDraftText(terrain.value.label,routeDraft.value))
+const routeCopyBusy = ref(false)
+const routeCopyResult = ref<{text:string;message:string}|null>(null)
+watch(draftText,()=>{routeCopyResult.value=null})
+
 const routeDirty = computed(() => { const stored = routeWorkspace.value.routes.find(r => r.id === routeDraft.value.id); return stored ? JSON.stringify([stored.name, stored.points]) !== JSON.stringify([routeDraft.value.name, routeDraft.value.points]) : !!(routeDraft.value.name || routeDraft.value.points.length) })
 const markerNameInput = ref<HTMLInputElement | null>(null)
 const legacyMarkers = ref<PersonalMarker[]>([])
@@ -2178,9 +2192,17 @@ function formatMetres(value: number) {
   return value >= 1000 ? (value / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км' : Math.round(value).toLocaleString('ru-RU') + ' м'
 }
 
-function formatRouteLeg(leg: ReturnType<typeof routeLegs>[number]) {
-  const distance = leg.distance > 0 && leg.distance < 1 ? '<1 м' : formatMetres(leg.distance)
-  return `${distance} от предыдущей по прямой · ${leg.bearing === null ? 'нет направления' : `${leg.bearing}° от севера карты`}`
+async function copyRouteDraftText() {
+  if (routeCopyBusy.value || !routeDraft.value.points.length) return
+  const text = draftText.value
+  routeCopyBusy.value=true
+  routeCopyResult.value=null
+  try {
+    await navigator.clipboard.writeText(text)
+    if (draftText.value===text) routeCopyResult.value={text,message:'Текст черновика скопирован.'}
+  } catch {
+    if (draftText.value===text) routeCopyResult.value={text,message:'Копирование недоступно. Выделите текст выше и скопируйте вручную.'}
+  } finally { routeCopyBusy.value=false }
 }
 
 function applyPreset(ids: string[]) {
@@ -4424,6 +4446,12 @@ onBeforeUnmount(() => {
 .route-points li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.4rem; }
 .route-point-description { display:grid; gap:.15rem; min-width:0; overflow-wrap:anywhere; }
 .route-leg { font-variant-numeric:tabular-nums; }
+.route-text-preview { min-width:0; border-top:1px solid #49533f; padding-top:.55rem; }
+.route-text-preview summary { cursor:pointer; padding:.45rem 0; color:#f5cb6b; }
+.route-text-preview textarea { display:block; width:100%; min-width:0; max-width:100%; padding:.45rem .6rem; color:#e8eadf; background:#171d17; border:1px solid #626c51; border-radius:.4rem; resize:vertical; font-size:16px; line-height:1.4; overflow-wrap:anywhere; }
+.route-text-preview textarea:focus-visible, .route-text-preview summary:focus-visible { outline:2px solid #f5cb6b; outline-offset:2px; }
+.field-map .route-copy-button { margin-top:.5rem; max-width:100%; white-space:normal; }
+
 .field-map .route-points button { min-height:32px; min-width:32px; padding:.2rem; }
 .field-map :deep(.popup-ce-flags) { margin-top:.4rem; border-top:1px solid #b5c29a; padding-top:.35rem; font-size:.75rem; }
 .field-map :deep(.popup-ce-flags small) { display:block; margin-top:.25rem; }

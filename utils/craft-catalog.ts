@@ -74,3 +74,26 @@ export function normalizeCraftFavorites(raw: unknown, recipes: CraftRecipe[]): s
 export function findExactCraftRecipe(recipes: CraftRecipe[], value: unknown): CraftRecipe | null {
   return typeof value === 'string' ? recipes.find(recipe => recipe.id === value) ?? null : null
 }
+
+
+/** Reviewed exact input → static result links for the pinned game catalog.
+ * This is not a recipe graph inferred from parent classes or dynamic results.
+ * Validate the actual consumer input and unique producer output before linking.
+ */
+const reviewedIngredientRecipes = [
+  ['craftwoodencrate', 'WoodenPlank', 'craftwoodenplank'],
+  ['craftimprovisedbag', 'CourierBag', 'craftcourierbag'],
+  ['craftarmbandrag', 'Rag', 'craftrag'],
+] as const
+
+export function craftIngredientRecipeHref(recipes: CraftRecipe[], consumerId: unknown, ingredientClass: unknown): string | null {
+  const match = reviewedIngredientRecipes.find(([id, cls]) => id === consumerId && cls === ingredientClass)
+  if (!match) return null
+  const [id, cls, producerId] = match
+  const consumers = recipes.filter(recipe => recipe.id === id)
+  const producers = recipes.filter(recipe => recipe.results.some(result => result.className === cls))
+  if (consumers.length !== 1 || !consumers[0].ingredients.some(ingredient => ingredient.classes.includes(cls)) ||
+      producers.length !== 1 || producers[0].id !== producerId || producers[0].id === id ||
+      recipes.filter(recipe => recipe.id === producerId).length !== 1) return null
+  return '/craft?recipe=' + encodeURIComponent(producerId)
+}
