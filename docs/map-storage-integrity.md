@@ -108,3 +108,18 @@ be copied before leaving that tab. Clipboard copying requires the user's
 explicit action; a failure leaves the same selectable text for manual
 copy. Neither viewing nor copying initiates a storage write, changes the
 public camera link, or uploads or sends the text.
+
+## Receiving a pasted waypoint
+
+Select the region shown in a shared route's heading, then paste one point
+into the coordinate jump field: either the ordinary two-number X/Z pair,
+a literal labelled segment such as `X 13391.9 · Z 6276.5`, or a single
+point line emitted by the text preview. The receiver does not import the
+route or infer a region, bearing, other coordinates, or a route from prose.
+The exact labelled format uses a decimal point; the old bare comma separator
+is unchanged. Invalid, out-of-bounds, oversized or multiline input is
+rejected before moving the map; multiline clipboard input is intercepted
+before native single-line input normalization. The application does not
+read the clipboard automatically, save points or alter personal storage.
+The existing deliberate vector zoom, native raster cap and protected
+marker-draft behavior remain unchanged.
