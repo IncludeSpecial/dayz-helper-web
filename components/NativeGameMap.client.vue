@@ -180,9 +180,10 @@
         <form @submit.prevent="goToCoordinates" class="marker-form">
           <h3>Перейти по координатам</h3>
           <label>X / Z (м)
-            <input v-model.trim="coordinateInput" inputmode="text" placeholder="Например, 13575, 6480" aria-describedby="coordinate-help" />
+            <input v-model.trim="coordinateInput" inputmode="text" placeholder="Например, 13575, 6480" :aria-invalid="!!coordinateError" :aria-describedby="coordinateError ? 'coordinate-help coordinate-error' : 'coordinate-help'" @input="coordinateError = ''" @paste="onCoordinatePaste" />
           </label>
-          <p id="coordinate-help" class="field-note">X — восток, Z — север, игровое расстояние в метрах (0–{{ terrain.size }}). Это не GPS-сетка: автоматического перевода показаний GPS нет. Дробные метры вводите через точку.</p>
+          <p id="coordinate-help" class="field-note">X — восток, Z — север, игровое расстояние в метрах (0–{{ terrain.size }}). Это не GPS-сетка: автоматического перевода показаний GPS нет. Дробные метры вводите через точку. Выберите регион из заголовка маршрута и вставьте одну строку точки или X 13391.9 · Z 6276.5.</p>
+          <p v-if="coordinateError" id="coordinate-error" role="status" class="field-note">{{ coordinateError }}</p>
           <div class="layer-actions"><button type="submit" class="field-primary">Перейти</button><button type="button" @click="useCurrentCenter">Вставить центр карты</button></div>
         </form>
             <template v-if="enabledReferences.length&&referenceStatus==='ready'">
@@ -720,6 +721,7 @@ import { LocateFixed,Share2,Maximize2,Minimize2,Search,Layers3,MousePointer2,Rou
 import 'leaflet/dist/leaflet.css'
 import { createQuickSearchLoader,findQuickSearchHits,findNearestQuickServices,isQuickSearchRegion,quickSearchHasAreas,quickSearchGroupLabel,quickSearchEntryDescription,mapBearingDegrees,type QuickSearchIndex,type QuickSearchHit } from '~/utils/map-quick-search'
 import { findObjectMatches,rankObjectMatches } from '~/utils/map-object-search'
+import { isSingleCoordinateLine, parseCoordinateInput } from '~/utils/map-coordinate-input'
 import { parseSpawnAnchors, placeLabelRect, type PlaceAnchor, type ScreenRect } from '~/utils/map-place-labels'
 import { ClusterTileShardCache, tileClusterKeys, tileWorldBounds, renderClusterTile } from '~/utils/cartographic-tiles'
 import { parseVegetationManifest,parseVegetationShard,vegetationKeys,type VegetationManifest,type VegetationPoint } from '~/utils/map-vegetation'
@@ -2163,6 +2165,7 @@ const objectMatches = computed(() => fullDataReady.value&&!quickSearchActive.val
   ? findObjectMatches(data.value.points, objectQuery.value, new Map(data.value.categories.map(category=>[category.id,category.label]))) : [])
 const objectResults = computed(() => rankObjectMatches(objectMatches.value, centerCoordinates.value))
 const coordinateInput = ref('')
+const coordinateError = ref('')
 const displayCoordinates=ref({x:0,z:0})
 const centerCoordinates=ref({x:0,z:0})
 const coordinateSelected=ref(false)
@@ -2228,7 +2231,7 @@ function togglePanelFor(tab:PanelTab,event:Event){
   if(panelOpen.value&&panelTab.value===tab)closePanel()
   else openPanel(tab,event.currentTarget as HTMLElement)
 }
-function useCurrentCenter(){coordinateInput.value=centerCoordinates.value.x+' '+centerCoordinates.value.z}
+function useCurrentCenter(){coordinateInput.value=centerCoordinates.value.x+' '+centerCoordinates.value.z;coordinateError.value=''}
 
 function persistWorkspace() {
   if(layerOverrideReason.value==='shared')return
@@ -3380,13 +3383,26 @@ function applySelectedMarkerCoordinates() {
   if (inside(x,z)) { markerX.value=x; markerZ.value=z }
 }
 
+function onCoordinatePaste(event: ClipboardEvent) {
+  // Check only the explicitly pasted text before a single-line HTML input
+  // strips line breaks. Never read the clipboard independently.
+  const text = event.clipboardData?.getData('text/plain')
+  if (text === undefined || isSingleCoordinateLine(text)) return
+  event.preventDefault()
+  coordinateInput.value = ''
+  notice.value = ''
+  coordinateError.value = 'Вставьте одну строку точки маршрута или две координаты X и Z.'
+}
+
 function goToCoordinates() {
-  const values = coordinateInput.value.split(/[\s,;]+/).filter(Boolean).map(Number)
-  if (values.length !== 2 || !inside(values[0], values[1])) {
-    notice.value = 'Введите две координаты X и Z в пределах текущей карты.'
+  const point = parseCoordinateInput(coordinateInput.value, terrain.value.size)
+  if (!point) {
+    notice.value = ''
+    if (!coordinateError.value) coordinateError.value = 'Введите две координаты X и Z или одну строку точки маршрута в пределах текущей карты.'
     return
   }
-  const [x, z] = values
+  coordinateError.value = ''
+  const {x, z} = point
   setCoordinates(x, z)
   if (map) {
     // Match object search for vector navigation: promote an overview to zoom
@@ -3882,6 +3898,7 @@ function load() {
   toId.value = ''
   search.value = ''
   coordinateInput.value = ''
+  coordinateError.value = ''
   displayCoordinates.value={x:0,z:0};coordinateSelected.value=false
   loadRouteWorkspace()
   routeEditIndex.value = null
