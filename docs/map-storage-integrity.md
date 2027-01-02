@@ -123,3 +123,16 @@ before native single-line input normalization. The application does not
 read the clipboard automatically, save points or alter personal storage.
 The existing deliberate vector zoom, native raster cap and protected
 marker-draft behavior remain unchanged.
+
+## Selected point to route form
+
+In the route add form, the explicit «Взять координаты выбранной точки»
+button copies the coordinates shown on the button into the two input
+fields. It uses the current region's valid selected point, not the camera
+center, and leaves manually entered fields alone until pressed. It is not
+available when editing an existing route point or without a selection.
+Changing region or fitting the whole map clears the selection as before.
+The button alone does not append a point, change the active tool or map
+view, change the public link, or write private storage. The existing
+«Добавить точку» action retains responsibility for validating and appending
+the point, including existing draft persistence and conflict handling.
