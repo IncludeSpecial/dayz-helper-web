@@ -559,6 +559,7 @@
               <label>X<input v-model.number="routeX" :disabled="routeBusy" type="number" min="0" :max="terrain.size" step="any" required /></label>
               <label>Z<input v-model.number="routeZ" :disabled="routeBusy" type="number" min="0" :max="terrain.size" step="any" required /></label>
             </div>
+            <button v-if="routeEditIndex === null && coordinateSelected && inside(displayCoordinates.x, displayCoordinates.z)" type="button" :disabled="routeBusy || (routeX === displayCoordinates.x && routeZ === displayCoordinates.z)" @click="applySelectedRouteCoordinates">Взять координаты выбранной точки: X {{ displayCoordinates.x }} · Z {{ displayCoordinates.z }}</button>
             <button type="submit" :disabled="routeBusy">{{ routeEditIndex === null ? 'Добавить точку' : 'Обновить точку' }}</button>
             <button v-if="routeEditIndex !== null" type="button" :disabled="routeBusy" @click="routeEditIndex = null">Отменить изменение точки</button>
           </form>
@@ -3644,6 +3645,11 @@ function appendRoutePoint(x:number, z:number) {
   if(routeBusy.value){notice.value='Дождитесь сохранения маршрутов.';return}
   if (!inside(x,z) || routeDraft.value.points.length >= maxRoutePoints) { notice.value = 'Проверьте координаты; не более 200 точек на маршрут.'; return }
   routeDraft.value.points.push({x,z}); persistRoutes(); drawMeasure()
+}
+function applySelectedRouteCoordinates() {
+  if (routeBusy.value || routeEditIndex.value !== null || !coordinateSelected.value) return
+  const {x,z}=displayCoordinates.value
+  if (inside(x,z)) { routeX.value=x; routeZ.value=z }
 }
 function submitRoutePoint() {
   if(routeBusy.value)return
